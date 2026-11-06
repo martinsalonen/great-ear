@@ -1,0 +1,11 @@
+# Files Docker never needs for the build. Keeps the build context small and
+# stops a local node_modules or dist from leaking into the image.
+.git
+.github
+node_modules
+dist
+coverage
+playwright-report
+test-results
+docs
+*.md
