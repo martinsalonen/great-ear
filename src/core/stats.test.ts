@@ -20,5 +20,6 @@ describe("accuracy", () => {
     expect(() => accuracy(4, 3)).toThrow(RangeError);
     expect(() => accuracy(-1, 3)).toThrow(RangeError);
     expect(() => accuracy(1.5, 3)).toThrow(RangeError);
+    expect(() => accuracy(0, -1)).toThrow(RangeError);
   });
 });
