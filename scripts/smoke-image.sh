@@ -18,8 +18,11 @@ set -euo pipefail
 
 read -r -a curl_opts <<<"${SMOKE_CURL_OPTS:-}"
 
+# Every request gives up after 15 seconds, and after 5 if it can't connect.
+# Without limits, a connection where packets are silently dropped hangs for
+# minutes per request, and the job is killed without saying why.
 http() {
-  curl "${curl_opts[@]}" "$@"
+  curl --connect-timeout 5 --max-time 15 "${curl_opts[@]}" "$@"
 }
 
 if [[ $# -ne 2 ]]; then
@@ -39,12 +42,16 @@ ok() {
   echo "ok: $*"
 }
 
-# Wait up to 30 seconds for the server to answer.
-for _ in $(seq 1 30); do
-  if http -fs -o /dev/null "$base/"; then
+# Wait up to 60 seconds in total for the server to answer, for example while
+# a container is starting. If it never does, the first check below reports
+# curl's error.
+deadline=$((SECONDS + 60))
+until http -fs -o /dev/null "$base/"; do
+  if ((SECONDS >= deadline)); then
+    echo "no answer from $base/ within 60 seconds" >&2
     break
   fi
-  sleep 1
+  sleep 2
 done
 
 index="$(http -fsS "$base/")" || fail "GET / did not return 2xx"
