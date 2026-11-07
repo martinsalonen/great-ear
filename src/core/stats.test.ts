@@ -6,6 +6,10 @@ describe("accuracy", () => {
     expect(accuracy(0, 0)).toBe(0);
   });
 
+  it("returns 0 when no answers are correct", () => {
+    expect(accuracy(0, 5)).toBe(0);
+  });
+
   it("returns a rounded percentage", () => {
     expect(accuracy(1, 3)).toBe(33);
     expect(accuracy(2, 3)).toBe(67);
