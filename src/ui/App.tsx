@@ -53,7 +53,8 @@ export function App() {
       <main ref={main} tabIndex={-1} className={`page-${route}`}>
         <header className="app-title">
           <h1>Ear Trainer</h1>
-          {build && <p className="build">{build}</p>}
+          {/* Shown once the build is known, so the line doesn't jump. */}
+          {build && <p className="build">{build} · by Martin &amp; Claude</p>}
         </header>
         {route === "home" ? (
           <Home />

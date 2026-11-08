@@ -55,6 +55,9 @@ test("shows which build is running, next to the app's name", async ({
   await page.goto("/");
   const build = page.getByText("v0.5.0 · built 8 Nov 2026");
   await expect(build).toBeVisible();
+  await expect(build).toHaveText(
+    "v0.5.0 · built 8 Nov 2026 · by Martin & Claude",
+  );
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
