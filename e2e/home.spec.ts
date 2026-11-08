@@ -35,3 +35,33 @@ test("shows the home page for an unknown link", async ({ page }) => {
   await page.goto("/#/no-such-page");
   await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
 });
+
+test("shows which build is running, next to the app's name", async ({
+  page,
+}) => {
+  // What production serves (see the Dockerfile and deploy/deploy.sh).
+  await page.route("**/version.json", (route) =>
+    route.fulfill({
+      json: {
+        commit: "e61a10e5f9d9e5c5c3a15e63b9a14b606aaef58d",
+        built: "2026-11-08T21:53:02Z",
+      },
+    }),
+  );
+  await page.route("**/release.json", (route) =>
+    route.fulfill({ json: { release: "v0.5.0", environment: "production" } }),
+  );
+
+  await page.goto("/");
+  const build = page.getByText("v0.5.0 · built 8 Nov 2026");
+  await expect(build).toBeVisible();
+
+  await page.getByRole("link", { name: /^Intervals/ }).click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  await expect(build).toBeVisible();
+});
+
+test("says it's a development build without those files", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Development build")).toBeVisible();
+});

@@ -75,16 +75,43 @@ h3 {
 }
 
 /* The start page leads with the app's name; the quiz with its own. */
-.page-home h1 {
+.app-title {
   margin: 1.5rem 0 1rem;
+}
+
+.app-title h1 {
+  margin: 0;
+}
+
+.page-home h1 {
   font-size: 2rem;
 }
 
-.page-intervals h1 {
+/* On the quiz, the name and build share one small line. */
+.page-intervals .app-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
   margin: 0.25rem 0 0;
+}
+
+.page-intervals h1 {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--on-var);
+}
+
+/* Which build is running: version, date, and on staging the commit. */
+.build {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--on-var);
+  font-variant-numeric: tabular-nums;
+}
+
+.page-intervals .build {
+  margin: 0;
 }
 
 .page-intervals h2 {

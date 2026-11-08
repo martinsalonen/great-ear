@@ -5,7 +5,8 @@
 # Example: scripts/smoke-image.sh http://127.0.0.1:8080 "$GITHUB_SHA"
 #
 # Checks that the app is served, that /version.json shows the expected commit,
-# that app routes fall back to index.html, and that hashed assets are cacheable.
+# that /release.json is served (by images new enough to have it), that app
+# routes fall back to index.html, and that hashed assets are cacheable.
 # Used by CI against a local container; steps 7 and 8 reuse it against the
 # staging and production URLs.
 #
@@ -66,6 +67,16 @@ version="$(http -fsS "$base/version.json")" || fail "GET /version.json did not r
 grep -q "\"commit\":\"$expected_sha\"" <<<"$version" ||
   fail "/version.json is $version, expected commit $expected_sha"
 ok "/version.json shows commit $expected_sha"
+
+# Images that record a build date also serve /release.json. Older ones,
+# which a rollback can deploy, have neither.
+if grep -q '"built":' <<<"$version"; then
+  release="$(http -fsS "$base/release.json")" || fail "GET /release.json did not return 2xx"
+  grep -q '"release":' <<<"$release" || fail "/release.json is $release, expected a release field"
+  ok "/release.json is $release"
+else
+  ok "/release.json not checked: this image predates it"
+fi
 
 route="$(http -fsS "$base/some/app/route")" || fail "GET /some/app/route did not return 2xx"
 grep -q '<div id="root">' <<<"$route" || fail "app routes don't fall back to index.html"

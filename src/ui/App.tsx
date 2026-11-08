@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import { prefetchAudio } from "./audioModule";
+import { loadBuildLabel } from "./buildInfo";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
@@ -23,6 +24,18 @@ export function App() {
 
   useEffect(prefetchAudio, []);
 
+  // Which build is running, shown next to the app's name.
+  const [build, setBuild] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    void loadBuildLabel().then((label) => {
+      if (current) setBuild(label);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
   useEffect(() => {
     document.title = ROUTE_TITLES[route];
     if (firstRender.current) {
@@ -38,7 +51,10 @@ export function App() {
   return (
     <>
       <main ref={main} tabIndex={-1} className={`page-${route}`}>
-        <h1>Ear Trainer</h1>
+        <header className="app-title">
+          <h1>Ear Trainer</h1>
+          {build && <p className="build">{build}</p>}
+        </header>
         {route === "home" ? (
           <Home />
         ) : (
