@@ -111,3 +111,43 @@ test("explains how the app is built, from a link on every page", async ({
   await page.goto("/#/intervals");
   await expect(link).toBeVisible();
 });
+
+test("shows the project in numbers, when the build has them", async ({
+  page,
+}) => {
+  // What CD's metrics job writes (scripts/metrics.mjs).
+  await page.route("**/metrics.json", (route) =>
+    route.fulfill({
+      json: {
+        generated: "2026-11-08T22:47:21Z",
+        firstCommit: "2026-11-06T14:36:21+02:00",
+        commits: 61,
+        unitTests: 124,
+        browserTests: 14,
+        claudeShare: 97,
+      },
+    }),
+  );
+  await page.goto("/#/about");
+  await page.getByRole("heading", { name: "In numbers" }).click();
+  await expect(page.getByText("As of the build on 8 Nov 2026")).toBeVisible();
+  await expect(page.getByText("2 days old · 61 commits")).toBeVisible();
+  await expect(
+    page.getByText("124 unit tests · 14 browser tests"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("97% of commits co-written by Claude"),
+  ).toBeVisible();
+});
+
+test("says where the numbers come from, without them", async ({ page }) => {
+  // As on the dev server and in CI: only CD's build has the file.
+  await page.route("**/metrics.json", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.goto("/#/about");
+  await page.getByRole("heading", { name: "In numbers" }).click();
+  await expect(
+    page.getByText(/worked out each time the live site is built/),
+  ).toBeVisible();
+});

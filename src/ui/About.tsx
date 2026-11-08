@@ -1,4 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { fetchJson } from "./buildInfo";
+import {
+  metricsAsOf,
+  metricsRows,
+  parseMetrics,
+  type Metrics,
+} from "./metrics";
 
 /** One topic that opens and closes when its title is clicked. */
 function Topic({ title, children }: { title: string; children: ReactNode }) {
@@ -275,6 +282,50 @@ function LoopDiagram() {
  * public page, so it describes the approach, not the infrastructure: no
  * hostnames, servers or network details.
  */
+/**
+ * The "In numbers" card's contents, from /metrics.json. It's written when
+ * the live site is built, so the dev server and tests without it say so.
+ */
+function InNumbers() {
+  // undefined while loading, null if there are no numbers.
+  const [metrics, setMetrics] = useState<Metrics | null | undefined>();
+  useEffect(() => {
+    let current = true;
+    void fetchJson("/metrics.json").then((data) => {
+      if (current) setMetrics(parseMetrics(data));
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  if (metrics === undefined) return <p>Loading the numbers…</p>;
+  if (metrics === null) {
+    return (
+      <p>
+        The numbers are worked out each time the live site is built, so they
+        don't show here.
+      </p>
+    );
+  }
+  const asOf = metricsAsOf(metrics);
+  return (
+    <>
+      {asOf && <p className="metrics-as-of">{asOf}</p>}
+      <dl className="metrics">
+        {metricsRows(metrics).map(({ label, lines }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            {lines.map((text) => (
+              <dd key={text}>{text}</dd>
+            ))}
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
 export function About() {
   return (
     <section aria-labelledby="about-heading" className="prose">
@@ -347,8 +398,8 @@ export function About() {
             </li>
             <li>
               <strong>Small batches, fast feedback.</strong> One change per pull
-              request, checks that finish in about a minute, and a try on a real
-              phone when it matters.
+              request, checks that finish in a minute or two, and a try on a
+              real phone when it matters.
             </li>
             <li>
               <strong>Trust comes from verification.</strong> Code is accepted
@@ -519,12 +570,38 @@ export function About() {
               only: put a given, checked version in place.
             </li>
             <li>
+              <strong>Mistakes are written down.</strong> Every security
+              incident and near miss goes into a log, with what changed
+              afterwards. So far:
+              <ul>
+                <li>
+                  A script run by the AI handed a personal access token to the
+                  build tools it started. A side agent watching the session
+                  caught it. Within minutes, the script was changed to remove
+                  the token first, and the token was revoked.
+                </li>
+                <li>
+                  A suggested firewall rule would have exposed the development
+                  server to the build machines. A second AI review caught it
+                  before it was applied.
+                </li>
+                <li>
+                  A server accepted password logins from the build machines. It
+                  now accepts only single-purpose keys from there.
+                </li>
+              </ul>
+            </li>
+            <li>
               <strong>Separate roles.</strong> During development, Claude works
               inside a local virtual machine, kept apart from Martin's own
               files. On GitHub, it runs in its own environment, apart from the
               builds. Only a person can release to this site.
             </li>
           </ul>
+        </Topic>
+
+        <Topic title="In numbers">
+          <InNumbers />
         </Topic>
       </div>
     </section>

@@ -49,7 +49,7 @@ export function parseBuildInfo(version: unknown, release: unknown): BuildInfo {
 }
 
 /** "8 Nov 2026": the day it was built, in UTC like the build itself. */
-function buildDate(iso: string): string {
+export function buildDate(iso: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
@@ -78,7 +78,7 @@ export function buildLabel(info: BuildInfo): string {
 }
 
 /** The JSON at `url`, or undefined if it's missing or not JSON. */
-async function fetchJson(url: string): Promise<unknown> {
+export async function fetchJson(url: string): Promise<unknown> {
   try {
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) return undefined;

@@ -778,3 +778,45 @@ footer p {
 .loop-way-plain {
   font-size: 11.5px;
 }
+
+/* "In numbers" on "How is this built?": a label, then its figures. */
+.metrics-as-of {
+  font-size: 0.85rem;
+  color: var(--on-var);
+}
+
+.metrics {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.metrics > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 0.1rem 0.75rem;
+}
+
+.metrics dt {
+  grid-row: span 2;
+  font-weight: 650;
+}
+
+.metrics dd {
+  grid-column: 2;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a narrow phone, the label goes above its figures. */
+@media (max-width: 24rem) {
+  .metrics > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metrics dt,
+  .metrics dd {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
