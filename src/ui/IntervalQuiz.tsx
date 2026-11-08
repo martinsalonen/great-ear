@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import {
   DIRECTIONS,
   INTERVALS,
+  OCTAVES,
+  TONICS,
   intervalLabel,
   type DirectionMode,
   type IntervalQuestion,
+  type Key,
+  type Tonic,
 } from "../core/intervals";
 import {
   answerQuestion,
+  changeKey,
   changeMode,
   nextQuestion,
   startQuiz,
@@ -27,12 +32,27 @@ const MODES: { value: DirectionMode; label: string }[] = [
   { value: "both", label: "Both" },
 ];
 
-const INSTRUCTIONS: Record<DirectionMode, string> = {
-  ascending:
-    "Listen to C, then a higher note of C major, and name the interval.",
-  descending:
-    "Listen to a note of C major, then down to C, and name the interval.",
-  both: "Listen to two notes, going up from C or down to it, and name the interval.",
+/** "F#" → "F♯", "Bb" → "B♭": note names as they're printed. */
+function displayNote(name: string): string {
+  return name.charAt(0) + name.slice(1).replace(/#/g, "♯").replace(/b/g, "♭");
+}
+
+function instructions(mode: DirectionMode, tonic: Tonic): string {
+  const t = displayNote(tonic);
+  switch (mode) {
+    case "ascending":
+      return `Listen to ${t}, then a higher note of ${t} major, and name the interval.`;
+    case "descending":
+      return `Listen to a note of ${t} major, then down to ${t}, and name the interval.`;
+    case "both":
+      return `Listen to two notes, going up from ${t} or down to it, and name the interval.`;
+  }
+}
+
+const OCTAVE_LABELS: Record<Key["octave"], string> = {
+  2: "2 (low)",
+  3: "3",
+  4: "4 (from middle C)",
 };
 
 const DIRECTION_LABELS = { ascending: "Ascending", descending: "Descending" };
@@ -95,6 +115,12 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
+  function changeKeyTo(key: Key) {
+    const state = changeKey(quiz, key);
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
@@ -102,17 +128,17 @@ export function IntervalQuiz() {
     void play(state.question);
   }
 
-  const { mode, question, tally, lastResult } = quiz;
+  const { mode, key, question, tally, lastResult } = quiz;
   const total = totals(tally);
   const asked = `${intervalLabel(question.interval)}, ${question.direction}`;
   // The notes in the order they were played, e.g. "E → C" going down.
   const notes = melodicEvents(question)
-    .map((event) => pitchClass(event.note))
+    .map((event) => displayNote(pitchClass(event.note)))
     .join(" → ");
 
   return (
     <section aria-labelledby="quiz-heading">
-      <h2 id="quiz-heading">Intervals from C</h2>
+      <h2 id="quiz-heading">Intervals</h2>
 
       <fieldset className="direction" disabled={playing}>
         <legend>Direction</legend>
@@ -130,7 +156,45 @@ export function IntervalQuiz() {
         ))}
       </fieldset>
 
-      <p>{INSTRUCTIONS[mode]}</p>
+      <fieldset className="key-picker" disabled={playing}>
+        <legend>Key</legend>
+        <label>
+          Tonic
+          <select
+            value={key.tonic}
+            onChange={(event) => {
+              const tonic = TONICS.find((t) => t === event.target.value);
+              if (tonic) changeKeyTo({ ...key, tonic });
+            }}
+          >
+            {TONICS.map((tonic) => (
+              <option key={tonic} value={tonic}>
+                {displayNote(tonic)} major
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Octave
+          <select
+            value={key.octave}
+            onChange={(event) => {
+              const octave = OCTAVES.find(
+                (o) => o === Number(event.target.value),
+              );
+              if (octave) changeKeyTo({ ...key, octave });
+            }}
+          >
+            {OCTAVES.map((octave) => (
+              <option key={octave} value={octave}>
+                {OCTAVE_LABELS[octave]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
+
+      <p>{instructions(mode, key.tonic)}</p>
 
       <div className="controls">
         <button

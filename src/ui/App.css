@@ -58,6 +58,47 @@ button[aria-pressed="true"] {
   cursor: default;
 }
 
+.key-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: none;
+}
+
+.key-picker legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.key-picker label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+select {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 0.4rem;
+}
+
+/* The menu itself uses the system colours; keep them readable. */
+option {
+  color: CanvasText;
+  background: Canvas;
+}
+
+.key-picker:disabled label {
+  opacity: 0.4;
+}
+
 .controls,
 .answers {
   display: flex;

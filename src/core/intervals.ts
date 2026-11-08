@@ -1,8 +1,8 @@
 import { Note } from "tonal";
 
 /**
- * The intervals asked in the first quiz: from C4 up to each note of the
- * C major scale, within one octave. `name` is Tonal's interval name.
+ * The intervals of a major scale: from the tonic up to each note of the
+ * scale, within one octave. `name` is Tonal's interval name.
  */
 export const INTERVALS = [
   { name: "2M", label: "Major 2nd", short: "M2" },
@@ -16,8 +16,50 @@ export const INTERVALS = [
 
 export type IntervalName = (typeof INTERVALS)[number]["name"];
 
-/** Every question is built on middle C. */
-export const ROOT = "C4";
+/**
+ * The keys to choose from, by their tonic (the home note), spelled as
+ * major keys usually are: D♭ and E♭ rather than C♯ and D♯.
+ */
+export const TONICS = [
+  "C",
+  "Db",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "Ab",
+  "A",
+  "Bb",
+  "B",
+] as const;
+
+export type Tonic = (typeof TONICS)[number];
+
+/**
+ * The octaves the tonic can be in. Octave 4 starts at middle C; the lowest
+ * tonic is C2 and the highest note asked is B5, an octave above B4.
+ */
+export const OCTAVES = [2, 3, 4] as const;
+
+export type Octave = (typeof OCTAVES)[number];
+
+export interface Key {
+  tonic: Tonic;
+  octave: Octave;
+}
+
+/** The key the quiz starts in: C major, from middle C. */
+export const DEFAULT_KEY: Key = { tonic: "C", octave: 4 };
+
+/** The tonic with its octave, e.g. "G3". */
+export function rootNote(key: Key): string {
+  return `${key.tonic}${key.octave}`;
+}
+
+/** The root of the default key, middle C. */
+export const ROOT = rootNote(DEFAULT_KEY);
 
 /**
  * Which way the melody goes: up from C4 to the other note, or from the
@@ -31,7 +73,7 @@ export type Direction = (typeof DIRECTIONS)[number];
 export type DirectionMode = Direction | "both";
 
 export interface IntervalQuestion {
-  /** The lower note, always C4. */
+  /** The lower note, the key's tonic, e.g. "C4". */
   root: string;
   /** The higher note, e.g. "E4". */
   top: string;
@@ -70,8 +112,9 @@ export function pickDirection(
 
 /**
  * Picks a random interval and builds the question for it, in the given
- * direction. The interval asked just before (`previous`) is never picked
- * again straight away, whichever direction it went.
+ * direction and from the given root. The interval asked just before
+ * (`previous`) is never picked again straight away, whichever direction it
+ * went.
  *
  * `random` must return a number in [0, 1), like Math.random; tests pass a
  * fixed function so the pick is predictable.
@@ -80,13 +123,14 @@ export function createQuestion(
   random: () => number = Math.random,
   previous?: IntervalName,
   direction: Direction = "ascending",
+  root: string = ROOT,
 ): IntervalQuestion {
   const choices = INTERVALS.filter((interval) => interval.name !== previous);
   const picked = choices[Math.floor(draw(random) * choices.length)];
   if (!picked) throw new RangeError("no interval to pick");
 
-  const top = Note.transpose(ROOT, picked.name);
+  const top = Note.transpose(root, picked.name);
   if (!top)
-    throw new Error(`Tonal couldn't transpose ${ROOT} by ${picked.name}`);
-  return { root: ROOT, top, interval: picked.name, direction };
+    throw new RangeError(`Tonal couldn't transpose ${root} by ${picked.name}`);
+  return { root, top, interval: picked.name, direction };
 }

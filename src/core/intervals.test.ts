@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { Note } from "tonal";
 import {
+  DEFAULT_KEY,
   DIRECTIONS,
   INTERVALS,
+  OCTAVES,
   ROOT,
+  TONICS,
   createQuestion,
   intervalLabel,
   pickDirection,
+  rootNote,
 } from "./intervals";
 
 const fixed = (value: number) => () => value;
@@ -89,6 +94,82 @@ describe("createQuestion with a direction", () => {
 
   it("excludes the previous interval in either direction", () => {
     expect(createQuestion(fixed(0), "2M", "descending").interval).toBe("3M");
+  });
+});
+
+describe("keys", () => {
+  it("offers all 12 tonics, one per piano key in the octave", () => {
+    expect(TONICS).toHaveLength(12);
+    const chromas = TONICS.map((tonic) => Note.chroma(tonic));
+    expect(new Set(chromas).size).toBe(12);
+  });
+
+  it("starts in C major from middle C", () => {
+    expect(DEFAULT_KEY).toEqual({ tonic: "C", octave: 4 });
+    expect(rootNote(DEFAULT_KEY)).toBe("C4");
+    expect(ROOT).toBe("C4");
+  });
+
+  it("names the root with its octave", () => {
+    expect(rootNote({ tonic: "F#", octave: 2 })).toBe("F#2");
+    expect(rootNote({ tonic: "Bb", octave: 3 })).toBe("Bb3");
+  });
+
+  it("stays within C2 to B5, the range the piano samples cover", () => {
+    expect(OCTAVES).toEqual([2, 3, 4]);
+    const pitches: number[] = [];
+    for (const tonic of TONICS) {
+      for (const octave of OCTAVES) {
+        for (let i = 0; i < INTERVALS.length; i++) {
+          const question = createQuestion(
+            fixed(i / INTERVALS.length),
+            undefined,
+            "ascending",
+            rootNote({ tonic, octave }),
+          );
+          pitches.push(Note.midi(question.root) ?? NaN);
+          pitches.push(Note.midi(question.top) ?? NaN);
+        }
+      }
+    }
+    expect(Math.min(...pitches)).toBe(Note.midi("C2"));
+    expect(Math.max(...pitches)).toBe(Note.midi("B5"));
+  });
+});
+
+describe("createQuestion in another key", () => {
+  it.each([
+    ["G3", "3M", 1 / 7, "B3"],
+    ["F#4", "7M", 5 / 7, "E#5"],
+    ["Bb2", "4P", 2 / 7, "Eb3"],
+    ["Db4", "8P", 6 / 7, "Db5"],
+  ])("from %s, %s is spelled for the key", (root, interval, value, top) => {
+    expect(createQuestion(fixed(value), undefined, "ascending", root)).toEqual({
+      root,
+      top,
+      interval,
+      direction: "ascending",
+    });
+  });
+
+  it("keeps the interval in semitones in every key", () => {
+    for (const tonic of TONICS) {
+      const question = createQuestion(
+        fixed(1 / 7), // 3M
+        undefined,
+        "descending",
+        rootNote({ tonic, octave: 3 }),
+      );
+      const semitones =
+        (Note.midi(question.top) ?? NaN) - (Note.midi(question.root) ?? NaN);
+      expect(semitones).toBe(4);
+    }
+  });
+
+  it("rejects a root that isn't a note", () => {
+    expect(() =>
+      createQuestion(fixed(0), undefined, "ascending", "H4"),
+    ).toThrow(RangeError);
   });
 });
 

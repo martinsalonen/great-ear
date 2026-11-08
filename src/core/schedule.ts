@@ -1,9 +1,15 @@
+import { Note } from "tonal";
 import type { IntervalQuestion } from "./intervals";
 
 /** One note for the audio layer to play. Times are in seconds. */
 export interface NoteEvent {
-  /** Scientific pitch notation, e.g. "C4". */
+  /** Scientific pitch notation, spelled for the key, e.g. "E#5". */
   note: string;
+  /**
+   * The same pitch as a MIDI note number (middle C is 60). The audio layer
+   * plays this, so it never has to parse spellings like E♯ or C♭.
+   */
+  midi: number;
   /** Start, relative to when playback begins. */
   time: number;
   duration: number;
@@ -22,7 +28,18 @@ export function melodicEvents(question: IntervalQuestion): NoteEvent[] {
   const { root, top, direction } = question;
   const [first, second] = direction === "ascending" ? [root, top] : [top, root];
   return [
-    { note: first, time: 0, duration: NOTE_DURATION },
-    { note: second, time: NOTE_SPACING, duration: NOTE_DURATION },
+    { note: first, midi: midi(first), time: 0, duration: NOTE_DURATION },
+    {
+      note: second,
+      midi: midi(second),
+      time: NOTE_SPACING,
+      duration: NOTE_DURATION,
+    },
   ];
+}
+
+function midi(note: string): number {
+  const number = Note.midi(note);
+  if (number === null) throw new RangeError(`not a note: ${note}`);
+  return number;
 }

@@ -21,7 +21,8 @@ test("plays a question, takes an answer and counts it", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Replay" })).toBeVisible();
   await expect(answers.first()).toBeEnabled();
 
-  expect(samples).toHaveLength(5);
+  // C2 to C6, every minor third (src/audio/samples/piano/README.md).
+  expect(samples).toHaveLength(17);
   for (const response of samples) {
     expect(response.status(), response.url()).toBe(200);
     expect(new URL(response.url()).origin).toBe(new URL(page.url()).origin);
@@ -81,6 +82,43 @@ test("asks descending intervals and counts them apart", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Next" })).toBeHidden();
   await expect(answers.first()).toBeDisabled();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  expect(errors).toEqual([]);
+});
+
+test("asks intervals in the chosen key and octave", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const tonic = page.getByRole("combobox", { name: "Tonic" });
+  const octave = page.getByRole("combobox", { name: "Octave" });
+  await expect(tonic).toHaveValue("C");
+  await expect(octave).toHaveValue("4");
+
+  // Answer one question in C, then change the key: the answered question
+  // is replaced, and the new one has to be played first.
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  await tonic.selectOption({ label: "B♭ major" });
+  await octave.selectOption("2");
+  await expect(
+    page.getByText("Listen to B♭, then a higher note of B♭ major"),
+  ).toBeVisible();
+  await expect(answers.first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Next" })).toBeHidden();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  // The feedback shows the notes in the new key, starting from B♭.
+  await expect(page.getByText(/\(B♭ → \S+\)/)).toBeVisible();
+  await expect(page.getByTestId("totals")).toHaveText(/^2 answered,/);
 
   expect(errors).toEqual([]);
 });

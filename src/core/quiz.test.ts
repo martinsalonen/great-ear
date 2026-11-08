@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answerQuestion,
+  changeKey,
   changeMode,
   emptyTally,
   intervalAccuracy,
@@ -203,5 +204,71 @@ describe("changeMode", () => {
     changeMode(start, "descending", fixed(0));
     expect(start.mode).toBe("ascending");
     expect(start.question.direction).toBe("ascending");
+  });
+});
+
+describe("keys", () => {
+  it("starts in C major from middle C unless told otherwise", () => {
+    expect(startQuiz(fixed(0)).key).toEqual({ tonic: "C", octave: 4 });
+    const state = startQuiz(fixed(1 / 7), "ascending", {
+      tonic: "G",
+      octave: 3,
+    });
+    expect(state.question).toEqual({
+      root: "G3",
+      top: "B3",
+      interval: "3M",
+      direction: "ascending",
+    });
+  });
+
+  it("keeps asking in the chosen key", () => {
+    let state = startQuiz(fixed(0), "both", { tonic: "Eb", octave: 2 });
+    for (let i = 0; i < 6; i++) {
+      state = nextQuestion(state, fixed(i / 6));
+      expect(state.question.root).toBe("Eb2");
+    }
+  });
+});
+
+describe("changeKey", () => {
+  it("returns the same state when the key doesn't change", () => {
+    const start = startQuiz(fixed(0));
+    expect(changeKey(start, { tonic: "C", octave: 4 })).toBe(start);
+  });
+
+  it("replaces even an answered question, keeping the tally and mode", () => {
+    const answered = answerQuestion(
+      startQuiz(fixed(1 / 7), "descending"),
+      "3M",
+    );
+    const changed = changeKey(answered, { tonic: "A", octave: 2 }, fixed(0));
+    expect(changed.key).toEqual({ tonic: "A", octave: 2 });
+    expect(changed.mode).toBe("descending");
+    // 3M was just asked, so the first choice is 2M.
+    expect(changed.question).toEqual({
+      root: "A2",
+      top: "B2",
+      interval: "2M",
+      direction: "descending",
+    });
+    expect(changed.lastResult).toBeNull();
+    expect(changed.tally).toEqual(answered.tally);
+  });
+
+  it("treats a new octave as a new key", () => {
+    const start = startQuiz(fixed(0));
+    const lower = changeKey(start, { tonic: "C", octave: 3 }, fixed(0));
+    expect(lower.question.root).toBe("C3");
+  });
+
+  it("counts an interval the same in every key", () => {
+    let state = startQuiz(fixed(1 / 7)); // 3M from C4
+    state = answerQuestion(state, "3M");
+    state = changeKey(state, { tonic: "F#", octave: 2 }, fixed(0)); // 2M
+    state = nextQuestion(state, fixed(0)); // 3M from F#2
+    expect(state.question).toMatchObject({ root: "F#2", interval: "3M" });
+    state = answerQuestion(state, "3M");
+    expect(state.tally.ascending["3M"]).toEqual({ answered: 2, correct: 2 });
   });
 });

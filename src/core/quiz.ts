@@ -1,12 +1,15 @@
 import {
+  DEFAULT_KEY,
   DIRECTIONS,
   INTERVALS,
   createQuestion,
   pickDirection,
+  rootNote,
   type Direction,
   type DirectionMode,
   type IntervalName,
   type IntervalQuestion,
+  type Key,
 } from "./intervals";
 import { accuracy } from "./stats";
 
@@ -34,6 +37,8 @@ export interface AnswerResult {
 export interface QuizState {
   /** Which directions new questions are asked in. */
   mode: DirectionMode;
+  /** The key new questions are asked in. */
+  key: Key;
   question: IntervalQuestion;
   tally: Tally;
   /** The answer to the current question, or null if not answered yet. */
@@ -53,19 +58,23 @@ export function emptyTally(): Tally {
 
 function newQuestion(
   mode: DirectionMode,
+  key: Key,
   random: () => number,
   previous?: IntervalName,
 ): IntervalQuestion {
-  return createQuestion(random, previous, pickDirection(mode, random));
+  const direction = pickDirection(mode, random);
+  return createQuestion(random, previous, direction, rootNote(key));
 }
 
 export function startQuiz(
   random: () => number = Math.random,
   mode: DirectionMode = "ascending",
+  key: Key = DEFAULT_KEY,
 ): QuizState {
   return {
     mode,
-    question: newQuestion(mode, random),
+    key,
+    question: newQuestion(mode, key, random),
     tally: emptyTally(),
     lastResult: null,
   };
@@ -107,7 +116,12 @@ export function nextQuestion(
 ): QuizState {
   return {
     ...state,
-    question: newQuestion(state.mode, random, state.question.interval),
+    question: newQuestion(
+      state.mode,
+      state.key,
+      random,
+      state.question.interval,
+    ),
     lastResult: null,
   };
 }
@@ -129,7 +143,28 @@ export function changeMode(
   return {
     ...state,
     mode,
-    question: newQuestion(mode, random, state.question.interval),
+    question: newQuestion(mode, state.key, random, state.question.interval),
+    lastResult: null,
+  };
+}
+
+/**
+ * Switches to another key (tonic or octave). The current question is in
+ * the old key, so a new one replaces it, even if it was answered. The tally
+ * is kept: an interval is the same skill in every key.
+ */
+export function changeKey(
+  state: QuizState,
+  key: Key,
+  random: () => number = Math.random,
+): QuizState {
+  if (key.tonic === state.key.tonic && key.octave === state.key.octave) {
+    return state;
+  }
+  return {
+    ...state,
+    key,
+    question: newQuestion(state.mode, key, random, state.question.interval),
     lastResult: null,
   };
 }

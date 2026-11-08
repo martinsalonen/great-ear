@@ -1,15 +1,32 @@
 import * as Tone from "tone";
 import type { NoteEvent } from "../core/schedule";
-import a4 from "./samples/piano/A4.mp3";
-import c4 from "./samples/piano/C4.mp3";
-import c5 from "./samples/piano/C5.mp3";
-import ds4 from "./samples/piano/Ds4.mp3";
-import fs4 from "./samples/piano/Fs4.mp3";
+
+/**
+ * Every sample file in samples/piano/, as { "./samples/piano/Ds4.mp3": url }.
+ * Vite finds them when it builds, and turns each into the URL of a
+ * content-hashed file under /assets/.
+ */
+const files = import.meta.glob<string>("./samples/piano/*.mp3", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+/** "./samples/piano/Ds4.mp3" → "D#4": the file names spell sharps as "s". */
+function sampleNote(path: string): string {
+  const name = /([A-G]s?\d)\.mp3$/.exec(path)?.[1];
+  if (!name) throw new Error(`unexpected sample file: ${path}`);
+  return name.replace("s", "#");
+}
+
+/** The samples by note, for Tone.Sampler. */
+export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(
+  Object.entries(files).map(([path, url]) => [sampleNote(path), url]),
+);
 
 /**
  * A sampled piano: Tone.js plays the bundled Salamander samples and
- * repitches them for the notes in between. Vite turns each import above
- * into the URL of a content-hashed file under /assets/.
+ * repitches them for the notes in between.
  */
 export interface Piano {
   /** Plays the events, timed from now. */
@@ -34,7 +51,7 @@ export function loadPiano(): Promise<Piano> {
 async function createPiano(): Promise<Piano> {
   await Tone.start();
   const sampler = new Tone.Sampler({
-    urls: { C4: c4, "D#4": ds4, "F#4": fs4, A4: a4, C5: c5 },
+    urls: SAMPLE_URLS,
     release: 0.4,
   }).toDestination();
   await Tone.loaded();
@@ -44,7 +61,9 @@ async function createPiano(): Promise<Piano> {
       // A small lead time, so the first note isn't clipped while the
       // audio thread catches up.
       const start = Tone.now() + 0.05;
-      for (const { note, time, duration } of events) {
+      for (const { midi, time, duration } of events) {
+        // By MIDI number, so Tone never sees spellings like E#5 or Cb4.
+        const note = Tone.Frequency(midi, "midi").toNote();
         sampler.triggerAttackRelease(note, duration, start + time);
       }
     },
