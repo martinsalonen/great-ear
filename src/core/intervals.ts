@@ -212,9 +212,21 @@ export function createQuestion(
   );
   const picked = choices[Math.floor(draw(random) * choices.length)];
   if (!picked) throw new RangeError("no interval to pick");
+  return intervalQuestion(root, picked.name, direction);
+}
 
-  const top = Note.transpose(root, picked.name);
+/**
+ * The question for one given interval, from `root` in `direction`. After an
+ * answer, the quiz plays these so you can hear the other intervals from the
+ * same note and compare them with the one asked.
+ */
+export function intervalQuestion(
+  root: string,
+  interval: IntervalName,
+  direction: Direction,
+): IntervalQuestion {
+  const top = Note.transpose(root, interval);
   if (!top)
-    throw new RangeError(`Tonal couldn't transpose ${root} by ${picked.name}`);
-  return { root, top, interval: picked.name, direction };
+    throw new RangeError(`Tonal couldn't transpose ${root} by ${interval}`);
+  return { root, top, interval, direction };
 }

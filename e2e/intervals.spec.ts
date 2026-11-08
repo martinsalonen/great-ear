@@ -243,6 +243,72 @@ test("leaving mid-question stops it, and the quiz starts afresh", async ({
   expect(errors).toEqual([]);
 });
 
+test("after an answer, plays the other intervals to compare", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const nowPlaying = page.getByText(/^Playing: /);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Perfect 5th" }).click();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+  await expect(
+    page.getByText("Tap an interval to hear it up from C."),
+  ).toBeVisible();
+
+  // One ✓ on the interval asked; a ✗ on Perfect 5th only if it was wrong.
+  await expect(answers.filter({ hasText: "✓" })).toHaveCount(1);
+  const wrong = await page.getByText(/^Not quite:/).isVisible();
+  await expect(answers.filter({ hasText: "✗" })).toHaveCount(wrong ? 1 : 0);
+  if (wrong) {
+    await expect(answers.filter({ hasText: "✗" })).toHaveText(/^Perfect 5th/);
+  }
+
+  // The answers now play their interval from C, without counting. Two
+  // that weren't asked, as the interval asked is named differently.
+  const asked = (await answers.filter({ hasText: "✓" }).innerText())
+    .replace("✓", "")
+    .trim();
+  const tops: Record<string, string> = {
+    "Major 2nd": "D",
+    "Major 3rd": "E",
+    "Perfect 4th": "F",
+    "Perfect 5th": "G",
+    "Major 6th": "A",
+    "Major 7th": "B",
+    Octave: "C",
+  };
+  const [first, second] = Object.keys(tops).filter((name) => name !== asked);
+  for (const name of [first, second]) {
+    if (!name) throw new Error("expected two other intervals");
+    // The second tap stops the first and plays straight away.
+    await page.getByRole("button", { name }).click();
+    await expect(nowPlaying).toHaveText(
+      `Playing: ${name} (C → ${tops[name] ?? ""})`,
+    );
+  }
+  await page.getByRole("button", { name: asked }).click();
+  await expect(nowPlaying).toHaveText(`Playing: ${asked}, the one asked`);
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  // Replay and Next don't wait for the sound either.
+  await page.getByRole("button", { name: "Replay" }).click();
+  await expect(nowPlaying).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(nowPlaying).toBeHidden();
+  await expect(answers.filter({ hasText: /[✓✗]/ })).toHaveCount(0);
+  await answers.first().click();
+  await expect(page.getByTestId("totals")).toHaveText(/^2 answered,/);
+
+  expect(errors).toEqual([]);
+});
+
 test.describe("on a phone-sized screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

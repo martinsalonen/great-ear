@@ -130,6 +130,14 @@ option {
   margin: 1rem 0;
 }
 
+.now-playing {
+  min-height: 1.5em;
+}
+
+.mark {
+  font-weight: 700;
+}
+
 .correct {
   color: #1a7f37;
 }

@@ -15,6 +15,7 @@ import {
   TONICS,
   createQuestion,
   intervalLabel,
+  intervalQuestion,
   pickDirection,
   pickOther,
   rootNote,
@@ -348,5 +349,40 @@ describe("pickOther", () => {
   it("rejects random values outside [0, 1), and a list with nothing else", () => {
     expect(() => pickOther(OCTAVES, 2, fixed(1))).toThrow(RangeError);
     expect(() => pickOther([4], 4, fixed(0))).toThrow(RangeError);
+  });
+});
+
+describe("intervalQuestion", () => {
+  it("builds the question for the given interval", () => {
+    expect(intervalQuestion("C4", "4P", "ascending")).toEqual({
+      root: "C4",
+      top: "F4",
+      interval: "4P",
+      direction: "ascending",
+    });
+  });
+
+  it("keeps the root and direction, for comparing with the one asked", () => {
+    const asked = createQuestion(fixed(0.5), undefined, "descending", "Bb2");
+    for (const { name } of ALL_INTERVALS) {
+      const other = intervalQuestion(asked.root, name, asked.direction);
+      expect(other.root).toBe("Bb2");
+      expect(other.direction).toBe("descending");
+      expect(other.interval).toBe(name);
+    }
+  });
+
+  it("spells the top note for the key", () => {
+    expect(intervalQuestion("F#3", "7M", "ascending").top).toBe("E#4");
+    expect(intervalQuestion("Db4", "3m", "ascending").top).toBe("Fb4");
+  });
+
+  it("gives the same notes as createQuestion for the same interval", () => {
+    const asked = createQuestion(fixed(0.3), undefined, "ascending", "G3");
+    expect(intervalQuestion("G3", asked.interval, "ascending")).toEqual(asked);
+  });
+
+  it("rejects a root that isn't a note", () => {
+    expect(() => intervalQuestion("H4", "5P", "ascending")).toThrow(RangeError);
   });
 });

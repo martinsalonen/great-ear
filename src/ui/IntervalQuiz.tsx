@@ -7,7 +7,9 @@ import {
   SCALE_TONICS,
   SCALES,
   intervalLabel,
+  intervalQuestion,
   type DirectionMode,
+  type IntervalName,
   type IntervalQuestion,
   type Key,
   type Scale,
@@ -104,6 +106,38 @@ function pitchClass(note: string): string {
   return note.replace(/-?\d+$/, "");
 }
 
+/** The notes in the order they're played, e.g. "E → C" going down. */
+function notesText(question: IntervalQuestion): string {
+  return melodicEvents(question)
+    .map((event) => displayNote(pitchClass(event.note)))
+    .join(" → ");
+}
+
+/** The mark on an answer once it's answered: ✓ right, ✗ your wrong pick. */
+function answerMark(
+  name: IntervalName,
+  asked: IntervalName,
+  chosen: IntervalName,
+): string | null {
+  if (name === asked) return "✓";
+  if (name === chosen) return "✗";
+  return null;
+}
+
+/**
+ * What the "Playing" line says: the interval and its notes, or for the
+ * interval asked just "the one asked", as the feedback already shows its
+ * notes.
+ */
+function playingText(
+  playing: IntervalQuestion,
+  question: IntervalQuestion,
+): string {
+  const label = intervalLabel(playing.interval);
+  if (playing.interval === question.interval) return `${label}, the one asked`;
+  return `${label} (${notesText(playing)})`;
+}
+
 /**
  * Plays the question and returns how long it lasts, in seconds. Returns
  * null without playing if `left` was aborted while the piano loaded.
@@ -126,9 +160,11 @@ export function IntervalQuiz() {
   // Answers stay disabled until the current question has been heard.
   const [heard, setHeard] = useState(false);
   const [sound, setSound] = useState<Sound>("idle");
-  // Play, Replay and Next wait while a question sounds, so clicks can't
-  // layer several playbacks on top of each other.
-  const [playing, setPlaying] = useState(false);
+  // What's sounding now, or null. The settings wait while something sounds.
+  // Play, Replay, Next and the answers don't: the piano stops one playback
+  // before it starts the next, so they never layer.
+  const [playing, setPlaying] = useState<IntervalQuestion | null>(null);
+  const busy = playing !== null;
   const playingTimer = useRef<number | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(wideScreen);
 
@@ -153,8 +189,10 @@ export function IntervalQuiz() {
   }, []);
 
   async function play(question: IntervalQuestion) {
+    // An earlier playback's timer mustn't end this one while it loads.
+    window.clearTimeout(playingTimer.current);
     if (sound !== "ready") setSound("loading");
-    setPlaying(true);
+    setPlaying(question);
     try {
       const seconds = await playQuestion(question, left.current.signal);
       if (seconds === null) return;
@@ -162,12 +200,12 @@ export function IntervalQuiz() {
       setHeard(true);
       window.clearTimeout(playingTimer.current);
       playingTimer.current = window.setTimeout(
-        () => setPlaying(false),
+        () => setPlaying(null),
         seconds * 1000,
       );
     } catch {
       setSound("error");
-      setPlaying(false);
+      setPlaying(null);
     }
   }
 
@@ -194,6 +232,14 @@ export function IntervalQuiz() {
     setQuiz(changeRotation(quiz, rotation));
   }
 
+  /**
+   * After an answer: plays another interval from the same note, in the
+   * same direction, to compare with the one asked.
+   */
+  function hear(interval: IntervalName) {
+    void play(intervalQuestion(question.root, interval, question.direction));
+  }
+
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
@@ -213,10 +259,8 @@ export function IntervalQuiz() {
   );
   const total = totals(tally);
   const asked = `${intervalLabel(question.interval)}, ${question.direction}`;
-  // The notes in the order they were played, e.g. "E → C" going down.
-  const notes = melodicEvents(question)
-    .map((event) => displayNote(pitchClass(event.note)))
-    .join(" → ");
+  const notes = notesText(question);
+  const from = displayNote(pitchClass(question.root));
 
   return (
     <section aria-labelledby="quiz-heading">
@@ -233,7 +277,7 @@ export function IntervalQuiz() {
             {keyName} · octave {key.octave} · {MODE_SUMMARY[mode]}
           </span>
         </summary>
-        <fieldset className="direction" disabled={playing}>
+        <fieldset className="direction" disabled={busy}>
           <legend>Direction</legend>
           {MODES.map(({ value, label }) => (
             <label key={value}>
@@ -249,7 +293,7 @@ export function IntervalQuiz() {
           ))}
         </fieldset>
 
-        <fieldset className="key-picker" disabled={playing}>
+        <fieldset className="key-picker" disabled={busy}>
           <legend>Key</legend>
           <label>
             Tonic
@@ -305,7 +349,7 @@ export function IntervalQuiz() {
           </label>
         </fieldset>
 
-        <fieldset className="key-picker" disabled={playing}>
+        <fieldset className="key-picker" disabled={busy}>
           <legend>Change automatically</legend>
           {(["key", "octave"] as const).map((what) => (
             <label key={what}>
@@ -343,15 +387,11 @@ export function IntervalQuiz() {
       )}
 
       <div className="controls">
-        <button
-          type="button"
-          onClick={() => void play(question)}
-          disabled={playing}
-        >
+        <button type="button" onClick={() => void play(question)}>
           {heard ? "Replay" : "Play"}
         </button>
         {lastResult && (
-          <button type="button" onClick={next} disabled={playing}>
+          <button type="button" onClick={next}>
             Next
           </button>
         )}
@@ -365,17 +405,33 @@ export function IntervalQuiz() {
       )}
 
       <div className="answers" role="group" aria-label="Answers">
-        {SCALE_INTERVALS[scale].map(({ name, label }) => (
-          <button
-            key={name}
-            type="button"
-            onClick={() => setQuiz(answerQuestion(quiz, name))}
-            disabled={!heard || lastResult !== null}
-            aria-pressed={lastResult?.chosen === name}
-          >
-            {label}
-          </button>
-        ))}
+        {SCALE_INTERVALS[scale].map(({ name, label }) => {
+          // Once answered, the answers play their interval instead. The
+          // marks are hidden from screen readers, which get the feedback
+          // below in words, and the buttons keep their names.
+          const mark =
+            lastResult &&
+            answerMark(name, question.interval, lastResult.chosen);
+          return (
+            <button
+              key={name}
+              type="button"
+              onClick={() =>
+                lastResult ? hear(name) : setQuiz(answerQuestion(quiz, name))
+              }
+              disabled={!heard}
+              aria-pressed={lastResult?.chosen === name}
+            >
+              {label}
+              {mark && (
+                <span className="mark" aria-hidden="true">
+                  {" "}
+                  {mark}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {lastResult && (
@@ -384,6 +440,18 @@ export function IntervalQuiz() {
             ? `Correct: ${asked} (${notes})`
             : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`}
         </p>
+      )}
+      {lastResult && (
+        <>
+          <p>
+            Tap an interval to hear it{" "}
+            {question.direction === "ascending" ? "up from" : "down to"} {from}.
+          </p>
+          {/* Always there, so the page doesn't jump as sounds start and end. */}
+          <p role="status" className="now-playing">
+            {playing && `Playing: ${playingText(playing, question)}`}
+          </p>
+        </>
       )}
 
       <h3>This session</h3>
