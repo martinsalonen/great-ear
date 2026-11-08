@@ -104,10 +104,18 @@ function pitchClass(note: string): string {
   return note.replace(/-?\d+$/, "");
 }
 
-/** Plays the question and returns how long it lasts, in seconds. */
-async function playQuestion(question: IntervalQuestion): Promise<number> {
+/**
+ * Plays the question and returns how long it lasts, in seconds. Returns
+ * null without playing if `left` was aborted while the piano loaded.
+ */
+async function playQuestion(
+  question: IntervalQuestion,
+  left: AbortSignal,
+): Promise<number | null> {
   const { loadPiano } = await audioModule();
   const piano = await loadPiano();
+  // The first load can take a while; by then the quiz may be gone.
+  if (left.aborted) return null;
   const events = melodicEvents(question);
   piano.play(events);
   return Math.max(...events.map((event) => event.time + event.duration));
@@ -124,14 +132,32 @@ export function IntervalQuiz() {
   const playingTimer = useRef<number | undefined>(undefined);
   const [settingsOpen, setSettingsOpen] = useState(wideScreen);
 
-  // Leaving the page mid-question mustn't leave a timer behind.
-  useEffect(() => () => window.clearTimeout(playingTimer.current), []);
+  // Aborted when the quiz leaves the screen. The effect below makes a new
+  // one each time the quiz appears, as React's StrictMode (in development)
+  // mounts it, unmounts it and mounts it again.
+  const left = useRef(new AbortController());
+
+  // Leaving the page mid-question mustn't leave a timer or sound behind.
+  useEffect(() => {
+    const controller = new AbortController();
+    left.current = controller;
+    return () => {
+      controller.abort();
+      window.clearTimeout(playingTimer.current);
+      // Errors loading the audio module show up on the next Play.
+      void audioModule().then(
+        ({ stopPiano }) => stopPiano(),
+        () => undefined,
+      );
+    };
+  }, []);
 
   async function play(question: IntervalQuestion) {
     if (sound !== "ready") setSound("loading");
     setPlaying(true);
     try {
-      const seconds = await playQuestion(question);
+      const seconds = await playQuestion(question, left.current.signal);
+      if (seconds === null) return;
       setSound("ready");
       setHeard(true);
       window.clearTimeout(playingTimer.current);

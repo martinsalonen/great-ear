@@ -29,11 +29,17 @@ export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(
  * repitches them for the notes in between.
  */
 export interface Piano {
-  /** Plays the events, timed from now. */
+  /** Stops any earlier playback, then plays the events, timed from now. */
   play(events: NoteEvent[]): void;
+  /** Fades out the note that's sounding and cancels the ones still to come. */
+  stop(): void;
 }
 
+/** How long stop() takes to fade to silence, in seconds: no click. */
+export const FADE_OUT = 0.05;
+
 let loading: Promise<Piano> | null = null;
+let loaded: Piano | null = null;
 
 /**
  * Loads the samples once and returns the piano. Call it from a click
@@ -41,23 +47,57 @@ let loading: Promise<Piano> | null = null;
  * policy), and Tone.start() is what asks for it.
  */
 export function loadPiano(): Promise<Piano> {
-  loading ??= createPiano().catch((error: unknown) => {
-    loading = null; // let the next click try again
-    throw error;
-  });
+  loading ??= createPiano().then(
+    (piano) => (loaded = piano),
+    (error: unknown) => {
+      loading = null; // let the next click try again
+      throw error;
+    },
+  );
   return loading;
+}
+
+/**
+ * Stops the piano if it has loaded. It never loads it: loading calls
+ * Tone.start(), which browsers only allow during a click.
+ */
+export function stopPiano(): void {
+  loaded?.stop();
 }
 
 async function createPiano(): Promise<Piano> {
   await Tone.start();
-  const sampler = new Tone.Sampler({
-    urls: SAMPLE_URLS,
-    release: 0.4,
-  }).toDestination();
+  // Downloaded and decoded once. Each playback gets its own sampler over
+  // these buffers, so stop() can silence it by disposing it: notes that
+  // Tone has already scheduled can't be taken back any other way
+  // (docs/decisions.md).
+  const buffers = new Tone.ToneAudioBuffers({ urls: SAMPLE_URLS });
   await Tone.loaded();
+  const samples = Object.fromEntries(
+    Object.keys(SAMPLE_URLS).map((note) => [note, buffers.get(note)]),
+  );
+
+  let current: Tone.Sampler | null = null;
+
+  function stop() {
+    const sampler = current;
+    if (!sampler) return;
+    current = null;
+    // From the audio clock's present, not Tone.now(), which runs ahead.
+    sampler.volume.linearRampTo(-Infinity, FADE_OUT, Tone.immediate());
+    // Disposing disconnects the sampler, and with it every note it has
+    // scheduled. Wait for the fade first, with some margin.
+    setTimeout(() => sampler.dispose(), FADE_OUT * 2 * 1000);
+  }
 
   return {
     play(events) {
+      stop();
+      const sampler = new Tone.Sampler({
+        urls: samples,
+        release: 0.4,
+      }).toDestination();
+      current = sampler;
       // A small lead time, so the first note isn't clipped while the
       // audio thread catches up.
       const start = Tone.now() + 0.05;
@@ -67,5 +107,6 @@ async function createPiano(): Promise<Piano> {
         sampler.triggerAttackRelease(note, duration, start + time);
       }
     },
+    stop,
   };
 }

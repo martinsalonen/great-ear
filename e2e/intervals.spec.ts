@@ -211,6 +211,38 @@ test("changes the key and octave by itself when asked to", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("leaving mid-question stops it, and the quiz starts afresh", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+
+  // Leave at once: while the notes sound, or while the piano still loads.
+  // The unit tests in src/audio/piano.test.ts check that the sound stops.
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("link", { name: "← All exercises" }).click();
+  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Intervals" })).toBeVisible();
+  const play = page.getByRole("button", { name: "Play" });
+  await expect(play).toBeEnabled();
+  await expect(answers.first()).toBeDisabled();
+  await expect(page.getByTestId("totals")).toHaveText(/^0 answered,/);
+
+  // And it still plays after coming back.
+  await play.click();
+  await expect(page.getByRole("button", { name: "Replay" })).toBeVisible();
+  await expect(answers.first()).toBeEnabled();
+
+  expect(errors).toEqual([]);
+});
+
 test.describe("on a phone-sized screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
