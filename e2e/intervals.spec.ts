@@ -10,7 +10,7 @@ test("plays a question, takes an answer and counts it", async ({ page }) => {
     if (response.url().endsWith(".mp3")) samples.push(response);
   });
 
-  await page.goto("/");
+  await page.goto("/#/intervals");
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
@@ -45,7 +45,7 @@ test("asks descending intervals and counts them apart", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  await page.goto("/");
+  await page.goto("/#/intervals");
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");

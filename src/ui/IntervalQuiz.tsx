@@ -17,6 +17,7 @@ import {
 } from "../core/quiz";
 import { melodicEvents } from "../core/schedule";
 import { accuracy } from "../core/stats";
+import { audioModule } from "./audioModule";
 
 type Sound = "idle" | "loading" | "ready" | "error";
 
@@ -47,17 +48,6 @@ function pitchClass(note: string): string {
   return note.replace(/-?\d+$/, "");
 }
 
-/**
- * The audio module, with Tone.js, is a separate file that isn't part of the
- * first page load. The page fetches it in the background right after it
- * appears, so that by the first click it's already there. Then the click
- * reaches Tone.start() without waiting on the network, which Safari on
- * iPhone needs before it allows sound.
- */
-function audioModule() {
-  return import("../audio/piano");
-}
-
 /** Plays the question and returns how long it lasts, in seconds. */
 async function playQuestion(question: IntervalQuestion): Promise<number> {
   const { loadPiano } = await audioModule();
@@ -77,12 +67,8 @@ export function IntervalQuiz() {
   const [playing, setPlaying] = useState(false);
   const playingTimer = useRef<number | undefined>(undefined);
 
-  useEffect(() => {
-    void audioModule().catch(() => {
-      // Fetched again on the first click, which reports any error.
-    });
-    return () => window.clearTimeout(playingTimer.current);
-  }, []);
+  // Leaving the page mid-question mustn't leave a timer behind.
+  useEffect(() => () => window.clearTimeout(playingTimer.current), []);
 
   async function play(question: IntervalQuestion) {
     if (sound !== "ready") setSound("loading");
