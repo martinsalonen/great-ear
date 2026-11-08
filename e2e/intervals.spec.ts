@@ -40,3 +40,47 @@ test("plays a question, takes an answer and counts it", async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test("asks descending intervals and counts them apart", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
+
+  await page.getByRole("radio", { name: "Descending" }).check();
+  await expect(page.getByText("then down to C")).toBeVisible();
+  await expect(answers.first()).toBeDisabled();
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(answers.first()).toBeEnabled();
+  await page.getByRole("button", { name: "Perfect 5th" }).click();
+  // Either way, the feedback names the direction and the notes going down.
+  await expect(
+    page.getByText(/^(Correct|Not quite).*, descending \(\S+ → C\)/),
+  ).toBeVisible();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  // The answer is counted in one row, in the Descending column only.
+  const counted = page
+    .getByRole("table")
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell", { name: /of 1 \(/ }) });
+  await expect(counted).toHaveCount(1);
+  const ascending = counted.getByRole("cell").nth(0);
+  const descending = counted.getByRole("cell").nth(1);
+  await expect(ascending).toHaveText("–");
+  await expect(descending).toHaveText(/^[01] of 1 \((0|100)%\)$/);
+
+  // Back to ascending: the descending question is replaced by a new one,
+  // which has to be played before it can be answered.
+  await page.getByRole("radio", { name: "Ascending" }).check();
+  await expect(page.getByRole("button", { name: "Next" })).toBeHidden();
+  await expect(answers.first()).toBeDisabled();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  expect(errors).toEqual([]);
+});

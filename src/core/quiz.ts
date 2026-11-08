@@ -1,6 +1,10 @@
 import {
+  DIRECTIONS,
   INTERVALS,
   createQuestion,
+  pickDirection,
+  type Direction,
+  type DirectionMode,
   type IntervalName,
   type IntervalQuestion,
 } from "./intervals";
@@ -12,7 +16,11 @@ export interface IntervalTally {
   correct: number;
 }
 
-export type Tally = Record<IntervalName, IntervalTally>;
+/** The tally of every interval, in one direction. */
+export type IntervalTallies = Record<IntervalName, IntervalTally>;
+
+/** Ascending and descending are counted apart: one is often harder. */
+export type Tally = Record<Direction, IntervalTallies>;
 
 export interface AnswerResult {
   chosen: IntervalName;
@@ -24,6 +32,8 @@ export interface AnswerResult {
  * one it was given unchanged, so the UI can keep it in React state.
  */
 export interface QuizState {
+  /** Which directions new questions are asked in. */
+  mode: DirectionMode;
   question: IntervalQuestion;
   tally: Tally;
   /** The answer to the current question, or null if not answered yet. */
@@ -32,13 +42,30 @@ export interface QuizState {
 
 export function emptyTally(): Tally {
   const tally = {} as Tally;
-  for (const { name } of INTERVALS) tally[name] = { answered: 0, correct: 0 };
+  for (const direction of DIRECTIONS) {
+    tally[direction] = {} as IntervalTallies;
+    for (const { name } of INTERVALS) {
+      tally[direction][name] = { answered: 0, correct: 0 };
+    }
+  }
   return tally;
 }
 
-export function startQuiz(random: () => number = Math.random): QuizState {
+function newQuestion(
+  mode: DirectionMode,
+  random: () => number,
+  previous?: IntervalName,
+): IntervalQuestion {
+  return createQuestion(random, previous, pickDirection(mode, random));
+}
+
+export function startQuiz(
+  random: () => number = Math.random,
+  mode: DirectionMode = "ascending",
+): QuizState {
   return {
-    question: createQuestion(random),
+    mode,
+    question: newQuestion(mode, random),
     tally: emptyTally(),
     lastResult: null,
   };
@@ -54,16 +81,19 @@ export function answerQuestion(
 ): QuizState {
   if (state.lastResult) return state;
 
-  const asked = state.question.interval;
+  const { interval: asked, direction } = state.question;
   const correct = chosen === asked;
-  const before = state.tally[asked];
+  const before = state.tally[direction][asked];
   return {
     ...state,
     tally: {
       ...state.tally,
-      [asked]: {
-        answered: before.answered + 1,
-        correct: before.correct + (correct ? 1 : 0),
+      [direction]: {
+        ...state.tally[direction],
+        [asked]: {
+          answered: before.answered + 1,
+          correct: before.correct + (correct ? 1 : 0),
+        },
       },
     },
     lastResult: { chosen, correct },
@@ -77,23 +107,53 @@ export function nextQuestion(
 ): QuizState {
   return {
     ...state,
-    question: createQuestion(random, state.question.interval),
+    question: newQuestion(state.mode, random, state.question.interval),
     lastResult: null,
   };
 }
 
-/** Totals over all intervals. */
+/**
+ * Switches the direction mode. The current question stays if the new mode
+ * still asks its direction (ascending → both, for example); otherwise a new
+ * question replaces it. The tally is kept either way.
+ */
+export function changeMode(
+  state: QuizState,
+  mode: DirectionMode,
+  random: () => number = Math.random,
+): QuizState {
+  if (mode === state.mode) return state;
+  if (mode === "both" || mode === state.question.direction) {
+    return { ...state, mode };
+  }
+  return {
+    ...state,
+    mode,
+    question: newQuestion(mode, random, state.question.interval),
+    lastResult: null,
+  };
+}
+
+/** Totals over all intervals, in both directions. */
 export function totals(tally: Tally): IntervalTally {
   let answered = 0;
   let correct = 0;
-  for (const { name } of INTERVALS) {
-    answered += tally[name].answered;
-    correct += tally[name].correct;
+  for (const direction of DIRECTIONS) {
+    for (const { name } of INTERVALS) {
+      answered += tally[direction][name].answered;
+      correct += tally[direction][name].correct;
+    }
   }
   return { answered, correct };
 }
 
-/** Accuracy for one interval, as a whole percentage (0 if never asked). */
-export function intervalAccuracy(tally: Tally, name: IntervalName): number {
-  return accuracy(tally[name].correct, tally[name].answered);
+/**
+ * Accuracy for one interval in one direction's tallies, as a whole
+ * percentage (0 if never asked).
+ */
+export function intervalAccuracy(
+  tallies: IntervalTallies,
+  name: IntervalName,
+): number {
+  return accuracy(tallies[name].correct, tallies[name].answered);
 }

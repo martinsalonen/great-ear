@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { INTERVALS, ROOT, createQuestion, intervalLabel } from "./intervals";
+import {
+  DIRECTIONS,
+  INTERVALS,
+  ROOT,
+  createQuestion,
+  intervalLabel,
+  pickDirection,
+} from "./intervals";
 
 const fixed = (value: number) => () => value;
 
@@ -32,7 +39,12 @@ describe("createQuestion", () => {
     [5 / 7, "7M", "B4"],
     [6 / 7, "8P", "C5"],
   ])("random() = %f picks %s, whose top note is %s", (value, interval, top) => {
-    expect(createQuestion(fixed(value))).toEqual({ root: "C4", top, interval });
+    expect(createQuestion(fixed(value))).toEqual({
+      root: "C4",
+      top,
+      interval,
+      direction: "ascending",
+    });
   });
 
   it("picks the last interval for values just below 1", () => {
@@ -62,6 +74,48 @@ describe("createQuestion", () => {
     expect(INTERVALS.map((interval) => interval.name)).toContain(
       question.interval,
     );
+  });
+});
+
+describe("createQuestion with a direction", () => {
+  it("keeps the same notes and marks the direction", () => {
+    expect(createQuestion(fixed(1 / 7), undefined, "descending")).toEqual({
+      root: "C4",
+      top: "E4",
+      interval: "3M",
+      direction: "descending",
+    });
+  });
+
+  it("excludes the previous interval in either direction", () => {
+    expect(createQuestion(fixed(0), "2M", "descending").interval).toBe("3M");
+  });
+});
+
+describe("pickDirection", () => {
+  it("returns a single direction as it is, without drawing", () => {
+    const never = () => {
+      throw new Error("random() shouldn't be called");
+    };
+    expect(pickDirection("ascending", never)).toBe("ascending");
+    expect(pickDirection("descending", never)).toBe("descending");
+  });
+
+  it("splits both directions at one half", () => {
+    expect(DIRECTIONS).toEqual(["ascending", "descending"]);
+    expect(pickDirection("both", fixed(0))).toBe("ascending");
+    expect(pickDirection("both", fixed(0.499999))).toBe("ascending");
+    expect(pickDirection("both", fixed(0.5))).toBe("descending");
+    expect(pickDirection("both", fixed(0.999999))).toBe("descending");
+  });
+
+  it("rejects random values outside [0, 1)", () => {
+    expect(() => pickDirection("both", fixed(1))).toThrow(RangeError);
+    expect(() => pickDirection("both", fixed(Number.NaN))).toThrow(RangeError);
+  });
+
+  it("uses Math.random by default", () => {
+    expect(DIRECTIONS).toContain(pickDirection("both"));
   });
 });
 

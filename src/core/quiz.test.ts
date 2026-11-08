@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answerQuestion,
+  changeMode,
   emptyTally,
   intervalAccuracy,
   nextQuestion,
@@ -10,10 +11,26 @@ import {
 
 const fixed = (value: number) => () => value;
 
+/** Returns the given values in turn, one per call. */
+const sequence = (...values: number[]) => {
+  let i = 0;
+  return () => {
+    const value = values[i++];
+    if (value === undefined) throw new Error("sequence ran out");
+    return value;
+  };
+};
+
 describe("startQuiz", () => {
   it("starts with a question, an empty tally and no answer", () => {
     const state = startQuiz(fixed(1 / 7)); // 3M
-    expect(state.question).toEqual({ root: "C4", top: "E4", interval: "3M" });
+    expect(state.mode).toBe("ascending");
+    expect(state.question).toEqual({
+      root: "C4",
+      top: "E4",
+      interval: "3M",
+      direction: "ascending",
+    });
     expect(state.tally).toEqual(emptyTally());
     expect(state.lastResult).toBeNull();
     expect(totals(state.tally)).toEqual({ answered: 0, correct: 0 });
@@ -24,15 +41,15 @@ describe("answerQuestion", () => {
   it("counts a right answer for the interval that was asked", () => {
     const state = answerQuestion(startQuiz(fixed(1 / 7)), "3M");
     expect(state.lastResult).toEqual({ chosen: "3M", correct: true });
-    expect(state.tally["3M"]).toEqual({ answered: 1, correct: 1 });
+    expect(state.tally.ascending["3M"]).toEqual({ answered: 1, correct: 1 });
     expect(totals(state.tally)).toEqual({ answered: 1, correct: 1 });
   });
 
   it("counts a wrong answer against the interval that was asked", () => {
     const state = answerQuestion(startQuiz(fixed(1 / 7)), "5P");
     expect(state.lastResult).toEqual({ chosen: "5P", correct: false });
-    expect(state.tally["3M"]).toEqual({ answered: 1, correct: 0 });
-    expect(state.tally["5P"]).toEqual({ answered: 0, correct: 0 });
+    expect(state.tally.ascending["3M"]).toEqual({ answered: 1, correct: 0 });
+    expect(state.tally.ascending["5P"]).toEqual({ answered: 0, correct: 0 });
   });
 
   it("ignores a second answer to the same question", () => {
@@ -46,7 +63,7 @@ describe("answerQuestion", () => {
     const start = startQuiz(fixed(1 / 7));
     answerQuestion(start, "3M");
     expect(start.lastResult).toBeNull();
-    expect(start.tally["3M"]).toEqual({ answered: 0, correct: 0 });
+    expect(start.tally.ascending["3M"]).toEqual({ answered: 0, correct: 0 });
   });
 });
 
@@ -69,7 +86,7 @@ describe("nextQuestion", () => {
 describe("intervalAccuracy", () => {
   it("is a whole percentage per interval, and 0 before any answer", () => {
     let state = startQuiz(fixed(1 / 7)); // 3M
-    expect(intervalAccuracy(state.tally, "3M")).toBe(0);
+    expect(intervalAccuracy(state.tally.ascending, "3M")).toBe(0);
 
     state = answerQuestion(state, "3M"); // right
     state = nextQuestion(state, fixed(0)); // 2M
@@ -78,10 +95,113 @@ describe("intervalAccuracy", () => {
     expect(state.question.interval).toBe("3M");
     state = answerQuestion(state, "4P"); // wrong
 
-    expect(state.tally["3M"]).toEqual({ answered: 2, correct: 1 });
-    expect(intervalAccuracy(state.tally, "3M")).toBe(50);
-    expect(intervalAccuracy(state.tally, "2M")).toBe(100);
-    expect(intervalAccuracy(state.tally, "8P")).toBe(0);
+    expect(state.tally.ascending["3M"]).toEqual({ answered: 2, correct: 1 });
+    expect(intervalAccuracy(state.tally.ascending, "3M")).toBe(50);
+    expect(intervalAccuracy(state.tally.ascending, "2M")).toBe(100);
+    expect(intervalAccuracy(state.tally.ascending, "8P")).toBe(0);
     expect(totals(state.tally)).toEqual({ answered: 3, correct: 2 });
+  });
+});
+
+describe("descending questions", () => {
+  it("starts in the mode it's given", () => {
+    const state = startQuiz(fixed(1 / 7), "descending");
+    expect(state.mode).toBe("descending");
+    expect(state.question).toEqual({
+      root: "C4",
+      top: "E4",
+      interval: "3M",
+      direction: "descending",
+    });
+  });
+
+  it("counts descending answers apart from ascending ones", () => {
+    const state = answerQuestion(startQuiz(fixed(1 / 7), "descending"), "3M");
+    expect(state.tally.descending["3M"]).toEqual({ answered: 1, correct: 1 });
+    expect(state.tally.ascending["3M"]).toEqual({ answered: 0, correct: 0 });
+    expect(intervalAccuracy(state.tally.descending, "3M")).toBe(100);
+    expect(intervalAccuracy(state.tally.ascending, "3M")).toBe(0);
+  });
+
+  it("keeps asking in the chosen direction", () => {
+    let state = startQuiz(fixed(0), "descending");
+    for (let i = 0; i < 5; i++) {
+      state = nextQuestion(state, fixed(i / 5));
+      expect(state.question.direction).toBe("descending");
+    }
+  });
+});
+
+describe("both directions", () => {
+  it("picks the direction first, then the interval", () => {
+    // 0.2 → ascending, then 1/7 → 3M.
+    expect(startQuiz(sequence(0.2, 1 / 7), "both").question).toMatchObject({
+      interval: "3M",
+      direction: "ascending",
+    });
+    // 0.7 → descending, then 0 → 2M.
+    expect(startQuiz(sequence(0.7, 0), "both").question).toMatchObject({
+      interval: "2M",
+      direction: "descending",
+    });
+  });
+
+  it("never repeats the interval just asked, even in the other direction", () => {
+    const start = startQuiz(sequence(0.2, 0), "both"); // 2M ascending
+    const next = nextQuestion(start, sequence(0.7, 0));
+    expect(next.question).toMatchObject({
+      interval: "3M",
+      direction: "descending",
+    });
+  });
+
+  it("totals both directions together", () => {
+    let state = startQuiz(sequence(0.2, 0), "both"); // 2M ascending
+    state = answerQuestion(state, "2M"); // right
+    state = nextQuestion(state, sequence(0.7, 0)); // 3M descending
+    state = answerQuestion(state, "4P"); // wrong
+    expect(state.tally.ascending["2M"]).toEqual({ answered: 1, correct: 1 });
+    expect(state.tally.descending["3M"]).toEqual({ answered: 1, correct: 0 });
+    expect(totals(state.tally)).toEqual({ answered: 2, correct: 1 });
+  });
+});
+
+describe("changeMode", () => {
+  it("returns the same state when the mode doesn't change", () => {
+    const start = startQuiz(fixed(0));
+    expect(changeMode(start, "ascending")).toBe(start);
+  });
+
+  it("keeps the question when the new mode still asks its direction", () => {
+    const answered = answerQuestion(startQuiz(fixed(1 / 7)), "3M");
+    const both = changeMode(answered, "both");
+    expect(both.mode).toBe("both");
+    expect(both.question).toBe(answered.question);
+    expect(both.lastResult).toBe(answered.lastResult);
+
+    const back = changeMode(both, "ascending");
+    expect(back.question).toBe(answered.question);
+  });
+
+  it("replaces a question the new mode doesn't ask, keeping the tally", () => {
+    const answered = answerQuestion(startQuiz(fixed(1 / 7)), "3M");
+    const changed = changeMode(answered, "descending", fixed(0));
+    expect(changed.mode).toBe("descending");
+    // 3M was just asked, so the first choice is 2M.
+    expect(changed.question).toEqual({
+      root: "C4",
+      top: "D4",
+      interval: "2M",
+      direction: "descending",
+    });
+    expect(changed.lastResult).toBeNull();
+    expect(changed.tally).toEqual(answered.tally);
+  });
+
+  it("leaves the previous state unchanged", () => {
+    const start = startQuiz(fixed(0));
+    changeMode(start, "descending", fixed(0));
+    expect(start.mode).toBe("ascending");
+    expect(start.question.direction).toBe("ascending");
   });
 });

@@ -1,21 +1,46 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  DIRECTIONS,
   INTERVALS,
   intervalLabel,
+  type DirectionMode,
   type IntervalQuestion,
 } from "../core/intervals";
 import {
   answerQuestion,
-  intervalAccuracy,
+  changeMode,
   nextQuestion,
   startQuiz,
   totals,
+  type IntervalTally,
   type QuizState,
 } from "../core/quiz";
 import { melodicEvents } from "../core/schedule";
 import { accuracy } from "../core/stats";
 
 type Sound = "idle" | "loading" | "ready" | "error";
+
+const MODES: { value: DirectionMode; label: string }[] = [
+  { value: "ascending", label: "Ascending" },
+  { value: "descending", label: "Descending" },
+  { value: "both", label: "Both" },
+];
+
+const INSTRUCTIONS: Record<DirectionMode, string> = {
+  ascending:
+    "Listen to C, then a higher note of C major, and name the interval.",
+  descending:
+    "Listen to a note of C major, then down to C, and name the interval.",
+  both: "Listen to two notes, going up from C or down to it, and name the interval.",
+};
+
+const DIRECTION_LABELS = { ascending: "Ascending", descending: "Descending" };
+
+/** "3 of 4 (75%)", or a dash before the first answer. */
+function tallyText({ answered, correct }: IntervalTally): string {
+  if (!answered) return "–";
+  return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
+}
 
 /** "E4" → "E": the note letter (and accidental) without the octave. */
 function pitchClass(note: string): string {
@@ -77,6 +102,13 @@ export function IntervalQuiz() {
     }
   }
 
+  function changeDirection(mode: DirectionMode) {
+    const state = changeMode(quiz, mode);
+    // A replaced question hasn't been heard yet.
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
@@ -84,18 +116,35 @@ export function IntervalQuiz() {
     void play(state.question);
   }
 
-  const { question, tally, lastResult } = quiz;
+  const { mode, question, tally, lastResult } = quiz;
   const total = totals(tally);
-  const asked = intervalLabel(question.interval);
-  const notes = `${pitchClass(question.root)} → ${pitchClass(question.top)}`;
+  const asked = `${intervalLabel(question.interval)}, ${question.direction}`;
+  // The notes in the order they were played, e.g. "E → C" going down.
+  const notes = melodicEvents(question)
+    .map((event) => pitchClass(event.note))
+    .join(" → ");
 
   return (
     <section aria-labelledby="quiz-heading">
-      <h2 id="quiz-heading">Ascending intervals from C</h2>
-      <p>
-        Listen to two notes, C and a higher note of C major, then name the
-        interval.
-      </p>
+      <h2 id="quiz-heading">Intervals from C</h2>
+
+      <fieldset className="direction" disabled={playing}>
+        <legend>Direction</legend>
+        {MODES.map(({ value, label }) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="direction"
+              value={value}
+              checked={mode === value}
+              onChange={() => changeDirection(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+
+      <p>{INSTRUCTIONS[mode]}</p>
 
       <div className="controls">
         <button
@@ -150,22 +199,20 @@ export function IntervalQuiz() {
         <thead>
           <tr>
             <th scope="col">Interval</th>
-            <th scope="col">Answered</th>
-            <th scope="col">Correct</th>
-            <th scope="col">Accuracy</th>
+            {DIRECTIONS.map((direction) => (
+              <th key={direction} scope="col">
+                {DIRECTION_LABELS[direction]}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {INTERVALS.map(({ name, label }) => (
             <tr key={name}>
               <th scope="row">{label}</th>
-              <td>{tally[name].answered}</td>
-              <td>{tally[name].correct}</td>
-              <td>
-                {tally[name].answered
-                  ? `${intervalAccuracy(tally, name)}%`
-                  : "–"}
-              </td>
+              {DIRECTIONS.map((direction) => (
+                <td key={direction}>{tallyText(tally[direction][name])}</td>
+              ))}
             </tr>
           ))}
         </tbody>

@@ -29,6 +29,35 @@ button[aria-pressed="true"] {
   outline: 2px solid currentColor;
 }
 
+.direction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: none;
+}
+
+.direction legend {
+  padding: 0;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.direction label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  /* a comfortable tap target on a phone */
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.direction:disabled label {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .controls,
 .answers {
   display: flex;

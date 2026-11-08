@@ -16,15 +16,28 @@ export const INTERVALS = [
 
 export type IntervalName = (typeof INTERVALS)[number]["name"];
 
-/** Every question starts on middle C. */
+/** Every question is built on middle C. */
 export const ROOT = "C4";
 
+/**
+ * Which way the melody goes: up from C4 to the other note, or from the
+ * other note down to C4.
+ */
+export const DIRECTIONS = ["ascending", "descending"] as const;
+
+export type Direction = (typeof DIRECTIONS)[number];
+
+/** What the quiz asks: one direction, or both mixed at random. */
+export type DirectionMode = Direction | "both";
+
 export interface IntervalQuestion {
-  /** The first, lower note, e.g. "C4". */
+  /** The lower note, always C4. */
   root: string;
-  /** The second, higher note, e.g. "E4". */
+  /** The higher note, e.g. "E4". */
   top: string;
   interval: IntervalName;
+  /** Ascending plays `root` then `top`; descending plays `top` then `root`. */
+  direction: Direction;
 }
 
 /** The human-readable label of an interval, e.g. "Major 3rd". */
@@ -34,9 +47,31 @@ export function intervalLabel(name: IntervalName): string {
   return found.label;
 }
 
+/** Calls `random` and checks it returned a number in [0, 1). */
+function draw(random: () => number): number {
+  const value = random();
+  if (!(value >= 0 && value < 1)) {
+    throw new RangeError("random() must return a number in [0, 1)");
+  }
+  return value;
+}
+
 /**
- * Picks a random interval and builds the question for it. The interval
- * asked just before (`previous`) is never picked again straight away.
+ * The direction of the next question: the mode itself, or for "both" a
+ * random one, each half the time.
+ */
+export function pickDirection(
+  mode: DirectionMode,
+  random: () => number = Math.random,
+): Direction {
+  if (mode !== "both") return mode;
+  return draw(random) < 0.5 ? "ascending" : "descending";
+}
+
+/**
+ * Picks a random interval and builds the question for it, in the given
+ * direction. The interval asked just before (`previous`) is never picked
+ * again straight away, whichever direction it went.
  *
  * `random` must return a number in [0, 1), like Math.random; tests pass a
  * fixed function so the pick is predictable.
@@ -44,17 +79,14 @@ export function intervalLabel(name: IntervalName): string {
 export function createQuestion(
   random: () => number = Math.random,
   previous?: IntervalName,
+  direction: Direction = "ascending",
 ): IntervalQuestion {
   const choices = INTERVALS.filter((interval) => interval.name !== previous);
-  const value = random();
-  if (!(value >= 0 && value < 1)) {
-    throw new RangeError("random() must return a number in [0, 1)");
-  }
-  const picked = choices[Math.floor(value * choices.length)];
+  const picked = choices[Math.floor(draw(random) * choices.length)];
   if (!picked) throw new RangeError("no interval to pick");
 
   const top = Note.transpose(ROOT, picked.name);
   if (!top)
     throw new Error(`Tonal couldn't transpose ${ROOT} by ${picked.name}`);
-  return { root: ROOT, top, interval: picked.name };
+  return { root: ROOT, top, interval: picked.name, direction };
 }
