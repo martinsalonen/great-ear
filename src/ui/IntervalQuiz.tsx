@@ -387,11 +387,15 @@ export function IntervalQuiz() {
       )}
 
       <div className="controls">
-        <button type="button" onClick={() => void play(question)}>
+        <button
+          type="button"
+          className={heard ? "tonal" : "filled"}
+          onClick={() => void play(question)}
+        >
           {heard ? "Replay" : "Play"}
         </button>
         {lastResult && (
-          <button type="button" onClick={next}>
+          <button type="button" className="filled" onClick={next}>
             Next
           </button>
         )}
@@ -416,6 +420,13 @@ export function IntervalQuiz() {
             <button
               key={name}
               type="button"
+              className={
+                mark === "✓"
+                  ? "answer right"
+                  : mark === "✗"
+                    ? "answer picked"
+                    : "answer"
+              }
               onClick={() =>
                 lastResult ? hear(name) : setQuiz(answerQuestion(quiz, name))
               }
@@ -443,7 +454,7 @@ export function IntervalQuiz() {
       )}
       {lastResult && (
         <>
-          <p>
+          <p className="hint">
             Tap an interval to hear it{" "}
             {question.direction === "ascending" ? "up from" : "down to"} {from}.
           </p>
@@ -459,28 +470,30 @@ export function IntervalQuiz() {
         {total.answered} answered, {total.correct} correct (
         {accuracy(total.correct, total.answered)}%)
       </p>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Interval</th>
-            {DIRECTIONS.map((direction) => (
-              <th key={direction} scope="col">
-                {DIRECTION_LABELS[direction]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {statsRows.map(({ name, label }) => (
-            <tr key={name}>
-              <th scope="row">{label}</th>
+      <div className="stats">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Interval</th>
               {DIRECTIONS.map((direction) => (
-                <td key={direction}>{tallyText(tally[direction][name])}</td>
+                <th key={direction} scope="col">
+                  {DIRECTION_LABELS[direction]}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {statsRows.map(({ name, label }) => (
+              <tr key={name}>
+                <th scope="row">{label}</th>
+                {DIRECTIONS.map((direction) => (
+                  <td key={direction}>{tallyText(tally[direction][name])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

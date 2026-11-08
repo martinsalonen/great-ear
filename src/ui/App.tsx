@@ -37,7 +37,7 @@ export function App() {
 
   return (
     <>
-      <main ref={main} tabIndex={-1}>
+      <main ref={main} tabIndex={-1} className={`page-${route}`}>
         <h1>Ear Trainer</h1>
         {route === "home" ? (
           <Home />

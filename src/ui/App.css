@@ -1,92 +1,405 @@
+/*
+ * Design tokens: every colour and corner the app uses, named by role as in
+ * Material Design 3 (M3). The rules below only refer to these, so light and
+ * dark mode are just two sets of values. The look is M3's structure with
+ * neutral details (docs/decisions.md): the system font, flat tonal
+ * surfaces, no ripples, native menus.
+ */
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  --bg: #f5faf8;
+  --surface: #ffffff;
+  --container: #e3edea;
+  --on: #151d1b;
+  --on-var: #3d4946;
+  --outline-var: #c9d4d1;
+  --primary: #00696a;
+  --on-primary: #ffffff;
+  --primary-container: #c4e9e6;
+  --on-primary-container: #002020;
+  --ok-container: #cdefd6;
+  --on-ok-container: #0b3a1c;
+  --bad-container: #fadcd8;
+  --on-bad-container: #5e1410;
+  --bad-line: #b3261e;
+
+  --radius-s: 0.75rem;
+  --radius-m: 1rem;
+
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  line-height: 1.45;
+  color: var(--on);
+  background: var(--bg);
+  accent-color: var(--primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1513;
+    --surface: #151d1b;
+    --container: #1e2725;
+    --on: #dde5e2;
+    --on-var: #bcc9c5;
+    --outline-var: #3d4946;
+    --primary: #76d6d2;
+    --on-primary: #003736;
+    --primary-container: #1f4d4b;
+    --on-primary-container: #b8f0ec;
+    --ok-container: #173f25;
+    --on-ok-container: #bdf0cc;
+    --bad-container: #4f1a16;
+    --on-bad-container: #ffdad5;
+    --bad-line: #ffb4ab;
+  }
 }
 
 body {
   margin: 0 auto;
   max-width: 40rem;
-  padding: 1rem;
+  /* Clear of the notch and the home bar on a phone (viewport-fit=cover). */
+  padding: max(1rem, env(safe-area-inset-top))
+    max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
 }
 
+main:focus {
+  outline: none;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* The start page leads with the app's name; the quiz with its own. */
+.page-home h1 {
+  margin: 1.5rem 0 1rem;
+  font-size: 2rem;
+}
+
+.page-intervals h1 {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--on-var);
+}
+
+.page-intervals h2 {
+  margin: 0.25rem 0 1rem;
+  font-size: 1.85rem;
+}
+
+h3 {
+  margin: 2rem 0 0.25rem;
+  font-size: 1.25rem;
+}
+
+a {
+  color: var(--primary);
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+  /* a comfortable tap target on a phone */
+  min-height: 2.75rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Buttons: flat and rounded, with a quiet tint when pressed, not a ripple. */
 button {
   font: inherit;
-  padding: 0.5rem 0.9rem;
-  border-radius: 0.4rem;
-  border: 1px solid currentColor;
-  background: transparent;
-  color: inherit;
+  font-weight: 600;
+  min-height: 3rem;
+  padding: 0 1.25rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-s);
+  background: var(--container);
+  color: var(--on);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--container), var(--on) 6%);
+}
+
+button:not(:disabled):active {
+  background: color-mix(in srgb, var(--container), var(--on) 12%);
 }
 
 button:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: default;
 }
 
-button[aria-pressed="true"] {
-  outline: 2px solid currentColor;
+button.filled {
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
-.direction {
+button.filled:not(:disabled):hover {
+  background: color-mix(in srgb, var(--primary), var(--on-primary) 10%);
+}
+
+button.filled:not(:disabled):active {
+  background: color-mix(in srgb, var(--primary), var(--on-primary) 18%);
+}
+
+button.tonal {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+button.tonal:not(:disabled):hover {
+  background: color-mix(
+    in srgb,
+    var(--primary-container),
+    var(--on-primary-container) 8%
+  );
+}
+
+button.tonal:not(:disabled):active {
+  background: color-mix(
+    in srgb,
+    var(--primary-container),
+    var(--on-primary-container) 14%
+  );
+}
+
+.controls {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+/* Next takes the rest of the row, next to Replay. */
+.controls .filled:last-child:not(:first-child) {
+  flex: 1;
+}
+
+/* Answers: a grid of tiles; an odd one out at the end spans the row. */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.answers .answer:last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+
+@media (min-width: 40rem) {
+  .answers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .answers .answer:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+.answer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0 1rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.answer.right {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.answer.picked {
+  border-color: var(--bad-line);
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.answer.right:not(:disabled):hover,
+.answer.right:not(:disabled):active {
+  background: color-mix(in srgb, var(--ok-container), var(--on) 8%);
+}
+
+.answer.picked:not(:disabled):hover,
+.answer.picked:not(:disabled):active {
+  background: color-mix(in srgb, var(--bad-container), var(--on) 8%);
+}
+
+.mark {
+  font-weight: 700;
+}
+
+/* Feedback after an answer, as a tinted card. */
+.correct,
+.wrong {
+  margin: 1rem 0 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-m);
+}
+
+.correct {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.wrong {
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--on-var);
+}
+
+.now-playing {
+  /* Always there, so the page doesn't jump as sounds start and end. */
+  min-height: 1.45em;
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.announcement {
+  display: inline-block;
+  margin: 0;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+/* Settings: one card with a summary, folded on a phone. */
+.settings {
+  margin: 0 0 1rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-m);
+  background: var(--container);
+}
+
+.settings summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  /* a comfortable tap target, with room for the chevron */
+  min-height: 3.5rem;
+  padding: 0.4rem 2rem 0.4rem 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--on-var);
+  cursor: pointer;
+  list-style: none;
+}
+
+.settings summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron, pointing down when folded and up when open. */
+.settings summary::after {
+  content: "";
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--on);
+  border-bottom: 2px solid var(--on);
+  transform: translateY(-75%) rotate(45deg);
+}
+
+.settings[open] summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+
+.settings-summary {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--on);
+}
+
+.settings[open] {
+  padding-bottom: 0.5rem;
+}
+
+.direction,
+.key-picker {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-  margin: 1rem 0;
+  margin: 0 0 1rem;
   padding: 0;
   border: none;
 }
 
-.direction legend {
+.direction legend,
+.key-picker legend {
   padding: 0;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.35rem;
   font-weight: 600;
 }
 
 .direction label {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   /* a comfortable tap target on a phone */
   min-height: 2.75rem;
   cursor: pointer;
 }
 
-.direction:disabled label {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.key-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
-  margin: 1rem 0;
-  padding: 0;
-  border: none;
-}
-
-.key-picker legend {
-  padding: 0;
-  margin-bottom: 0.25rem;
-  font-weight: 600;
+.direction input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
 }
 
 .key-picker label {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--on-var);
 }
 
+.direction:disabled label,
+.key-picker:disabled label {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Native menus: the phone shows its own picker; this styles the field. */
 select {
   font: inherit;
-  color: inherit;
-  background: transparent;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--on);
+  background: var(--surface);
   min-height: 2.75rem;
-  padding: 0 0.5rem;
-  border: 1px solid currentColor;
-  border-radius: 0.4rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--radius-s);
 }
 
 /* The menu itself uses the system colours; keep them readable. */
@@ -95,89 +408,62 @@ option {
   background: Canvas;
 }
 
-.key-picker:disabled label {
-  opacity: 0.4;
+/* The session's stats, in a card. */
+[data-testid="totals"] {
+  margin: 0 0 0.75rem;
+  color: var(--on-var);
 }
 
-.settings {
-  margin: 1rem 0;
-  padding: 0 1rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
-}
-
-.settings summary {
-  /* a comfortable tap target on a phone */
-  padding: 0.6rem 0;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.settings-summary {
-  font-weight: normal;
-  opacity: 0.8;
-}
-
-.announcement {
-  font-weight: 600;
-}
-
-.controls,
-.answers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1rem 0;
-}
-
-.now-playing {
-  min-height: 1.5em;
-}
-
-.mark {
-  font-weight: 700;
-}
-
-.correct {
-  color: #1a7f37;
-}
-
-.wrong {
-  color: #cf222e;
-}
-
-@media (prefers-color-scheme: dark) {
-  .correct {
-    color: #3fb950;
-  }
-
-  .wrong {
-    color: #ff7b72;
-  }
+.stats {
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow-x: auto;
 }
 
 table {
+  width: 100%;
   border-collapse: collapse;
+  font-size: 0.95rem;
 }
 
 th,
 td {
-  padding: 0.25rem 0.75rem 0.25rem 0;
+  padding: 0.55rem 0.75rem 0.55rem 0;
   text-align: left;
 }
 
-main:focus {
-  outline: none;
+thead th {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--on-var);
 }
 
-a {
-  color: inherit;
+tbody th {
+  font-weight: 500;
+}
+
+tbody td {
+  color: var(--on-var);
+}
+
+tbody tr > * {
+  border-top: 1px solid var(--outline-var);
+}
+
+/* The start page. */
+.page-home h2 {
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--on-var);
 }
 
 .exercises {
   display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0;
+  gap: 0.6rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -185,41 +471,68 @@ a {
 .exercise {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid currentColor;
-  border-radius: 0.5rem;
+  gap: 0.15rem;
+  padding: 1rem;
+  border-radius: var(--radius-m);
+  background: var(--container);
+  color: var(--on-var);
   text-decoration: none;
 }
 
-a.exercise:hover,
-a.exercise:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+a.exercise {
+  position: relative;
+  padding: 1.1rem 2.75rem 1.1rem 1rem;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* A chevron on the exercise that opens. */
+a.exercise::after {
+  content: "";
+  position: absolute;
+  right: 1.25rem;
+  top: 50%;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+a.exercise:hover {
+  background: color-mix(
+    in srgb,
+    var(--primary-container),
+    var(--on-primary-container) 6%
+  );
 }
 
 .exercise-title {
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   font-size: 1.1rem;
+  font-weight: 650;
+  color: var(--on);
 }
 
-.exercise.soon {
-  border-style: dashed;
-  opacity: 0.6;
+a.exercise .exercise-title {
+  color: inherit;
 }
 
 .badge {
-  margin-left: 0.4rem;
-  padding: 0.1rem 0.45rem;
-  border: 1px solid currentColor;
-  border-radius: 1rem;
+  flex-shrink: 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface);
   font-size: 0.75rem;
-  font-weight: normal;
-  vertical-align: middle;
+  font-weight: 600;
+  color: var(--on-var);
 }
 
 footer {
-  margin-top: 2rem;
+  margin-top: 2.5rem;
   font-size: 0.85rem;
-  opacity: 0.8;
+  color: var(--on-var);
 }
