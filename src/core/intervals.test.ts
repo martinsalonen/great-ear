@@ -1,16 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { Note } from "tonal";
 import {
+  ALL_INTERVALS,
   DEFAULT_KEY,
   DIRECTIONS,
   INTERVALS,
+  MINOR_INTERVALS,
+  MINOR_TONICS,
   OCTAVES,
   ROOT,
+  SCALES,
+  SCALE_INTERVALS,
+  SCALE_TONICS,
   TONICS,
   createQuestion,
   intervalLabel,
   pickDirection,
   rootNote,
+  spellTonic,
 } from "./intervals";
 
 const fixed = (value: number) => () => value;
@@ -204,5 +211,117 @@ describe("intervalLabel", () => {
   it("gives the readable name", () => {
     expect(intervalLabel("3M")).toBe("Major 3rd");
     expect(intervalLabel("8P")).toBe("Octave");
+  });
+});
+
+describe("minor scale", () => {
+  it("is natural minor: the major scale with a lower 3rd, 6th and 7th", () => {
+    expect(MINOR_INTERVALS.map((interval) => interval.name)).toEqual([
+      "2M",
+      "3m",
+      "4P",
+      "5P",
+      "6m",
+      "7m",
+      "8P",
+    ]);
+    expect(SCALE_INTERVALS).toEqual({
+      major: INTERVALS,
+      minor: MINOR_INTERVALS,
+    });
+  });
+
+  it("lists every interval once, from the smallest to the octave", () => {
+    const semitones = ALL_INTERVALS.map(
+      (interval) =>
+        (Note.midi(Note.transpose("C4", interval.name)) ?? NaN) - 60,
+    );
+    expect(semitones).toEqual([2, 3, 4, 5, 7, 8, 9, 10, 11, 12]);
+    for (const scale of SCALES) {
+      for (const interval of SCALE_INTERVALS[scale]) {
+        expect(ALL_INTERVALS).toContain(interval);
+      }
+    }
+  });
+
+  it("labels the minor intervals", () => {
+    expect(intervalLabel("3m")).toBe("Minor 3rd");
+    expect(intervalLabel("6m")).toBe("Minor 6th");
+    expect(intervalLabel("7m")).toBe("Minor 7th");
+  });
+
+  it.each([
+    ["A3", 1 / 7, "3m", "C4"],
+    ["C#4", 4 / 7, "6m", "A4"],
+    ["G#2", 5 / 7, "7m", "F#3"],
+    ["Eb3", 4 / 7, "6m", "Cb4"],
+  ])(
+    "from %s, picks %s and spells %s for the key",
+    (root, value, interval, top) => {
+      expect(
+        createQuestion(fixed(value), undefined, "ascending", root, "minor"),
+      ).toEqual({ root, top, interval, direction: "ascending" });
+    },
+  );
+
+  it("never picks the previous interval in minor either", () => {
+    expect(
+      createQuestion(fixed(0), "2M", "ascending", "A3", "minor").interval,
+    ).toBe("3m");
+  });
+});
+
+describe("minor tonics", () => {
+  it("are the same 12 piano keys, spelled for minor", () => {
+    expect(MINOR_TONICS).toHaveLength(12);
+    expect(MINOR_TONICS.map((tonic) => Note.chroma(tonic))).toEqual(
+      TONICS.map((tonic) => Note.chroma(tonic)),
+    );
+    expect(MINOR_TONICS).toContain("C#");
+    expect(MINOR_TONICS).toContain("G#");
+    expect(SCALE_TONICS).toEqual({ major: TONICS, minor: MINOR_TONICS });
+  });
+
+  it("need no double flats or sharps in any minor key", () => {
+    for (const tonic of MINOR_TONICS) {
+      for (const interval of MINOR_INTERVALS) {
+        expect(Note.transpose(`${tonic}4`, interval.name)).not.toMatch(/bb|##/);
+      }
+    }
+  });
+
+  it("stay within C2 to B5 in every octave", () => {
+    const pitches = MINOR_TONICS.flatMap((tonic) =>
+      OCTAVES.flatMap((octave) =>
+        MINOR_INTERVALS.map(
+          (interval) =>
+            Note.midi(Note.transpose(`${tonic}${octave}`, interval.name)) ??
+            NaN,
+        ),
+      ),
+    );
+    expect(Math.max(...pitches)).toBeLessThanOrEqual(Note.midi("B5") ?? NaN);
+    expect(Math.min(...pitches)).toBeGreaterThanOrEqual(Note.midi("C2") ?? NaN);
+  });
+});
+
+describe("spellTonic", () => {
+  it("respells only the tonics that differ between major and minor", () => {
+    expect(spellTonic("Db", "minor")).toBe("C#");
+    expect(spellTonic("Ab", "minor")).toBe("G#");
+    expect(spellTonic("C#", "major")).toBe("Db");
+    expect(spellTonic("G#", "major")).toBe("Ab");
+    expect(spellTonic("Eb", "minor")).toBe("Eb");
+    expect(spellTonic("F#", "major")).toBe("F#");
+  });
+
+  it("keeps every tonic on its piano key", () => {
+    for (const scale of SCALES) {
+      for (const tonic of [...TONICS, ...MINOR_TONICS]) {
+        const spelled = spellTonic(tonic, scale);
+        expect(Note.chroma(spelled)).toBe(Note.chroma(tonic));
+        expect(SCALE_TONICS[scale]).toContain(spelled);
+      }
+    }
   });
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_KEY } from "./intervals";
 import {
   answerQuestion,
   changeKey,
   changeMode,
+  changeScale,
   emptyTally,
   intervalAccuracy,
   nextQuestion,
@@ -270,5 +272,89 @@ describe("changeKey", () => {
     expect(state.question).toMatchObject({ root: "F#2", interval: "3M" });
     state = answerQuestion(state, "3M");
     expect(state.tally.ascending["3M"]).toEqual({ answered: 2, correct: 2 });
+  });
+});
+
+describe("minor", () => {
+  it("starts in major unless told otherwise", () => {
+    expect(startQuiz(fixed(0)).scale).toBe("major");
+    const state = startQuiz(
+      fixed(1 / 7),
+      "ascending",
+      { tonic: "A", octave: 3 },
+      "minor",
+    );
+    expect(state.scale).toBe("minor");
+    expect(state.question).toEqual({
+      root: "A3",
+      top: "C4",
+      interval: "3m",
+      direction: "ascending",
+    });
+  });
+
+  it("spells a starting tonic for the scale", () => {
+    const state = startQuiz(
+      fixed(0),
+      "ascending",
+      { tonic: "Db", octave: 4 },
+      "minor",
+    );
+    expect(state.key.tonic).toBe("C#");
+    expect(state.question.root).toBe("C#4");
+  });
+
+  it("counts minor intervals in the tally", () => {
+    let state = startQuiz(fixed(1 / 7), "descending", DEFAULT_KEY, "minor");
+    state = answerQuestion(state, "3M"); // wrong: it was 3m
+    expect(state.tally.descending["3m"]).toEqual({ answered: 1, correct: 0 });
+    expect(state.tally.descending["3M"]).toEqual({ answered: 0, correct: 0 });
+    expect(totals(state.tally)).toEqual({ answered: 1, correct: 0 });
+  });
+});
+
+describe("changeScale", () => {
+  it("returns the same state when the scale doesn't change", () => {
+    const start = startQuiz(fixed(0));
+    expect(changeScale(start, "major")).toBe(start);
+  });
+
+  it("replaces the question, keeping the key, mode and tally", () => {
+    const answered = answerQuestion(
+      startQuiz(fixed(1 / 7), "both", { tonic: "E", octave: 2 }),
+      "3M",
+    );
+    const minor = changeScale(answered, "minor", fixed(0.2));
+    expect(minor.scale).toBe("minor");
+    expect(minor.key).toEqual({ tonic: "E", octave: 2 });
+    expect(minor.mode).toBe("both");
+    expect(minor.lastResult).toBeNull();
+    expect(minor.tally).toEqual(answered.tally);
+    // 0.2 picks ascending. The interval just asked, 3M, isn't in minor, so
+    // all seven minor intervals are choices, and 0.2 picks the second: 3m.
+    expect(minor.question).toEqual({
+      root: "E2",
+      top: "G2",
+      interval: "3m",
+      direction: "ascending",
+    });
+  });
+
+  it("respells the tonic for the scale, both ways", () => {
+    const dFlat = startQuiz(fixed(0), "ascending", { tonic: "Db", octave: 3 });
+    const cSharp = changeScale(dFlat, "minor", fixed(0));
+    expect(cSharp.key).toEqual({ tonic: "C#", octave: 3 });
+    expect(cSharp.question.root).toBe("C#3");
+    expect(changeScale(cSharp, "major", fixed(0)).key.tonic).toBe("Db");
+  });
+});
+
+describe("changeKey in minor", () => {
+  it("respells a major-key tonic for the minor scale", () => {
+    const minor = startQuiz(fixed(0), "ascending", DEFAULT_KEY, "minor");
+    const changed = changeKey(minor, { tonic: "Ab", octave: 2 }, fixed(0));
+    expect(changed.key).toEqual({ tonic: "G#", octave: 2 });
+    // Already G# minor: nothing to change.
+    expect(changeKey(changed, { tonic: "Ab", octave: 2 })).toBe(changed);
   });
 });

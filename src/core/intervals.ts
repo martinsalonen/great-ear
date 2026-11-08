@@ -1,20 +1,46 @@
 import { Note } from "tonal";
 
+/** Every interval the quiz asks. `name` is Tonal's interval name. */
+const M2 = { name: "2M", label: "Major 2nd", short: "M2" } as const;
+const m3 = { name: "3m", label: "Minor 3rd", short: "m3" } as const;
+const M3 = { name: "3M", label: "Major 3rd", short: "M3" } as const;
+const P4 = { name: "4P", label: "Perfect 4th", short: "P4" } as const;
+const P5 = { name: "5P", label: "Perfect 5th", short: "P5" } as const;
+const m6 = { name: "6m", label: "Minor 6th", short: "m6" } as const;
+const M6 = { name: "6M", label: "Major 6th", short: "M6" } as const;
+const m7 = { name: "7m", label: "Minor 7th", short: "m7" } as const;
+const M7 = { name: "7M", label: "Major 7th", short: "M7" } as const;
+const P8 = { name: "8P", label: "Octave", short: "P8" } as const;
+
 /**
  * The intervals of a major scale: from the tonic up to each note of the
- * scale, within one octave. `name` is Tonal's interval name.
+ * scale, within one octave.
  */
-export const INTERVALS = [
-  { name: "2M", label: "Major 2nd", short: "M2" },
-  { name: "3M", label: "Major 3rd", short: "M3" },
-  { name: "4P", label: "Perfect 4th", short: "P4" },
-  { name: "5P", label: "Perfect 5th", short: "P5" },
-  { name: "6M", label: "Major 6th", short: "M6" },
-  { name: "7M", label: "Major 7th", short: "M7" },
-  { name: "8P", label: "Octave", short: "P8" },
-] as const;
+export const INTERVALS = [M2, M3, P4, P5, M6, M7, P8] as const;
 
-export type IntervalName = (typeof INTERVALS)[number]["name"];
+/**
+ * The intervals of a natural minor scale: the major scale with its 3rd,
+ * 6th and 7th a semitone lower.
+ */
+export const MINOR_INTERVALS = [M2, m3, P4, P5, m6, m7, P8] as const;
+
+/** All of them, from the smallest to the octave. */
+export const ALL_INTERVALS = [M2, m3, M3, P4, P5, m6, M6, m7, M7, P8] as const;
+
+export type Interval = (typeof ALL_INTERVALS)[number];
+
+export type IntervalName = Interval["name"];
+
+/** Which scale the questions come from. Minor means natural minor. */
+export const SCALES = ["major", "minor"] as const;
+
+export type Scale = (typeof SCALES)[number];
+
+/** The intervals asked in each scale. */
+export const SCALE_INTERVALS: Record<Scale, readonly Interval[]> = {
+  major: INTERVALS,
+  minor: MINOR_INTERVALS,
+};
 
 /**
  * The keys to choose from, by their tonic (the home note), spelled as
@@ -35,7 +61,43 @@ export const TONICS = [
   "B",
 ] as const;
 
-export type Tonic = (typeof TONICS)[number];
+/**
+ * The same 12 tonics, spelled as minor keys usually are: C♯ and G♯ minor
+ * rather than D♭ and A♭ minor, which would need double flats.
+ */
+export const MINOR_TONICS = [
+  "C",
+  "C#",
+  "D",
+  "Eb",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "Bb",
+  "B",
+] as const;
+
+export type Tonic = (typeof TONICS)[number] | (typeof MINOR_TONICS)[number];
+
+/** The tonics to choose from in each scale. */
+export const SCALE_TONICS: Record<Scale, readonly Tonic[]> = {
+  major: TONICS,
+  minor: MINOR_TONICS,
+};
+
+/**
+ * The tonic spelled for the scale: the same piano key, but D♭ major
+ * becomes C♯ minor, and G♯ minor becomes A♭ major.
+ */
+export function spellTonic(tonic: Tonic, scale: Scale): Tonic {
+  const chroma = Note.chroma(tonic);
+  const spelled = SCALE_TONICS[scale].find((t) => Note.chroma(t) === chroma);
+  if (!spelled) throw new RangeError(`not a tonic: ${tonic}`);
+  return spelled;
+}
 
 /**
  * The octaves the tonic can be in. Octave 4 starts at middle C; the lowest
@@ -45,12 +107,16 @@ export const OCTAVES = [2, 3, 4] as const;
 
 export type Octave = (typeof OCTAVES)[number];
 
+/**
+ * Where questions start: the tonic and its octave. Whether the key is
+ * major or minor is the quiz's `Scale`.
+ */
 export interface Key {
   tonic: Tonic;
   octave: Octave;
 }
 
-/** The key the quiz starts in: C major, from middle C. */
+/** Where the quiz starts: C, from middle C (in C major, by default). */
 export const DEFAULT_KEY: Key = { tonic: "C", octave: 4 };
 
 /** The tonic with its octave, e.g. "G3". */
@@ -84,7 +150,7 @@ export interface IntervalQuestion {
 
 /** The human-readable label of an interval, e.g. "Major 3rd". */
 export function intervalLabel(name: IntervalName): string {
-  const found = INTERVALS.find((interval) => interval.name === name);
+  const found = ALL_INTERVALS.find((interval) => interval.name === name);
   if (!found) throw new RangeError(`unknown interval: ${name}`);
   return found.label;
 }
@@ -111,8 +177,8 @@ export function pickDirection(
 }
 
 /**
- * Picks a random interval and builds the question for it, in the given
- * direction and from the given root. The interval asked just before
+ * Picks a random interval of the scale and builds the question for it, in
+ * the given direction and from the given root. The interval asked just before
  * (`previous`) is never picked again straight away, whichever direction it
  * went.
  *
@@ -124,8 +190,11 @@ export function createQuestion(
   previous?: IntervalName,
   direction: Direction = "ascending",
   root: string = ROOT,
+  scale: Scale = "major",
 ): IntervalQuestion {
-  const choices = INTERVALS.filter((interval) => interval.name !== previous);
+  const choices = SCALE_INTERVALS[scale].filter(
+    (interval) => interval.name !== previous,
+  );
   const picked = choices[Math.floor(draw(random) * choices.length)];
   if (!picked) throw new RangeError("no interval to pick");
 

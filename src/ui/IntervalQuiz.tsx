@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ALL_INTERVALS,
   DIRECTIONS,
-  INTERVALS,
   OCTAVES,
-  TONICS,
+  SCALE_INTERVALS,
+  SCALE_TONICS,
+  SCALES,
   intervalLabel,
   type DirectionMode,
   type IntervalQuestion,
   type Key,
+  type Scale,
   type Tonic,
 } from "../core/intervals";
 import {
   answerQuestion,
   changeKey,
   changeMode,
+  changeScale,
   nextQuestion,
   startQuiz,
   totals,
@@ -37,13 +41,18 @@ function displayNote(name: string): string {
   return name.charAt(0) + name.slice(1).replace(/#/g, "♯").replace(/b/g, "♭");
 }
 
-function instructions(mode: DirectionMode, tonic: Tonic): string {
+const SCALE_LABELS: Record<Scale, string> = {
+  major: "Major",
+  minor: "Natural minor",
+};
+
+function instructions(mode: DirectionMode, tonic: Tonic, scale: Scale): string {
   const t = displayNote(tonic);
   switch (mode) {
     case "ascending":
-      return `Listen to ${t}, then a higher note of ${t} major, and name the interval.`;
+      return `Listen to ${t}, then a higher note of ${t} ${scale}, and name the interval.`;
     case "descending":
-      return `Listen to a note of ${t} major, then down to ${t}, and name the interval.`;
+      return `Listen to a note of ${t} ${scale}, then down to ${t}, and name the interval.`;
     case "both":
       return `Listen to two notes, going up from ${t} or down to it, and name the interval.`;
   }
@@ -121,6 +130,12 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
+  function changeScaleTo(scale: Scale) {
+    const state = changeScale(quiz, scale);
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
@@ -128,7 +143,14 @@ export function IntervalQuiz() {
     void play(state.question);
   }
 
-  const { mode, key, question, tally, lastResult } = quiz;
+  const { mode, key, scale, question, tally, lastResult } = quiz;
+  // The stats show the current scale's intervals, and any other interval
+  // answered earlier in the session.
+  const statsRows = ALL_INTERVALS.filter(
+    (interval) =>
+      SCALE_INTERVALS[scale].includes(interval) ||
+      DIRECTIONS.some((direction) => tally[direction][interval.name].answered),
+  );
   const total = totals(tally);
   const asked = `${intervalLabel(question.interval)}, ${question.direction}`;
   // The notes in the order they were played, e.g. "E → C" going down.
@@ -163,13 +185,31 @@ export function IntervalQuiz() {
           <select
             value={key.tonic}
             onChange={(event) => {
-              const tonic = TONICS.find((t) => t === event.target.value);
+              const tonic = SCALE_TONICS[scale].find(
+                (t) => t === event.target.value,
+              );
               if (tonic) changeKeyTo({ ...key, tonic });
             }}
           >
-            {TONICS.map((tonic) => (
+            {SCALE_TONICS[scale].map((tonic) => (
               <option key={tonic} value={tonic}>
-                {displayNote(tonic)} major
+                {displayNote(tonic)} {scale}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Scale
+          <select
+            value={scale}
+            onChange={(event) => {
+              const chosen = SCALES.find((s) => s === event.target.value);
+              if (chosen) changeScaleTo(chosen);
+            }}
+          >
+            {SCALES.map((s) => (
+              <option key={s} value={s}>
+                {SCALE_LABELS[s]}
               </option>
             ))}
           </select>
@@ -194,7 +234,7 @@ export function IntervalQuiz() {
         </label>
       </fieldset>
 
-      <p>{instructions(mode, key.tonic)}</p>
+      <p>{instructions(mode, key.tonic, scale)}</p>
 
       <div className="controls">
         <button
@@ -219,7 +259,7 @@ export function IntervalQuiz() {
       )}
 
       <div className="answers" role="group" aria-label="Answers">
-        {INTERVALS.map(({ name, label }) => (
+        {SCALE_INTERVALS[scale].map(({ name, label }) => (
           <button
             key={name}
             type="button"
@@ -257,7 +297,7 @@ export function IntervalQuiz() {
           </tr>
         </thead>
         <tbody>
-          {INTERVALS.map(({ name, label }) => (
+          {statsRows.map(({ name, label }) => (
             <tr key={name}>
               <th scope="row">{label}</th>
               {DIRECTIONS.map((direction) => (

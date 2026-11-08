@@ -122,3 +122,58 @@ test("asks intervals in the chosen key and octave", async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+test("asks the natural minor scale's intervals", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const tonic = page.getByRole("combobox", { name: "Tonic" });
+  const scale = page.getByRole("combobox", { name: "Scale" });
+  await expect(scale).toHaveValue("major");
+
+  // D♭ major becomes C♯ minor: the same piano key, spelled for minor.
+  await tonic.selectOption({ label: "D♭ major" });
+  await scale.selectOption({ label: "Natural minor" });
+  await expect(tonic).toHaveValue("C#");
+  await expect(tonic.getByRole("option", { name: "C♯ minor" })).toHaveCount(1);
+  await expect(tonic.getByRole("option", { name: "D♭ minor" })).toHaveCount(0);
+  await expect(
+    page.getByText("Listen to C♯, then a higher note of C♯ minor"),
+  ).toBeVisible();
+
+  // Seven answers: the minor 3rd, 6th and 7th replace the major ones.
+  await expect(answers).toHaveText([
+    "Major 2nd",
+    "Minor 3rd",
+    "Perfect 4th",
+    "Perfect 5th",
+    "Minor 6th",
+    "Minor 7th",
+    "Octave",
+  ]);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Minor 3rd" }).click();
+  await expect(
+    page.getByText(/^(Correct|Not quite).*\(C♯ → \S+\)/),
+  ).toBeVisible();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  // The stats table lists the minor scale's intervals.
+  const rowHeaders = page.getByRole("table").getByRole("rowheader");
+  await expect(rowHeaders).toHaveText([
+    "Major 2nd",
+    "Minor 3rd",
+    "Perfect 4th",
+    "Perfect 5th",
+    "Minor 6th",
+    "Minor 7th",
+    "Octave",
+  ]);
+
+  expect(errors).toEqual([]);
+});

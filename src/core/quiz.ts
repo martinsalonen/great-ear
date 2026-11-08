@@ -1,15 +1,17 @@
 import {
+  ALL_INTERVALS,
   DEFAULT_KEY,
   DIRECTIONS,
-  INTERVALS,
   createQuestion,
   pickDirection,
   rootNote,
+  spellTonic,
   type Direction,
   type DirectionMode,
   type IntervalName,
   type IntervalQuestion,
   type Key,
+  type Scale,
 } from "./intervals";
 import { accuracy } from "./stats";
 
@@ -37,8 +39,10 @@ export interface AnswerResult {
 export interface QuizState {
   /** Which directions new questions are asked in. */
   mode: DirectionMode;
-  /** The key new questions are asked in. */
+  /** The tonic and octave new questions start from. */
   key: Key;
+  /** Major or (natural) minor: which intervals are asked. */
+  scale: Scale;
   question: IntervalQuestion;
   tally: Tally;
   /** The answer to the current question, or null if not answered yet. */
@@ -49,7 +53,7 @@ export function emptyTally(): Tally {
   const tally = {} as Tally;
   for (const direction of DIRECTIONS) {
     tally[direction] = {} as IntervalTallies;
-    for (const { name } of INTERVALS) {
+    for (const { name } of ALL_INTERVALS) {
       tally[direction][name] = { answered: 0, correct: 0 };
     }
   }
@@ -59,22 +63,26 @@ export function emptyTally(): Tally {
 function newQuestion(
   mode: DirectionMode,
   key: Key,
+  scale: Scale,
   random: () => number,
   previous?: IntervalName,
 ): IntervalQuestion {
   const direction = pickDirection(mode, random);
-  return createQuestion(random, previous, direction, rootNote(key));
+  return createQuestion(random, previous, direction, rootNote(key), scale);
 }
 
 export function startQuiz(
   random: () => number = Math.random,
   mode: DirectionMode = "ascending",
   key: Key = DEFAULT_KEY,
+  scale: Scale = "major",
 ): QuizState {
+  const spelled = { ...key, tonic: spellTonic(key.tonic, scale) };
   return {
     mode,
-    key,
-    question: newQuestion(mode, key, random),
+    key: spelled,
+    scale,
+    question: newQuestion(mode, spelled, scale, random),
     tally: emptyTally(),
     lastResult: null,
   };
@@ -119,6 +127,7 @@ export function nextQuestion(
     question: newQuestion(
       state.mode,
       state.key,
+      state.scale,
       random,
       state.question.interval,
     ),
@@ -143,7 +152,13 @@ export function changeMode(
   return {
     ...state,
     mode,
-    question: newQuestion(mode, state.key, random, state.question.interval),
+    question: newQuestion(
+      mode,
+      state.key,
+      state.scale,
+      random,
+      state.question.interval,
+    ),
     lastResult: null,
   };
 }
@@ -151,20 +166,58 @@ export function changeMode(
 /**
  * Switches to another key (tonic or octave). The current question is in
  * the old key, so a new one replaces it, even if it was answered. The tally
- * is kept: an interval is the same skill in every key.
+ * is kept: an interval is the same skill in every key. The tonic is
+ * respelled for the scale, so D♭ in a minor scale becomes C♯.
  */
 export function changeKey(
   state: QuizState,
   key: Key,
   random: () => number = Math.random,
 ): QuizState {
-  if (key.tonic === state.key.tonic && key.octave === state.key.octave) {
+  const spelled = { ...key, tonic: spellTonic(key.tonic, state.scale) };
+  if (
+    spelled.tonic === state.key.tonic &&
+    spelled.octave === state.key.octave
+  ) {
     return state;
   }
   return {
     ...state,
+    key: spelled,
+    question: newQuestion(
+      state.mode,
+      spelled,
+      state.scale,
+      random,
+      state.question.interval,
+    ),
+    lastResult: null,
+  };
+}
+
+/**
+ * Switches between major and minor. The tonic stays on the same piano key
+ * but is respelled for the scale (D♭ major becomes C♯ minor), and a new
+ * question replaces the current one, as for a new key. The tally is kept.
+ */
+export function changeScale(
+  state: QuizState,
+  scale: Scale,
+  random: () => number = Math.random,
+): QuizState {
+  if (scale === state.scale) return state;
+  const key = { ...state.key, tonic: spellTonic(state.key.tonic, scale) };
+  return {
+    ...state,
     key,
-    question: newQuestion(state.mode, key, random, state.question.interval),
+    scale,
+    question: newQuestion(
+      state.mode,
+      key,
+      scale,
+      random,
+      state.question.interval,
+    ),
     lastResult: null,
   };
 }
@@ -174,7 +227,7 @@ export function totals(tally: Tally): IntervalTally {
   let answered = 0;
   let correct = 0;
   for (const direction of DIRECTIONS) {
-    for (const { name } of INTERVALS) {
+    for (const { name } of ALL_INTERVALS) {
       answered += tally[direction][name].answered;
       correct += tally[direction][name].correct;
     }
