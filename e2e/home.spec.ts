@@ -68,3 +68,46 @@ test("says it's a development build without those files", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Development build")).toBeVisible();
 });
+
+test("explains how the app is built, from a link on every page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "How is this built?" });
+  await link.click();
+  await expect(page).toHaveURL(/#\/about$/);
+  await expect(page).toHaveTitle("How is this built? · Ear Trainer");
+  await expect(
+    page.getByRole("heading", { name: "How is this built?" }),
+  ).toBeVisible();
+  // The page doesn't link to itself.
+  await expect(link).toBeHidden();
+
+  // Each topic opens when its title is clicked.
+  for (const topic of [
+    "Philosophy",
+    "Front-end",
+    "Back-end",
+    "Testing",
+    "Security",
+  ]) {
+    await expect(page.getByRole("heading", { name: topic })).toBeVisible();
+  }
+  const leaked = page.getByText(/for leaked passwords and keys/);
+  await expect(leaked).toBeHidden();
+  await page.getByRole("heading", { name: "Security" }).click();
+  await expect(leaked).toBeVisible();
+
+  // Philosophy has a picture of the delivery loop, described for screen readers.
+  await page.getByRole("heading", { name: "Philosophy" }).click();
+  await expect(
+    page.getByRole("img", { name: /^A loop of five steps/ }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "← All exercises" }).click();
+  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+
+  // The quiz has the link too.
+  await page.goto("/#/intervals");
+  await expect(link).toBeVisible();
+});

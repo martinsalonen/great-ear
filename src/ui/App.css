@@ -22,6 +22,9 @@
   --bad-container: #fadcd8;
   --on-bad-container: #5e1410;
   --bad-line: #b3261e;
+  /* A warm second colour, for what a person does (the delivery picture). */
+  --human-container: #ffe0c2;
+  --on-human-container: #2e1500;
 
   --radius-s: 0.75rem;
   --radius-m: 1rem;
@@ -51,6 +54,8 @@
     --bad-container: #4f1a16;
     --on-bad-container: #ffdad5;
     --bad-line: #ffb4ab;
+    --human-container: #5b3a12;
+    --on-human-container: #ffdcbd;
   }
 }
 
@@ -87,8 +92,8 @@ h3 {
   font-size: 2rem;
 }
 
-/* On the quiz, the name and build share one small line. */
-.page-intervals .app-title {
+/* On the other pages, the name and build share one small line. */
+main:not(.page-home) .app-title {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -96,7 +101,7 @@ h3 {
   margin: 0.25rem 0 0;
 }
 
-.page-intervals h1 {
+main:not(.page-home) h1 {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--on-var);
@@ -110,11 +115,16 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
-.page-intervals .build {
+/* The link moves to the next line whole, rather than breaking. */
+.build a {
+  white-space: nowrap;
+}
+
+main:not(.page-home) .build {
   margin: 0;
 }
 
-.page-intervals h2 {
+main:not(.page-home) h2 {
   margin: 0.25rem 0 1rem;
   font-size: 1.85rem;
 }
@@ -562,4 +572,209 @@ footer {
   margin-top: 2.5rem;
   font-size: 0.85rem;
   color: var(--on-var);
+}
+
+footer p {
+  margin: 0.35rem 0;
+}
+
+/* Running text, such as "How is this built?". */
+.prose {
+  max-width: 36rem;
+}
+
+.prose h3 {
+  margin: 1.75rem 0 0.5rem;
+}
+
+.prose ul,
+.prose ol {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.prose li::marker {
+  color: var(--primary);
+}
+
+/* Topics that open and close, as cards like the settings. */
+.topics {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+
+.topic {
+  border-radius: var(--radius-m);
+  background: var(--container);
+}
+
+.topic summary {
+  display: flex;
+  align-items: center;
+  position: relative;
+  /* a comfortable tap target, with room for the chevron */
+  min-height: 3.5rem;
+  padding: 0 3rem 0 1rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.topic summary::-webkit-details-marker {
+  display: none;
+}
+
+.topic summary h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+/* A chevron, pointing down when closed and up when open. */
+.topic summary::after {
+  content: "";
+  position: absolute;
+  right: 1.35rem;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--on);
+  border-bottom: 2px solid var(--on);
+  transform: translateY(-75%) rotate(45deg);
+}
+
+.topic[open] summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+
+.topic-body {
+  padding: 0 1rem 1rem;
+}
+
+.topic-body > :first-child {
+  margin-top: 0;
+}
+
+.topic-body > * + * {
+  margin-top: 0.85rem;
+}
+
+/* The delivery loop on "How is this built?". */
+.loop {
+  margin: 1rem 0;
+}
+
+.loop-diagram {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  margin: 0 auto;
+  font-family: inherit;
+}
+
+.loop-arrow {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.loop-back {
+  stroke-dasharray: 5 4;
+}
+
+/* Small labels: the arrows back and the key. */
+.loop-note {
+  fill: var(--on-var);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Each step's card, coloured by who mainly does it. */
+.loop-claude {
+  --card: var(--primary-container);
+  --card-text: var(--on-primary-container);
+}
+
+.loop-martin {
+  --card: var(--human-container);
+  --card-text: var(--on-human-container);
+}
+
+.loop-auto {
+  --card: var(--surface);
+  --card-text: var(--on);
+}
+
+.loop-card {
+  fill: var(--card);
+  stroke: var(--outline-var);
+  stroke-width: 1;
+}
+
+.loop-number {
+  fill: none;
+  stroke: var(--card-text);
+  stroke-width: 1.5;
+}
+
+.loop-number-text,
+.loop-title,
+.loop-plain,
+.loop-dev {
+  fill: var(--card-text);
+}
+
+.loop-number-text {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.loop-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.loop-plain {
+  font-size: 13px;
+}
+
+/* The developer detail, in a code font. */
+.loop-dev {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+}
+
+.loop-tag {
+  fill: var(--surface);
+  stroke: var(--outline-var);
+}
+
+.loop-tag-text {
+  fill: var(--on-var);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* The two ways into the loop, as small cards inside the first step. */
+.loop-way-card {
+  fill: var(--surface);
+  stroke: var(--outline-var);
+}
+
+.loop-way .loop-dev,
+.loop-way-title,
+.loop-way-plain {
+  fill: var(--on);
+}
+
+.loop-way-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.loop-way-plain {
+  font-size: 11.5px;
 }

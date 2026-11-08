@@ -13,6 +13,11 @@ describe("parseRoute", () => {
     expect(parseRoute("#/intervals/")).toBe("intervals");
   });
 
+  it("finds the page on how the app is built", () => {
+    expect(parseRoute("#/about")).toBe("about");
+    expect(parseRoute("#/about/")).toBe("about");
+  });
+
   it("falls back to the home page for anything unknown", () => {
     expect(parseRoute("#/chords")).toBe("home");
     expect(parseRoute("#/Intervals")).toBe("home");

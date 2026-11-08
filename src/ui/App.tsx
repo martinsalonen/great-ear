@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import { prefetchAudio } from "./audioModule";
 import { loadBuildLabel } from "./buildInfo";
+import { About } from "./About";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
@@ -53,8 +54,19 @@ export function App() {
       <main ref={main} tabIndex={-1} className={`page-${route}`}>
         <header className="app-title">
           <h1>Ear Trainer</h1>
-          {/* Shown once the build is known, so the line doesn't jump. */}
-          {build && <p className="build">{build} · by Martin &amp; Claude</p>}
+          {/* The whole line appears at once, when the build is known, so
+              the link doesn't move as someone goes to tap it. */}
+          {build && (
+            <p className="build">
+              <span>{build} · by Martin &amp; Claude</span>
+              {route !== "about" && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <a href={ROUTE_HASHES.about}>How is this built?</a>
+                </>
+              )}
+            </p>
+          )}
         </header>
         {route === "home" ? (
           <Home />
@@ -63,13 +75,15 @@ export function App() {
             <nav>
               <a href={ROUTE_HASHES.home}>← All exercises</a>
             </nav>
-            <IntervalQuiz />
+            {route === "intervals" ? <IntervalQuiz /> : <About />}
           </>
         )}
       </main>
       <footer>
-        Piano samples: Salamander Grand Piano by Alexander Holm,{" "}
-        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+        <p>
+          Piano samples: Salamander Grand Piano by Alexander Holm,{" "}
+          <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.
+        </p>
       </footer>
     </>
   );

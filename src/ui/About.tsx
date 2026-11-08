@@ -1,0 +1,532 @@
+import type { ReactNode } from "react";
+
+/** One topic that opens and closes when its title is clicked. */
+function Topic({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="topic">
+      <summary>
+        <h3>{title}</h3>
+      </summary>
+      <div className="topic-body">{children}</div>
+    </details>
+  );
+}
+
+type Actor = "claude" | "martin" | "auto";
+
+/** One way into the loop, shown as a small card inside the first step. */
+interface Way {
+  title: string;
+  plain: string;
+  dev: string;
+}
+
+interface FlowStep {
+  title: string;
+  /** What happens, in everyday words. */
+  plain?: string;
+  /** The same step in developer terms. */
+  dev?: string;
+  /** Alternative ways to do the step, side by side, instead of plain and dev. */
+  ways?: [Way, Way];
+  /** Who's involved, shown as a tag. */
+  who: string;
+  /** Who mainly does it, which sets the card's colour. */
+  actor: Actor;
+}
+
+/** The delivery loop, from the top. */
+const FLOW: FlowStep[] = [
+  {
+    title: "Start & plan",
+    ways: [
+      { title: "An issue", plain: "on GitHub", dev: "@claude plan" },
+      { title: "A live session", plain: "in a terminal", dev: "Claude Code" },
+    ],
+    who: "Claude + Martin",
+    actor: "claude",
+  },
+  {
+    title: "Build & try",
+    plain: "Built, tried on a phone",
+    dev: "own branch · Vite dev server",
+    who: "Claude + Martin",
+    actor: "claude",
+  },
+  {
+    title: "Verify",
+    plain: "Machines check everything",
+    dev: "Actions: 7 checks + AI review",
+    who: "Automated",
+    actor: "auto",
+  },
+  {
+    title: "Decide",
+    plain: "Martin reviews and merges",
+    dev: "squash merge → staging",
+    who: "Martin",
+    actor: "martin",
+  },
+  {
+    title: "Release",
+    plain: "The same build goes live",
+    dev: "manual run · image tag vX.Y.Z",
+    who: "Martin",
+    actor: "martin",
+  },
+];
+
+/** Where each key entry starts, spaced for its label. */
+const LEGEND_X = [24, 136, 250];
+
+const LEGEND: { actor: Actor; label: string }[] = [
+  { actor: "claude", label: "Claude (agent)" },
+  { actor: "martin", label: "Martin (human)" },
+  { actor: "auto", label: "Automated" },
+];
+
+const DIAGRAM_LABEL =
+  "A loop of five steps. " +
+  "1, Start and plan, one of two ways: from a GitHub issue, where Claude writes a plan when asked with @claude plan, or hands-on in a live Claude Code session in a terminal. Martin answers Claude's questions. " +
+  "2, Build and try: Claude builds it on its own branch, and Martin tries it on a computer and a phone. " +
+  "3, Verify: GitHub Actions runs seven automated checks and an AI review; if one fails, it goes back to building. " +
+  "4, Decide: Martin reviews and merges, which deploys to staging. " +
+  "5, Release: Martin starts a release, which puts the same build live with a version tag. " +
+  "Then the next change starts again at step 1.";
+
+/**
+ * The loop every change goes around, as a picture: a card per step, in
+ * everyday words with the developer terms underneath, coloured by who does
+ * it. The first step shows its two ways in. Arrows lead back to the start
+ * for the next change, and from a failed check back to building.
+ */
+function LoopDiagram() {
+  // Cards in a column, with room on both sides for the arrows back.
+  const [left, width, gap] = [44, 256, 24];
+  const right = left + width;
+  const middle = left + width / 2;
+  const heights = FLOW.map((step) => (step.ways ? 122 : 88));
+  const tops = heights.map(
+    (_, i) => 8 + heights.slice(0, i).reduce((sum, h) => sum + h + gap, 0),
+  );
+  const top = (i: number) => tops[i] ?? 0;
+  const height = (i: number) => heights[i] ?? 0;
+  const centre = (i: number) => top(i) + height(i) / 2;
+  const last = FLOW.length - 1;
+  const legendY = top(last) + height(last) + 30;
+  return (
+    <figure className="loop">
+      <svg
+        className="loop-diagram"
+        viewBox={`0 0 340 ${legendY + 16}`}
+        role="img"
+        aria-label={DIAGRAM_LABEL}
+      >
+        {/* Down from each step to the next. */}
+        {FLOW.slice(0, last).map((step, i) => {
+          const [from, to] = [top(i) + height(i) + 4, top(i + 1) - 5];
+          return (
+            <path
+              key={step.title}
+              className="loop-arrow"
+              d={`M ${middle} ${from} V ${to} M ${middle - 5} ${to - 5} L ${middle} ${to} L ${middle + 5} ${to - 5}`}
+            />
+          );
+        })}
+        {/* From the release back to the start: the next change. */}
+        <path
+          className="loop-arrow loop-back"
+          d={`M ${left - 2} ${centre(last)} H 24 V ${centre(0)} H ${left - 4} M ${left - 9} ${centre(0) - 5} L ${left - 4} ${centre(0)} L ${left - 9} ${centre(0) + 5}`}
+        />
+        <text
+          className="loop-note"
+          transform={`translate(14 ${(centre(0) + centre(last)) / 2}) rotate(-90)`}
+          textAnchor="middle"
+        >
+          next change
+        </text>
+        {/* From a failed check back to building. */}
+        <path
+          className="loop-arrow loop-back"
+          d={`M ${right + 2} ${centre(2)} H 318 V ${centre(1)} H ${right + 4} M ${right + 9} ${centre(1) - 5} L ${right + 4} ${centre(1)} L ${right + 9} ${centre(1) + 5}`}
+        />
+        <text
+          className="loop-note"
+          transform={`translate(330 ${(centre(1) + centre(2)) / 2}) rotate(90)`}
+          textAnchor="middle"
+        >
+          check fails
+        </text>
+
+        {FLOW.map((step, i) => {
+          const y = top(i);
+          const tagWidth = step.who.length * 5.6 + 16;
+          const wayWidth = (width - 24 - 10) / 2;
+          return (
+            <g key={step.title} className={`loop-step loop-${step.actor}`}>
+              <rect
+                className="loop-card"
+                x={left}
+                y={y}
+                width={width}
+                height={height(i)}
+                rx={14}
+              />
+              <circle
+                className="loop-number"
+                cx={left + 20}
+                cy={y + 24}
+                r={11}
+              />
+              <text
+                className="loop-number-text"
+                x={left + 20}
+                y={y + 24}
+                textAnchor="middle"
+                dominantBaseline="central"
+              >
+                {i + 1}
+              </text>
+              <text className="loop-title" x={left + 38} y={y + 29}>
+                {step.title}
+              </text>
+              <rect
+                className="loop-tag"
+                x={right - 10 - tagWidth}
+                y={y + 13}
+                width={tagWidth}
+                height={20}
+                rx={10}
+              />
+              <text
+                className="loop-tag-text"
+                x={right - 10 - tagWidth / 2}
+                y={y + 23}
+                textAnchor="middle"
+                dominantBaseline="central"
+              >
+                {step.who}
+              </text>
+              {step.plain && (
+                <text className="loop-plain" x={left + 16} y={y + 56}>
+                  {step.plain}
+                </text>
+              )}
+              {step.dev && (
+                <text className="loop-dev" x={left + 16} y={y + 76}>
+                  {step.dev}
+                </text>
+              )}
+              {step.ways?.map((way, w) => {
+                const x = left + 12 + w * (wayWidth + 10);
+                const wayTop = y + 42;
+                return (
+                  <g key={way.title} className="loop-way">
+                    <rect
+                      className="loop-way-card"
+                      x={x}
+                      y={wayTop}
+                      width={wayWidth}
+                      height={68}
+                      rx={10}
+                    />
+                    <text className="loop-way-title" x={x + 10} y={wayTop + 21}>
+                      {way.title}
+                    </text>
+                    <text className="loop-way-plain" x={x + 10} y={wayTop + 38}>
+                      {way.plain}
+                    </text>
+                    <text className="loop-dev" x={x + 10} y={wayTop + 56}>
+                      {way.dev}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        })}
+
+        {LEGEND.map(({ actor, label }, i) => (
+          <g key={actor} className={`loop-${actor}`}>
+            <rect
+              className="loop-card"
+              x={LEGEND_X[i]}
+              y={legendY - 6}
+              width={12}
+              height={12}
+              rx={3}
+            />
+            <text
+              className="loop-note"
+              x={(LEGEND_X[i] ?? 0) + 18}
+              y={legendY + 4}
+            >
+              {label}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </figure>
+  );
+}
+
+/**
+ * How the app is made and the ideas behind it, in general terms. It's a
+ * public page, so it describes the approach, not the infrastructure: no
+ * hostnames, servers or network details.
+ */
+export function About() {
+  return (
+    <section aria-labelledby="about-heading" className="prose">
+      <h2 id="about-heading">How is this built?</h2>
+      <p>
+        Ear Trainer has two goals. One is to become the ultimate ear-training
+        app. The other is to learn and keep improving an agentic software
+        development lifecycle (SDLC): a way of building software where an AI
+        agent does much of the work and a person stays in charge.
+      </p>
+      <p>
+        It's made by Martin together with Claude, an AI coding agent. Martin
+        brings the ideas and the judgement, and every release is his call.
+        Claude turns the ideas into code, tests and documentation, and shows its
+        reasoning at each step. It works in Claude Code, both in a local virtual
+        machine and on GitHub.
+      </p>
+      <p>
+        Throughout, the work follows proven engineering practices, like small
+        changes, automated tests, code review and careful releases, adapted to
+        working with an AI agent and its limits, such as its context window
+        (short memory). The source code isn't public yet.
+      </p>
+
+      <div className="topics">
+        <Topic title="Philosophy">
+          <p>Every change, big or small, goes around the same loop:</p>
+          <LoopDiagram />
+          <ol>
+            <li>
+              <strong>Start and plan.</strong> A change starts in one of two
+              ways: as a GitHub issue, where Claude writes a plan when asked, or
+              hands-on in a live Claude Code session in a terminal. For anything
+              bigger, the plan comes first. It includes a sketch of the screen
+              and numbered questions, and nothing is built until they're
+              answered.
+            </li>
+            <li>
+              <strong>Build and try.</strong> The change is made on its own
+              branch, tried on a computer and a phone, and adjusted until it
+              sounds and feels right.
+            </li>
+            <li>
+              <strong>Verify.</strong> A pull request on GitHub runs the
+              automated checks in GitHub Actions, and a separate Claude review
+              reads the change.
+            </li>
+            <li>
+              <strong>Decide.</strong> Martin reviews the change and merges it.
+              It then goes to a private test copy of the site straight away.
+            </li>
+            <li>
+              <strong>Release.</strong> Martin starts a release by hand. It puts
+              the exact build that was tested into use here.
+            </li>
+          </ol>
+          <p>What makes the loop work:</p>
+          <ul>
+            <li>
+              <strong>A human stays in charge.</strong> The agent proposes, and
+              Martin decides. Claude never merges or releases anything, and
+              never loosens its own rules.
+            </li>
+            <li>
+              <strong>Rules the agent reads, enforced by machines.</strong> The
+              project's working rules are written down for the agent, in a file
+              called CLAUDE.md. GitHub enforces the ones that matter most:
+              required checks, a protected main branch, and permissions the
+              agent doesn't have.
+            </li>
+            <li>
+              <strong>Small batches, fast feedback.</strong> One change per pull
+              request, checks that finish in about a minute, and a try on a real
+              phone when it matters.
+            </li>
+            <li>
+              <strong>Trust comes from verification.</strong> Code is accepted
+              because tests, checks and a human say it works, not because an AI
+              wrote it confidently.
+            </li>
+            <li>
+              <strong>Everything is reversible.</strong> Small changes are easy
+              to undo, and any earlier release can be put back in a minute.
+            </li>
+            <li>
+              <strong>Designed around an AI's limits.</strong> The agent's
+              context window is limited, so plans, rules and decisions live in
+              files and issues it rereads, and each change is kept small enough
+              to fit. Checks catch whatever slips.
+            </li>
+            <li>
+              <strong>Decisions are written down,</strong> with the reasons and
+              when to look at them again. Neither Martin nor the next agent
+              session has to guess why something is the way it is.
+            </li>
+          </ul>
+        </Topic>
+
+        <Topic title="Front-end">
+          <ul>
+            <li>
+              <strong>A web app</strong> in TypeScript and React, built with
+              Vite. It runs in any modern browser, on a computer or a phone.
+            </li>
+            <li>
+              <strong>A real piano:</strong> recordings of a grand piano, played
+              through the browser's Web Audio API with Tone.js, rather than
+              synthesised beeps. The sound code loads only when you first press
+              Play, so the first page opens quickly.
+            </li>
+            <li>
+              <strong>Music theory from a library:</strong> Tonal works out the
+              intervals and note names, so every key is spelled the way
+              musicians expect, such as F♯ rather than G♭ in D major.
+            </li>
+            <li>
+              <strong>Logic kept apart from the screen.</strong> Questions,
+              answers and statistics are plain functions, separate from the
+              sound and the interface, which makes them easy to test. An ESLint
+              rule makes sure they stay that way.
+            </li>
+            <li>
+              <strong>The look</strong> follows Material Design 3, with neutral
+              details so it feels at home on an iPhone too: the system font,
+              flat surfaces, native menus, and light and dark mode.
+            </li>
+            <li>
+              <strong>For everyone:</strong> readable contrast, large tap
+              targets, and buttons and messages designed to work with a keyboard
+              and a screen reader.
+            </li>
+          </ul>
+        </Topic>
+
+        <Topic title="Back-end">
+          <p>
+            There's no application server. The app is a set of static files, and
+            everything happens in your browser.
+          </p>
+          <ul>
+            <li>
+              <strong>One small Docker image</strong> serves those files with
+              nginx. It contains no build tools and no source code.
+            </li>
+            <li>
+              <strong>Build once, release the same thing.</strong> Every merge
+              builds one image, stores it in GitHub's container registry, and
+              puts it on the test copy of the site. A release doesn't rebuild
+              anything: it gives that same, tested image a version number and
+              puts it into use here.
+            </li>
+            <li>
+              <strong>Self-hosted.</strong> GitHub Actions runs the checks and
+              deployments on the project's own runners. The site is served from
+              its own server, behind Cloudflare.
+            </li>
+            <li>
+              <strong>Knows what it is.</strong> The version and build date at
+              the top of the page come from the running server, so they always
+              match what's deployed.
+            </li>
+          </ul>
+        </Topic>
+
+        <Topic title="Testing">
+          <p>
+            Testing happens at every stage, and a pull request can only be
+            merged once all the automated checks pass.
+          </p>
+          <ul>
+            <li>
+              <strong>Unit tests</strong> in Vitest cover the logic: questions,
+              answers, keys, timing and statistics. Over a hundred of them run
+              in seconds.
+            </li>
+            <li>
+              <strong>Browser tests</strong> in Playwright open the app, press
+              Play, answer and change settings, on a computer-sized and a
+              phone-sized screen.
+            </li>
+            <li>
+              <strong>Consistent code.</strong> ESLint, Prettier and the
+              TypeScript type checker run on every change.
+            </li>
+            <li>
+              <strong>The finished image</strong> is built, started and
+              smoke-tested. It must serve the app, report the right version and
+              send the right caching headers.
+            </li>
+            <li>
+              <strong>After every deploy,</strong> the same smoke tests run
+              again: against the test copy, and for a release, against this
+              site.
+            </li>
+            <li>
+              <strong>Human testing when needed.</strong> Automated tests check
+              which notes are scheduled and when, not how they sound. When a
+              change affects what you hear or see, a person tries it on a
+              computer and a phone before it goes further.
+            </li>
+            <li>
+              <strong>Tests are never weakened to get a pass.</strong> If a test
+              looks wrong, the agent stops and explains why, instead of changing
+              it.
+            </li>
+          </ul>
+        </Topic>
+
+        <Topic title="Security">
+          <ul>
+            <li>
+              <strong>Nothing about you.</strong> No accounts, no ads and no
+              tracking. Your answers stay in your browser and are forgotten when
+              you close the page. The server and Cloudflare keep ordinary access
+              logs for security; nothing is used to follow or profile you.
+            </li>
+            <li>
+              <strong>A locked-down server.</strong> The container runs without
+              administrator rights, with a read-only filesystem and only what it
+              needs to serve files.
+            </li>
+            <li>
+              <strong>No secrets in code.</strong> Every change is scanned with
+              gitleaks for leaked passwords and keys, and code under review
+              never gets access to any.
+            </li>
+            <li>
+              <strong>Few libraries, chosen with care.</strong> Each one is
+              pinned to an exact version, and a new version is taken only once
+              it's been out for a couple of weeks. The npm audit tool checks
+              them all for known vulnerabilities and verified signatures.
+            </li>
+            <li>
+              <strong>Updates go through review.</strong> Dependabot proposes
+              library updates as pull requests, which pass the same checks and a
+              human review. GitHub Actions steps and Docker base images are
+              pinned to exact versions too.
+            </li>
+            <li>
+              <strong>Least privilege everywhere.</strong> Each automated step
+              gets only the permissions it needs. Deploying can do one thing
+              only: put a given, checked version in place.
+            </li>
+            <li>
+              <strong>Separate roles.</strong> During development, Claude works
+              inside a local virtual machine, kept apart from Martin's own
+              files. On GitHub, it runs in its own environment, apart from the
+              builds. Only a person can release to this site.
+            </li>
+          </ul>
+        </Topic>
+      </div>
+    </section>
+  );
+}
