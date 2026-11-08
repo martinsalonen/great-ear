@@ -17,12 +17,16 @@ import {
   answerQuestion,
   changeKey,
   changeMode,
+  changeRotation,
   changeScale,
   nextQuestion,
+  ROTATIONS,
   startQuiz,
   totals,
   type IntervalTally,
   type QuizState,
+  type Rotation,
+  type Rotations,
 } from "../core/quiz";
 import { melodicEvents } from "../core/schedule";
 import { accuracy } from "../core/stats";
@@ -45,6 +49,29 @@ const SCALE_LABELS: Record<Scale, string> = {
   major: "Major",
   minor: "Natural minor",
 };
+
+const MODE_SUMMARY: Record<DirectionMode, string> = {
+  ascending: "ascending",
+  descending: "descending",
+  both: "both directions",
+};
+
+const ROTATION_LABELS: Record<string, string> = {
+  manual: "Never",
+  1: "Every question",
+  5: "Every 5 questions",
+  10: "Every 10 questions",
+  20: "Every 20 questions",
+};
+
+function parseRotation(value: string): Rotation | undefined {
+  return ROTATIONS.find((rotation) => String(rotation) === value);
+}
+
+/** The settings panel starts open on a wide screen, folded on a phone. */
+function wideScreen(): boolean {
+  return window.matchMedia("(min-width: 40rem)").matches;
+}
 
 function instructions(mode: DirectionMode, tonic: Tonic, scale: Scale): string {
   const t = displayNote(tonic);
@@ -95,6 +122,7 @@ export function IntervalQuiz() {
   // layer several playbacks on top of each other.
   const [playing, setPlaying] = useState(false);
   const playingTimer = useRef<number | undefined>(undefined);
+  const [settingsOpen, setSettingsOpen] = useState(wideScreen);
 
   // Leaving the page mid-question mustn't leave a timer behind.
   useEffect(() => () => window.clearTimeout(playingTimer.current), []);
@@ -136,6 +164,10 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
+  function changeRotationTo(rotation: Partial<Rotations>) {
+    setQuiz(changeRotation(quiz, rotation));
+  }
+
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
@@ -143,7 +175,9 @@ export function IntervalQuiz() {
     void play(state.question);
   }
 
-  const { mode, key, scale, question, tally, lastResult } = quiz;
+  const { mode, key, scale, rotation, autoChange } = quiz;
+  const { question, tally, lastResult } = quiz;
+  const keyName = `${displayNote(key.tonic)} ${scale}`;
   // The stats show the current scale's intervals, and any other interval
   // answered earlier in the session.
   const statsRows = ALL_INTERVALS.filter(
@@ -162,79 +196,125 @@ export function IntervalQuiz() {
     <section aria-labelledby="quiz-heading">
       <h2 id="quiz-heading">Intervals</h2>
 
-      <fieldset className="direction" disabled={playing}>
-        <legend>Direction</legend>
-        {MODES.map(({ value, label }) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="direction"
-              value={value}
-              checked={mode === value}
-              onChange={() => changeDirection(value)}
-            />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      <details
+        className="settings"
+        open={settingsOpen}
+        onToggle={(event) => setSettingsOpen(event.currentTarget.open)}
+      >
+        <summary>
+          Settings{" "}
+          <span className="settings-summary">
+            {keyName} · octave {key.octave} · {MODE_SUMMARY[mode]}
+          </span>
+        </summary>
+        <fieldset className="direction" disabled={playing}>
+          <legend>Direction</legend>
+          {MODES.map(({ value, label }) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="direction"
+                value={value}
+                checked={mode === value}
+                onChange={() => changeDirection(value)}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
 
-      <fieldset className="key-picker" disabled={playing}>
-        <legend>Key</legend>
-        <label>
-          Tonic
-          <select
-            value={key.tonic}
-            onChange={(event) => {
-              const tonic = SCALE_TONICS[scale].find(
-                (t) => t === event.target.value,
-              );
-              if (tonic) changeKeyTo({ ...key, tonic });
-            }}
-          >
-            {SCALE_TONICS[scale].map((tonic) => (
-              <option key={tonic} value={tonic}>
-                {displayNote(tonic)} {scale}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Scale
-          <select
-            value={scale}
-            onChange={(event) => {
-              const chosen = SCALES.find((s) => s === event.target.value);
-              if (chosen) changeScaleTo(chosen);
-            }}
-          >
-            {SCALES.map((s) => (
-              <option key={s} value={s}>
-                {SCALE_LABELS[s]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Octave
-          <select
-            value={key.octave}
-            onChange={(event) => {
-              const octave = OCTAVES.find(
-                (o) => o === Number(event.target.value),
-              );
-              if (octave) changeKeyTo({ ...key, octave });
-            }}
-          >
-            {OCTAVES.map((octave) => (
-              <option key={octave} value={octave}>
-                {OCTAVE_LABELS[octave]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </fieldset>
+        <fieldset className="key-picker" disabled={playing}>
+          <legend>Key</legend>
+          <label>
+            Tonic
+            <select
+              value={key.tonic}
+              onChange={(event) => {
+                const tonic = SCALE_TONICS[scale].find(
+                  (t) => t === event.target.value,
+                );
+                if (tonic) changeKeyTo({ ...key, tonic });
+              }}
+            >
+              {SCALE_TONICS[scale].map((tonic) => (
+                <option key={tonic} value={tonic}>
+                  {displayNote(tonic)} {scale}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Scale
+            <select
+              value={scale}
+              onChange={(event) => {
+                const chosen = SCALES.find((s) => s === event.target.value);
+                if (chosen) changeScaleTo(chosen);
+              }}
+            >
+              {SCALES.map((s) => (
+                <option key={s} value={s}>
+                  {SCALE_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Octave
+            <select
+              value={key.octave}
+              onChange={(event) => {
+                const octave = OCTAVES.find(
+                  (o) => o === Number(event.target.value),
+                );
+                if (octave) changeKeyTo({ ...key, octave });
+              }}
+            >
+              {OCTAVES.map((octave) => (
+                <option key={octave} value={octave}>
+                  {OCTAVE_LABELS[octave]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset className="key-picker" disabled={playing}>
+          <legend>Change automatically</legend>
+          {(["key", "octave"] as const).map((what) => (
+            <label key={what}>
+              {what === "key" ? "Key changes" : "Octave changes"}
+              <select
+                value={String(rotation[what])}
+                onChange={(event) => {
+                  const chosen = parseRotation(event.target.value);
+                  if (chosen !== undefined) {
+                    changeRotationTo({ [what]: chosen });
+                  }
+                }}
+              >
+                {ROTATIONS.map((r) => (
+                  <option key={r} value={String(r)}>
+                    {ROTATION_LABELS[String(r)]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </fieldset>
+      </details>
 
       <p>{instructions(mode, key.tonic, scale)}</p>
+
+      {autoChange && (
+        <p role="status" className="announcement">
+          {autoChange === "key"
+            ? `New key: ${keyName}.`
+            : autoChange === "octave"
+              ? `New octave: ${key.octave}.`
+              : `New key and octave: ${keyName}, octave ${key.octave}.`}
+        </p>
+      )}
 
       <div className="controls">
         <button

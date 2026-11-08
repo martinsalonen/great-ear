@@ -16,6 +16,7 @@ import {
   createQuestion,
   intervalLabel,
   pickDirection,
+  pickOther,
   rootNote,
   spellTonic,
 } from "./intervals";
@@ -323,5 +324,29 @@ describe("spellTonic", () => {
         expect(SCALE_TONICS[scale]).toContain(spelled);
       }
     }
+  });
+});
+
+describe("pickOther", () => {
+  it("never picks the current item", () => {
+    for (const current of OCTAVES) {
+      for (let i = 0; i < 4; i++) {
+        expect(pickOther(OCTAVES, current, fixed(i / 4))).not.toBe(current);
+      }
+    }
+  });
+
+  it("can pick every other item", () => {
+    const picked = new Set(
+      [0, 1 / 11, 5 / 11, 10 / 11].map((value) =>
+        pickOther(TONICS, "C", fixed(value)),
+      ),
+    );
+    expect(picked).toEqual(new Set(["Db", "D", "F#", "B"]));
+  });
+
+  it("rejects random values outside [0, 1), and a list with nothing else", () => {
+    expect(() => pickOther(OCTAVES, 2, fixed(1))).toThrow(RangeError);
+    expect(() => pickOther([4], 4, fixed(0))).toThrow(RangeError);
   });
 });

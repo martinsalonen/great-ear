@@ -4,6 +4,7 @@ import {
   answerQuestion,
   changeKey,
   changeMode,
+  changeRotation,
   changeScale,
   emptyTally,
   intervalAccuracy,
@@ -356,5 +357,118 @@ describe("changeKey in minor", () => {
     expect(changed.key).toEqual({ tonic: "G#", octave: 2 });
     // Already G# minor: nothing to change.
     expect(changeKey(changed, { tonic: "Ab", octave: 2 })).toBe(changed);
+  });
+});
+
+/** Answers the current question and moves on, `count` times. */
+function advance(
+  state: ReturnType<typeof startQuiz>,
+  count: number,
+  random: () => number = fixed(0),
+) {
+  let next = state;
+  for (let i = 0; i < count; i++) {
+    next = nextQuestion(answerQuestion(next, next.question.interval), random);
+  }
+  return next;
+}
+
+describe("automatic key and octave changes", () => {
+  it("are off by default: the key only changes when you change it", () => {
+    const start = startQuiz(fixed(0));
+    expect(start.rotation).toEqual({ key: "manual", octave: "manual" });
+    expect(start.autoChange).toBeNull();
+    const later = advance(start, 30);
+    expect(later.key).toEqual({ tonic: "C", octave: 4 });
+    expect(later.autoChange).toBeNull();
+  });
+
+  it("can change the tonic with every question, keeping octave and scale", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { key: 1 });
+    for (let i = 0; i < 5; i++) {
+      const before = state.key;
+      state = advance(state, 1, fixed(i / 5));
+      expect(state.key.tonic).not.toBe(before.tonic);
+      expect(state.key.octave).toBe(4);
+      expect(state.scale).toBe("major");
+      expect(state.autoChange).toBe("key");
+      expect(state.question.root).toBe(`${state.key.tonic}4`);
+    }
+  });
+
+  it("changes the tonic after every 5 questions", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { key: 5 });
+    state = advance(state, 4); // questions 2 to 5, still in C
+    expect(state.key.tonic).toBe("C");
+    expect(state.askedInKey).toBe(5);
+    state = advance(state, 1); // question 6, in a new key
+    expect(state.key.tonic).not.toBe("C");
+    expect(state.autoChange).toBe("key");
+    expect(state.askedInKey).toBe(1);
+    state = advance(state, 1); // the announcement is for one question only
+    expect(state.autoChange).toBeNull();
+  });
+
+  it("picks the new tonic, then the octave, then the question", () => {
+    // 0 → the first other tonic (Db), 0.5 → the second other octave (3,
+    // from 2 and 3 once 4 is left out), then ascending and 2M.
+    let state = changeRotation(startQuiz(fixed(1 / 7)), { key: 1, octave: 1 });
+    state = nextQuestion(state, sequence(0, 0.5, 0));
+    expect(state.key).toEqual({ tonic: "Db", octave: 3 });
+    expect(state.autoChange).toBe("both");
+    expect(state.question).toEqual({
+      root: "Db3",
+      top: "Eb3",
+      interval: "2M",
+      direction: "ascending",
+    });
+  });
+
+  it("changes only the octave when only the octave is set to change", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { octave: 10 });
+    state = advance(state, 9);
+    expect(state.key.octave).toBe(4);
+    state = advance(state, 1);
+    expect(state.key).toMatchObject({ tonic: "C" });
+    expect(state.key.octave).not.toBe(4);
+    expect(state.autoChange).toBe("octave");
+  });
+
+  it("picks minor-key spellings in a minor scale", () => {
+    let state = startQuiz(fixed(0), "ascending", DEFAULT_KEY, "minor");
+    state = changeRotation(state, { key: 1 });
+    // 0 → the first other minor tonic: C#, not Db.
+    state = advance(state, 1, fixed(0));
+    expect(state.key.tonic).toBe("C#");
+  });
+
+  it("starts counting again when you pick a key yourself", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { key: 5, octave: 5 });
+    state = advance(state, 3);
+    expect(state.askedInKey).toBe(4);
+    state = changeKey(state, { tonic: "G", octave: 4 }, fixed(0));
+    expect(state.askedInKey).toBe(1);
+    expect(state.askedInOctave).toBe(4); // the octave didn't change
+    state = advance(state, 4);
+    expect(state.key.tonic).toBe("G");
+  });
+
+  it("starts counting again when the setting changes", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { key: 5 });
+    state = advance(state, 3);
+    const changed = changeRotation(state, { key: 10 });
+    expect(changed.rotation).toEqual({ key: 10, octave: "manual" });
+    expect(changed.askedInKey).toBe(1);
+    expect(changed.askedInOctave).toBe(state.askedInOctave);
+    expect(changed.question).toBe(state.question);
+    expect(changeRotation(changed, { key: 10 })).toBe(changed);
+  });
+
+  it("clears the announcement when you change the key yourself", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { key: 1 });
+    state = advance(state, 1);
+    expect(state.autoChange).toBe("key");
+    expect(changeKey(state, { tonic: "A", octave: 2 }).autoChange).toBeNull();
+    expect(changeScale(state, "minor").autoChange).toBeNull();
   });
 });

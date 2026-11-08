@@ -95,7 +95,7 @@ test("asks intervals in the chosen key and octave", async ({ page }) => {
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
   const tonic = page.getByRole("combobox", { name: "Tonic" });
-  const octave = page.getByRole("combobox", { name: "Octave" });
+  const octave = page.getByRole("combobox", { name: "Octave", exact: true });
   await expect(tonic).toHaveValue("C");
   await expect(octave).toHaveValue("4");
 
@@ -176,4 +176,53 @@ test("asks the natural minor scale's intervals", async ({ page }) => {
   ]);
 
   expect(errors).toEqual([]);
+});
+
+test("changes the key and octave by itself when asked to", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const tonic = page.getByRole("combobox", { name: "Tonic" });
+  const octave = page.getByRole("combobox", { name: "Octave", exact: true });
+  const keyChanges = page.getByRole("combobox", { name: "Key changes" });
+  const octaveChanges = page.getByRole("combobox", { name: "Octave changes" });
+  await expect(keyChanges).toHaveValue("manual");
+  await expect(octaveChanges).toHaveValue("manual");
+
+  await keyChanges.selectOption({ label: "Every question" });
+  await octaveChanges.selectOption({ label: "Every question" });
+
+  // Each Next moves to another tonic and octave, and says so.
+  for (let i = 0; i < 2; i++) {
+    const before = [await tonic.inputValue(), await octave.inputValue()];
+    await page.getByRole("button", { name: /^(Play|Replay)$/ }).click();
+    await answers.first().click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText(/^New key and octave: /)).toBeVisible();
+    await expect(tonic).not.toHaveValue(before[0] ?? "");
+    await expect(octave).not.toHaveValue(before[1] ?? "");
+  }
+  await expect(page.getByTestId("totals")).toHaveText(/^2 answered,/);
+
+  expect(errors).toEqual([]);
+});
+
+test.describe("on a phone-sized screen", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("folds the settings away, with a summary", async ({ page }) => {
+    await page.goto("/#/intervals");
+    const summary = page.getByText("Settings C major · octave 4 · ascending");
+    await expect(summary).toBeVisible();
+    const tonic = page.getByRole("combobox", { name: "Tonic" });
+    await expect(tonic).toBeHidden();
+    await expect(page.getByRole("button", { name: "Play" })).toBeInViewport();
+
+    await summary.click();
+    await expect(tonic).toBeVisible();
+  });
 });

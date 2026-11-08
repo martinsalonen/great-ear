@@ -99,6 +99,29 @@ option {
   opacity: 0.4;
 }
 
+.settings {
+  margin: 1rem 0;
+  padding: 0 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+}
+
+.settings summary {
+  /* a comfortable tap target on a phone */
+  padding: 0.6rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-summary {
+  font-weight: normal;
+  opacity: 0.8;
+}
+
+.announcement {
+  font-weight: 600;
+}
+
 .controls,
 .answers {
   display: flex;

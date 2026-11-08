@@ -165,6 +165,21 @@ function draw(random: () => number): number {
 }
 
 /**
+ * Picks one of `items` at random, never `current`. Used to move to another
+ * key or octave.
+ */
+export function pickOther<T>(
+  items: readonly T[],
+  current: T,
+  random: () => number = Math.random,
+): T {
+  const choices = items.filter((item) => item !== current);
+  const picked = choices[Math.floor(draw(random) * choices.length)];
+  if (picked === undefined) throw new RangeError("nothing else to pick");
+  return picked;
+}
+
+/**
  * The direction of the next question: the mode itself, or for "both" a
  * random one, each half the time.
  */

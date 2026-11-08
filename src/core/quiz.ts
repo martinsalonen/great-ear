@@ -2,8 +2,11 @@ import {
   ALL_INTERVALS,
   DEFAULT_KEY,
   DIRECTIONS,
+  OCTAVES,
+  SCALE_TONICS,
   createQuestion,
   pickDirection,
+  pickOther,
   rootNote,
   spellTonic,
   type Direction,
@@ -27,6 +30,23 @@ export type IntervalTallies = Record<IntervalName, IntervalTally>;
 /** Ascending and descending are counted apart: one is often harder. */
 export type Tally = Record<Direction, IntervalTallies>;
 
+/**
+ * How often the key (or the octave) changes by itself: only when you change
+ * it ("manual"), or after this many questions.
+ */
+export const ROTATIONS = ["manual", 1, 5, 10, 20] as const;
+
+export type Rotation = (typeof ROTATIONS)[number];
+
+export interface Rotations {
+  /** Changes the tonic, keeping the scale. */
+  key: Rotation;
+  octave: Rotation;
+}
+
+/** What changed by itself for the current question. */
+export type AutoChange = "key" | "octave" | "both";
+
 export interface AnswerResult {
   chosen: IntervalName;
   correct: boolean;
@@ -43,6 +63,16 @@ export interface QuizState {
   key: Key;
   /** Major or (natural) minor: which intervals are asked. */
   scale: Scale;
+  /** How often the key and the octave change by themselves. */
+  rotation: Rotations;
+  /**
+   * Questions asked in the current tonic and in the current octave,
+   * counting the current question. A change starts the count again.
+   */
+  askedInKey: number;
+  askedInOctave: number;
+  /** Set when the current question's key or octave changed by itself. */
+  autoChange: AutoChange | null;
   question: IntervalQuestion;
   tally: Tally;
   /** The answer to the current question, or null if not answered yet. */
@@ -82,6 +112,10 @@ export function startQuiz(
     mode,
     key: spelled,
     scale,
+    rotation: { key: "manual", octave: "manual" },
+    askedInKey: 1,
+    askedInOctave: 1,
+    autoChange: null,
     question: newQuestion(mode, spelled, scale, random),
     tally: emptyTally(),
     lastResult: null,
@@ -117,16 +151,46 @@ export function answerQuestion(
   };
 }
 
-/** Moves on to a new question, never the same interval twice in a row. */
+/** Whether a rotation is due after `asked` questions. */
+function due(rotation: Rotation, asked: number): boolean {
+  return rotation !== "manual" && asked >= rotation;
+}
+
+/**
+ * Moves on to a new question, never the same interval twice in a row. If
+ * the key or octave is due to change by itself, the new question is in a
+ * different, randomly picked tonic or octave.
+ */
 export function nextQuestion(
   state: QuizState,
   random: () => number = Math.random,
 ): QuizState {
+  const newTonic = due(state.rotation.key, state.askedInKey);
+  const newOctave = due(state.rotation.octave, state.askedInOctave);
+  let key = state.key;
+  if (newTonic) {
+    const tonic = pickOther(SCALE_TONICS[state.scale], key.tonic, random);
+    key = { ...key, tonic };
+  }
+  if (newOctave) {
+    key = { ...key, octave: pickOther(OCTAVES, key.octave, random) };
+  }
   return {
     ...state,
+    key,
+    askedInKey: newTonic ? 1 : state.askedInKey + 1,
+    askedInOctave: newOctave ? 1 : state.askedInOctave + 1,
+    autoChange:
+      newTonic && newOctave
+        ? "both"
+        : newTonic
+          ? "key"
+          : newOctave
+            ? "octave"
+            : null,
     question: newQuestion(
       state.mode,
-      state.key,
+      key,
       state.scale,
       random,
       state.question.interval,
@@ -152,6 +216,7 @@ export function changeMode(
   return {
     ...state,
     mode,
+    autoChange: null,
     question: newQuestion(
       mode,
       state.key,
@@ -184,6 +249,11 @@ export function changeKey(
   return {
     ...state,
     key: spelled,
+    // A key you pick yourself starts the count again.
+    askedInKey: spelled.tonic === state.key.tonic ? state.askedInKey : 1,
+    askedInOctave:
+      spelled.octave === state.key.octave ? state.askedInOctave : 1,
+    autoChange: null,
     question: newQuestion(
       state.mode,
       spelled,
@@ -211,6 +281,7 @@ export function changeScale(
     ...state,
     key,
     scale,
+    autoChange: null,
     question: newQuestion(
       state.mode,
       key,
@@ -219,6 +290,30 @@ export function changeScale(
       state.question.interval,
     ),
     lastResult: null,
+  };
+}
+
+/**
+ * Sets how often the key and octave change by themselves. The count starts
+ * again from the current question for whichever setting changed.
+ */
+export function changeRotation(
+  state: QuizState,
+  rotation: Partial<Rotations>,
+): QuizState {
+  const next = { ...state.rotation, ...rotation };
+  if (
+    next.key === state.rotation.key &&
+    next.octave === state.rotation.octave
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    rotation: next,
+    askedInKey: next.key === state.rotation.key ? state.askedInKey : 1,
+    askedInOctave:
+      next.octave === state.rotation.octave ? state.askedInOctave : 1,
   };
 }
 
