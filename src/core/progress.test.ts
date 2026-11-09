@@ -5,8 +5,14 @@ import {
   NEWEST_ANSWERS,
   TO_MOVE_UP,
   WINDOW,
+  COURSE,
   STAGES,
   finalStep,
+  masteredIntervals,
+  newIn,
+  nextInCourse,
+  startingStep,
+  stepNewest,
   goToStep,
   ladder,
   lastStep,
@@ -270,5 +276,87 @@ describe("variety stages", () => {
       newest: 0,
     };
     expect(readyToMoveUp(stage, "major")).toBe(false);
+  });
+});
+
+describe("the course", () => {
+  /** Progress with these groups complete, ascending. */
+  const completed = (...scales: (typeof COURSE)[number][]) =>
+    scales.reduce(
+      (progress, scale) =>
+        withProgress(progress, scale, "ascending", goToStep(scale, 99)),
+      {} as Parameters<typeof masteredIntervals>[0],
+    );
+
+  it("goes from Major to Chromatic, and no further", () => {
+    expect(COURSE).toEqual([
+      "major",
+      "minor",
+      "mixolydian",
+      "dorian",
+      "harmonic-minor",
+      "chromatic",
+    ]);
+    expect(nextInCourse("major")).toBe("minor");
+    expect(nextInCourse("harmonic-minor")).toBe("chromatic");
+    expect(nextInCourse("chromatic")).toBeNull();
+    // Groups outside the course don't lead anywhere.
+    expect(nextInCourse("blues")).toBeNull();
+  });
+
+  it("counts a group's intervals as mastered once it's complete", () => {
+    expect(masteredIntervals({}, "ascending")).toEqual([]);
+    const major = completed("major");
+    expect(masteredIntervals(major, "ascending").sort()).toEqual(
+      ladder("major").sort(),
+    );
+    // Practising another way, nothing is mastered yet.
+    expect(masteredIntervals(major, "descending")).toEqual([]);
+    // Not yet complete: the stages aren't done.
+    const atTop = withProgress({}, "major", "ascending", goToStep("major", 9));
+    expect(masteredIntervals(atTop, "ascending")).toEqual([]);
+  });
+
+  it("starts a group with at most one interval you don't know", () => {
+    const major = masteredIntervals(completed("major"), "ascending");
+    // P5, P8, m3, P4, M2: only the minor 3rd is new.
+    expect(startingStep("minor", major)).toBe(4);
+    expect(newIn("minor", major)).toEqual(["3m", "6m", "7m"]);
+    const both = masteredIntervals(completed("major", "minor"), "ascending");
+    // Nothing new in these: straight to the top interval step.
+    for (const scale of ["mixolydian", "dorian", "harmonic-minor"] as const) {
+      expect(newIn(scale, both)).toEqual([]);
+      expect(startingStep(scale, both)).toBe(lastStep(scale));
+    }
+    // Chromatic adds the minor 2nd at step 10, then the tritone.
+    expect(startingStep("chromatic", both)).toBe(10);
+    expect(newIn("chromatic", both)).toEqual(["2m", "4A"]);
+    // Knowing nothing: the first step, as for anyone.
+    expect(startingStep("major", [])).toBe(1);
+  });
+
+  it("practises a step's focus, not its last interval, when it has one", () => {
+    // Minor's step 4 ends with the major 2nd, but the minor 3rd is new.
+    const step4: StepProgress = { ...goToStep("minor", 4), focus: "3m" };
+    expect(stepNewest(step4, "minor")).toBe("3m");
+    expect(stepNewest(goToStep("minor", 4), "minor")).toBe("2M");
+    let progress = step4;
+    for (const interval of ["2M", "3m", "3m"] as const) {
+      progress = recordAnswer(progress, "minor", {
+        interval,
+        correct: true,
+      }).progress;
+    }
+    // Only the minor 3rd's answers count, and the focus stays.
+    expect(progress.newest).toBe(2);
+    expect(progress.focus).toBe("3m");
+    // Nothing new at a step: no answers needed on a newest interval.
+    const nothingNew: StepProgress = {
+      step: 6,
+      recent: answers(ladder("dorian"), WINDOW),
+      newest: 0,
+      focus: null,
+    };
+    expect(readyToMoveUp(nothingNew, "dorian")).toBe(true);
   });
 });

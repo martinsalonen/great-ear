@@ -189,6 +189,27 @@ describe("progressive practice in the save", () => {
     expect(restored?.rotation).toEqual({ root: 1, octave: 10 });
   });
 
+  it("keeps a move to the next group, and a step's focus", () => {
+    let state = setProgressive(startQuiz(fixed(0)), true, fixed(0));
+    state = {
+      ...state,
+      courseNext: "minor",
+      progress: {
+        minor: { ascending: { step: 4, recent: [], newest: 1, focus: "3m" } },
+      },
+    };
+    const saved = JSON.parse(JSON.stringify(toSaved(state))) as object;
+    const restored = fromSaved(saved, fixed(0));
+    expect(restored?.courseNext).toBe("minor");
+    expect(restored?.progress.minor?.ascending?.focus).toBe("3m");
+    // Not a group, or Progressive off: nothing waiting.
+    expect(fromSaved({ ...saved, courseNext: "nowhere" })?.courseNext).toBe(
+      null,
+    );
+    const free = toSaved({ ...state, progressive: false });
+    expect(fromSaved(JSON.parse(JSON.stringify(free)))?.courseNext).toBeNull();
+  });
+
   it("loads a save from before it at step 1, switched off", () => {
     const saved = toSaved(startQuiz(fixed(0))) as Partial<SavedQuiz>;
     delete saved.progress;

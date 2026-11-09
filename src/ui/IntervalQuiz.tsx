@@ -53,6 +53,9 @@ import { fromSaved, toSaved } from "../core/saved";
 import {
   STAGES,
   TO_MOVE_UP,
+  masteredIntervals,
+  newIn,
+  trackOf,
   WINDOW,
   finalStep,
   lastStep,
@@ -177,6 +180,21 @@ const STAGE_TEXT = [
   "roots change every question, octaves every 10",
   "roots and octaves change every question",
 ];
+
+/**
+ * The note on arriving in a group: "New group: Minor (adds m3, m6, m7)", or
+ * without the brackets if it adds nothing you haven't mastered.
+ */
+function groupText(group: Scale, quiz: QuizState): string {
+  const track = trackOf(quiz.sound, quiz.mode);
+  const added = newIn(group, masteredIntervals(quiz.progress, track)).map(
+    (name) => ALL_INTERVALS.find((i) => i.name === name)?.short ?? name,
+  );
+  const label = SCALE_INFO[group].label;
+  return added.length > 0
+    ? `New group: ${label} (adds ${added.join(", ")})`
+    : `New group: ${label}`;
+}
 
 /** A group's name and that it's complete: "Major complete". */
 function completeText(scale: Scale): string {
@@ -937,8 +955,16 @@ export function IntervalQuiz() {
       {quiz.reachedStage !== null && (
         <p role="status" className="announcement">
           {quiz.reachedStage > STAGE_TEXT.length
-            ? `${completeText(scale)}!`
+            ? `${completeText(scale)}!` +
+              (quiz.courseNext
+                ? ` Next: ${SCALE_INFO[quiz.courseNext].label}.`
+                : "")
             : `New: ${STAGE_TEXT[quiz.reachedStage - 1]}`}
+        </p>
+      )}
+      {quiz.enteredGroup && (
+        <p role="status" className="announcement">
+          {groupText(quiz.enteredGroup, quiz)}
         </p>
       )}
 

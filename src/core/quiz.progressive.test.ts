@@ -277,7 +277,121 @@ describe("variety stages", () => {
 
   it("ask questions at a stage without a newest interval", () => {
     let state = changeStep(progressive(), 9, fixed(0));
-    for (let i = 0; i < 20; i++) state = answerRight(state);
+    // Fewer than 20, so the group isn't completed and moved on from (#120).
+    for (let i = 0; i < 10; i++) state = answerRight(state);
     expect(names(state)).toHaveLength(7);
+  });
+});
+
+describe("the course", () => {
+  /** Progressive Major at its last stage, one answer from complete. */
+  function oneFromComplete(): QuizState {
+    const state = changeStep(progressive(), 9, fixed(0));
+    const recent = Array.from({ length: WINDOW }, () => ({
+      interval: "5P" as const,
+      correct: true,
+    }));
+    return {
+      ...state,
+      progress: withProgress(state.progress, "major", "ascending", {
+        step: 9,
+        recent,
+        newest: 0,
+      }),
+    };
+  }
+
+  it("moves on to the next group at Next after completing one", () => {
+    const before = oneFromComplete();
+    const asked = before.question;
+    const done = answerQuestion(before, asked.interval);
+    // Still Major for the answer just given, with its feedback.
+    expect(done.scale).toBe("major");
+    expect(done.question).toBe(asked);
+    expect(done.reachedStage).toBe(4);
+    expect(done.courseNext).toBe("minor");
+
+    const next = nextQuestion(done, fixed(0.5));
+    expect(next.scale).toBe("minor");
+    expect(next.courseNext).toBeNull();
+    expect(next.enteredGroup).toBe("minor");
+    // At step 4: P5, P8, m3, P4, M2, focused on the minor 3rd.
+    expect(currentProgress(next)).toMatchObject({ step: 4, focus: "3m" });
+    expect(names(next).sort()).toEqual(["2M", "3m", "4P", "5P", "8P"]);
+    expect(next.rotation).toEqual({ root: 5, octave: "manual" });
+    expect(["2M", "3m", "4P", "5P", "8P"]).toContain(next.question.interval);
+    // The note lasts until the next answer.
+    expect(
+      answerQuestion(next, next.question.interval).enteredGroup,
+    ).toBeNull();
+  });
+
+  it("asks the new interval more often there", () => {
+    const next = nextQuestion(
+      answerQuestion(oneFromComplete(), oneFromComplete().question.interval),
+      fixed(0.5),
+    );
+    let state = next;
+    const counts = new Map<string, number>();
+    let seed = 1;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) % 2 ** 32;
+      return seed / 2 ** 32;
+    };
+    for (let i = 0; i < 5000; i++) {
+      state = nextQuestion(state, random);
+      const name = state.question.interval;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    // The minor 3rd, not the major 2nd at the end of the step.
+    expect(counts.get("3m") ?? 0).toBeGreaterThan(
+      1.4 * (counts.get("2M") ?? 0),
+    );
+  });
+
+  it("still moves on after another answer, as after a reload", () => {
+    const done = answerQuestion(
+      oneFromComplete(),
+      oneFromComplete().question.interval,
+    );
+    // A reload asks a new question in the completed group first.
+    const reloaded: QuizState = { ...done, lastResult: null };
+    const answered = answerQuestion(reloaded, reloaded.question.interval);
+    expect(answered.courseNext).toBe("minor");
+    expect(nextQuestion(answered, fixed(0.5)).scale).toBe("minor");
+  });
+
+  it("keeps further progress you already have in the next group", () => {
+    const before = oneFromComplete();
+    const ahead: QuizState = {
+      ...before,
+      progress: withProgress(before.progress, "minor", "ascending", {
+        step: 6,
+        recent: [],
+        newest: 0,
+      }),
+    };
+    const next = nextQuestion(
+      answerQuestion(ahead, ahead.question.interval),
+      fixed(0.5),
+    );
+    expect(currentProgress(next).step).toBe(6);
+  });
+
+  it("stays put in a completed group you chose yourself", () => {
+    const done = answerQuestion(
+      oneFromComplete(),
+      oneFromComplete().question.interval,
+    );
+    const minor = changeScale(done, "minor", fixed(0));
+    expect(minor.courseNext).toBeNull();
+    const back = changeScale(minor, "major", fixed(0));
+    expect(nextQuestion(back, fixed(0.5)).scale).toBe("major");
+  });
+
+  it("doesn't move on by › to complete, or after the last group", () => {
+    const complete = changeStep(progressive(), 10, fixed(0));
+    expect(complete.courseNext).toBeNull();
+    expect(nextQuestion(complete, fixed(0.5)).scale).toBe("major");
   });
 });

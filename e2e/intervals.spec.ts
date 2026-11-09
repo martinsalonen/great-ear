@@ -799,6 +799,63 @@ test("after the last step, changes the root and then the octave", async ({
   expect(errors).toEqual([]);
 });
 
+test("after completing a group, moves on to the next", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // Major's last stage, one answer from complete.
+  const recent = Array.from({ length: 20 }, () => ({
+    interval: "5P",
+    correct: true,
+  }));
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: { step: 9, newest: 0, recent } } },
+    }),
+  );
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const stepLine = page.locator(".step-line p");
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  await expect(page.getByText("Major complete! Next: Minor.")).toBeVisible();
+  await expect(stepLine).toHaveText("Major complete");
+
+  // The move waits for the next question, even after a reload.
+  await page.reload();
+  await expect(stepLine).toHaveText("Major complete");
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(
+    page.getByText("New group: Minor (adds m3, m6, m7)"),
+  ).toBeVisible();
+  // Minor starts at step 4: only its minor 3rd is new.
+  await expect(stepLine).toHaveText("Step 4 of 6");
+  await expect(answers).toHaveText([
+    "Major 2nd",
+    "Minor 3rd",
+    "Perfect 4th",
+    "Perfect 5th",
+    "Octave",
+  ]);
+  await expect(page.getByRole("radio", { name: "Minor" })).toBeChecked();
+
+  expect(errors).toEqual([]);
+});
+
 test("shows the ladder as a bar, filling towards the next step", async ({
   page,
 }) => {

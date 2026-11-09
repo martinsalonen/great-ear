@@ -57,6 +57,11 @@ export interface SavedQuiz {
   progress: Progress;
   /** Recent answers that make weak intervals likelier. Older saves lack them. */
   history: History;
+  /**
+   * The group progressive practice moves on to at the next question, if a
+   * group was just completed. Older saves lack it.
+   */
+  courseNext: QuizState["courseNext"];
 }
 
 export const SAVED_VERSION = 1;
@@ -79,6 +84,7 @@ export function toSaved(state: QuizState): SavedQuiz {
     tally: state.tally,
     progress: state.progress,
     history: state.history,
+    courseNext: state.courseNext,
   };
 }
 
@@ -151,10 +157,14 @@ function savedProgress(data: unknown): Progress {
               : [];
           })
         : [];
+      // A focus is kept if it's one of the group's intervals, or null.
+      const focus = field(saved, "focus");
+      const known = names.find((name) => name === focus);
       progress = withProgress(progress, scale, track, {
         ...goToStep(scale, step),
         recent: recent.slice(-WINDOW),
         newest: count(field(saved, "newest")),
+        ...(known ? { focus: known } : focus === null && { focus: null }),
       });
     }
   }
@@ -227,8 +237,12 @@ export function fromSaved(
     progress: savedProgress(field(data, "progress")),
     history: savedHistory(field(data, "history")),
   };
-  // Progressive practice picks the intervals from its step, not the save.
-  return field(settings, "progressive") === true
-    ? setProgressive(restored, true, random)
-    : restored;
+  // Progressive practice picks the intervals from its step, not the save,
+  // and may have a move to the next group waiting: that only means
+  // something with it on.
+  if (field(settings, "progressive") !== true) return restored;
+  return {
+    ...setProgressive(restored, true, random),
+    courseNext: oneOf(field(data, "courseNext"), SCALES, null),
+  };
 }

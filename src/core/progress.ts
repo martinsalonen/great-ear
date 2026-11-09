@@ -1,4 +1,5 @@
 import {
+  SCALES,
   SCALE_INTERVALS,
   type DirectionMode,
   type IntervalName,
@@ -71,6 +72,14 @@ export interface StepProgress {
   recent: readonly RecentAnswer[];
   /** Answers on the step's newest interval since the step began. */
   newest: number;
+  /**
+   * The interval that's new at this step, when it isn't the step's last
+   * one: set when the course moves you into a group partway up its ladder
+   * (#120), as Minor's step 4 (P5, P8, m3, P4, M2) is new for its minor
+   * 3rd, not its major 2nd. Null when nothing at the step is new. Left out
+   * on an ordinary step.
+   */
+  focus?: IntervalName | null;
 }
 
 /** Every group's progress, each way. Anything missing is at step 1. */
@@ -177,6 +186,20 @@ export function newestInterval(
   return asked[asked.length - 1] ?? null;
 }
 
+/**
+ * The interval that's new at this point on the ladder: the step's own
+ * `focus` if it has one, otherwise the step's last interval. It gets extra
+ * practice, and its answers count towards moving up.
+ */
+export function stepNewest(
+  progress: StepProgress,
+  scale: Scale,
+): IntervalName | null {
+  return progress.focus !== undefined
+    ? progress.focus
+    : newestInterval(scale, progress.step);
+}
+
 function clampStep(scale: Scale, step: number): number {
   return Math.min(Math.max(1, Math.round(step)), finalStep(scale));
 }
@@ -212,7 +235,7 @@ export function recentRight(progress: StepProgress): number {
  * enough. Never past complete.
  */
 export function readyToMoveUp(progress: StepProgress, scale: Scale): boolean {
-  const newest = newestInterval(scale, progress.step);
+  const newest = stepNewest(progress, scale);
   return (
     progress.step < finalStep(scale) &&
     progress.recent.length >= WINDOW &&
@@ -237,7 +260,9 @@ export function recordAnswer(
     recent: [...progress.recent, answer].slice(-WINDOW),
     newest:
       progress.newest +
-      (answer.interval === newestInterval(scale, step) ? 1 : 0),
+      (answer.interval === stepNewest(progress, scale) ? 1 : 0),
+    // A focus lasts for its step.
+    ...(progress.focus !== undefined && { focus: progress.focus }),
   };
   if (!readyToMoveUp(updated, scale)) {
     return { progress: updated, added: null };
@@ -251,4 +276,69 @@ export function recordAnswer(
 /** Goes to another step or stage, from no answers, within the ladder. */
 export function goToStep(scale: Scale, step: number): StepProgress {
   return { step: clampStep(scale, step), recent: [], newest: 0 };
+}
+
+/**
+ * The groups progressive practice moves through, one after another, once
+ * each is complete (#120). Each adds an interval or two, or new
+ * combinations of ones you know, ending with all 12.
+ */
+export const COURSE: readonly Scale[] = [
+  "major",
+  "minor",
+  "mixolydian",
+  "dorian",
+  "harmonic-minor",
+  "chromatic",
+];
+
+/** The group after this one in the course, or null after the last. */
+export function nextInCourse(scale: Scale): Scale | null {
+  const at = COURSE.indexOf(scale);
+  return at >= 0 ? (COURSE[at + 1] ?? null) : null;
+}
+
+/**
+ * The intervals mastered practising one way: those of every group whose
+ * ladder is complete.
+ */
+export function masteredIntervals(
+  progress: Progress,
+  track: Track,
+): IntervalName[] {
+  const known = new Set<IntervalName>();
+  for (const scale of SCALES) {
+    if (progressFor(progress, scale, track).step >= finalStep(scale)) {
+      for (const name of ladder(scale)) known.add(name);
+    }
+  }
+  return LADDER_ORDER.filter((name) => known.has(name));
+}
+
+/**
+ * Where a group starts for someone who knows `known`: the longest start of
+ * its ladder with at most one interval they don't, so there's never more
+ * than one new interval at a time. Minor, after Major, starts at step 4
+ * (P5, P8, m3, P4, M2), with only the minor 3rd new.
+ */
+export function startingStep(
+  scale: Scale,
+  known: readonly IntervalName[],
+): number {
+  let step = 1;
+  let unknown = 0;
+  for (const [i, name] of ladder(scale).entries()) {
+    if (!known.includes(name)) unknown += 1;
+    if (unknown > 1) break;
+    step = Math.max(step, i);
+  }
+  return Math.min(step, lastStep(scale));
+}
+
+/** The group's intervals not in `known`: what moving to it adds. */
+export function newIn(
+  scale: Scale,
+  known: readonly IntervalName[],
+): IntervalName[] {
+  return ladder(scale).filter((name) => !known.includes(name));
 }
