@@ -5,6 +5,8 @@ import {
   NEWEST_ANSWERS,
   TO_MOVE_UP,
   WINDOW,
+  STAGES,
+  finalStep,
   goToStep,
   ladder,
   lastStep,
@@ -13,6 +15,8 @@ import {
   readyToMoveUp,
   recentRight,
   recordAnswer,
+  rotationAt,
+  stageOf,
   stepIntervals,
   trackOf,
   withProgress,
@@ -88,7 +92,8 @@ describe("steps", () => {
   it("stay within the ladder", () => {
     expect(stepIntervals("major", 0)).toEqual(stepIntervals("major", 1));
     expect(stepIntervals("major", 99)).toEqual(ladder("major"));
-    expect(goToStep("major", 99)).toEqual({ step: 6, recent: [], newest: 0 });
+    // Past Major's 6 interval steps come its 4 stages, then complete: 11.
+    expect(goToStep("major", 99)).toEqual({ step: 11, recent: [], newest: 0 });
     expect(goToStep("major", -3)).toEqual({ step: 1, recent: [], newest: 0 });
   });
 });
@@ -167,9 +172,11 @@ describe("moving up", () => {
     expect(record("3M")).toBe("4P");
   });
 
-  it("stops at the top", () => {
+  it("stops once the group is complete", () => {
+    // Since #119 the top interval step leads on to the stages; the end is
+    // complete, after the last stage.
     const top: StepProgress = {
-      step: 6,
+      step: finalStep("major"),
       recent: answers(ladder("major"), WINDOW),
       newest: NEWEST_ANSWERS,
     };
@@ -178,9 +185,9 @@ describe("moving up", () => {
       recordAnswer(top, "major", { interval: "7M", correct: true }),
     ).toEqual({
       progress: {
-        step: 6,
+        step: finalStep("major"),
         recent: [...top.recent.slice(1), { interval: "7M", correct: true }],
-        newest: NEWEST_ANSWERS + 1,
+        newest: NEWEST_ANSWERS,
       },
       added: null,
     });
@@ -211,5 +218,58 @@ describe("moving up", () => {
     expect(
       recordAnswer(full, "major", { interval: "8P", correct: false }).added,
     ).toBe("4P");
+  });
+});
+
+describe("variety stages", () => {
+  it("follow a group's interval steps, then the group is complete", () => {
+    expect(finalStep("major")).toBe(6 + STAGES.length + 1);
+    expect(finalStep("chromatic")).toBe(11 + STAGES.length + 1);
+    expect([1, 6, 7, 10, 11].map((step) => stageOf("major", step))).toEqual([
+      0, 0, 1, 4, 5,
+    ]);
+  });
+
+  it("change the root first, then the octave too, slowly then always", () => {
+    expect(rotationAt("major", 6)).toEqual({
+      root: "manual",
+      octave: "manual",
+    });
+    expect([7, 8, 9, 10, 11].map((step) => rotationAt("major", step))).toEqual([
+      { root: 10, octave: "manual" },
+      { root: 1, octave: "manual" },
+      { root: 1, octave: 10 },
+      { root: 1, octave: 1 },
+      // Complete keeps the last stage's.
+      { root: 1, octave: 1 },
+    ]);
+  });
+
+  it("ask the whole group, and add no interval", () => {
+    for (const step of [7, 9, 11]) {
+      expect(stepIntervals("major", step)).toEqual(ladder("major"));
+      expect(newestInterval("major", step)).toBeNull();
+    }
+  });
+
+  it(`are passed with ${TO_MOVE_UP} of the last ${WINDOW} right`, () => {
+    // From the top interval step into the first stage, and from the last
+    // stage to complete. No newest interval to wait for.
+    for (const step of [6, 10]) {
+      const ready: StepProgress = {
+        step,
+        recent: answers(ladder("major"), WINDOW - 1),
+        newest: step === 6 ? NEWEST_ANSWERS : 0,
+      };
+      expect(
+        recordAnswer(ready, "major", { interval: "5P", correct: true }),
+      ).toEqual({ progress: goToStep("major", step + 1), added: null });
+    }
+    const stage: StepProgress = {
+      step: 8,
+      recent: answers(ladder("major"), WINDOW, 3),
+      newest: 0,
+    };
+    expect(readyToMoveUp(stage, "major")).toBe(false);
   });
 });

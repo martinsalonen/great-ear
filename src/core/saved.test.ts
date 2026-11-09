@@ -179,6 +179,16 @@ describe("progressive practice in the save", () => {
     expect(restored?.chosen).toEqual(["3M", "4P", "5P", "8P"]);
   });
 
+  it("restores a stage's root and octave changes", () => {
+    let state = setProgressive(startQuiz(fixed(0)), true, fixed(0));
+    state = changeStep(state, 9, fixed(0));
+    const restored = fromSaved(
+      JSON.parse(JSON.stringify(toSaved(state))),
+      fixed(0),
+    );
+    expect(restored?.rotation).toEqual({ root: 1, octave: 10 });
+  });
+
   it("loads a save from before it at step 1, switched off", () => {
     const saved = toSaved(startQuiz(fixed(0))) as Partial<SavedQuiz>;
     delete saved.progress;
@@ -215,7 +225,8 @@ describe("progressive practice in the save", () => {
     expect(fromSaved(saved, fixed(0))?.progress).toEqual({
       major: {
         ascending: {
-          step: 6,
+          // Clamped to Major's last place: complete, after the stages.
+          step: 11,
           newest: 3,
           recent: [{ interval: "3M", correct: true }],
         },

@@ -25,6 +25,8 @@ import {
   newestInterval,
   progressFor,
   recordAnswer,
+  rotationAt,
+  stageOf,
   stepIntervals,
   trackOf,
   withProgress,
@@ -115,6 +117,11 @@ export interface QuizState {
    * until the next answer, or null.
    */
   introduced: IntervalName | null;
+  /**
+   * The variety stage the last answer reached (1 to 4, or 5 when the group
+   * is complete; see progress.ts), shown until the next answer, or null.
+   */
+  reachedStage: number | null;
   /**
    * Each interval's last answers, each way (weighting.ts): the next
    * question is likelier to be one you've been getting wrong.
@@ -249,6 +256,7 @@ export function startQuiz(
     progressive: false,
     progress: {},
     introduced: null,
+    reachedStage: null,
     history: {},
   };
 }
@@ -280,22 +288,27 @@ export function answerQuestion(
     },
     lastResult: { chosen, correct },
     introduced: null,
+    reachedStage: null,
     history: recordInHistory(state.history, direction, asked, chosen),
   };
   if (!state.progressive) return answered;
 
   // Progressive practice counts the answer towards the next step.
   const track = trackOf(state.sound, state.mode);
+  const stepBefore = currentProgress(state).step;
   const { progress, added } = recordAnswer(
     currentProgress(state),
     state.scale,
     { interval: asked, correct },
   );
-  // Moving up only adds an interval, so the answered question stays.
+  const stage = stageOf(state.scale, progress.step);
+  // Moving up only adds an interval or variety, so the answered question
+  // stays.
   return followLadder({
     ...answered,
     progress: withProgress(state.progress, state.scale, track, progress),
     introduced: added,
+    reachedStage: progress.step > stepBefore && stage > 0 ? stage : null,
   });
 }
 
@@ -309,16 +322,18 @@ export function currentProgress(state: QuizState): StepProgress {
 }
 
 /**
- * In progressive practice, sets the chosen intervals to the current step's.
- * The current question stays if its interval is still asked; otherwise a
- * new one replaces it. Free practice is returned unchanged.
+ * In progressive practice, sets the chosen intervals and how often the root
+ * and octave change to the current step's. The current question stays if
+ * its interval is still asked; otherwise a new one replaces it. Free
+ * practice is returned unchanged.
  */
 function followLadder(
-  state: QuizState,
+  given: QuizState,
   random: () => number = Math.random,
 ): QuizState {
-  if (!state.progressive) return state;
-  const { step } = currentProgress(state);
+  if (!given.progressive) return given;
+  const { step } = currentProgress(given);
+  const state = withRotation(given, rotationAt(given.scale, step));
   const chosen = fitChoice(state.scale, stepIntervals(state.scale, step));
   if (String(chosen) === String(state.chosen)) return state;
   const asked = askedIntervals(state.scale, chosen);
@@ -351,7 +366,10 @@ export function setProgressive(
   random: () => number = Math.random,
 ): QuizState {
   if (on === state.progressive) return state;
-  return followLadder({ ...state, progressive: on, introduced: null }, random);
+  return followLadder(
+    { ...state, progressive: on, introduced: null, reachedStage: null },
+    random,
+  );
 }
 
 /**
@@ -373,6 +391,7 @@ export function changeStep(
       ...state,
       progress: withProgress(state.progress, state.scale, track, next),
       introduced: null,
+      reachedStage: null,
     },
     random,
   );
@@ -445,7 +464,10 @@ export function changeMode(
     mode === "both" ||
     mode === state.question.direction
   ) {
-    return followLadder({ ...state, mode, introduced: null }, random);
+    return followLadder(
+      { ...state, mode, introduced: null, reachedStage: null },
+      random,
+    );
   }
   return followLadder(
     {
@@ -461,6 +483,7 @@ export function changeMode(
       ),
       lastResult: null,
       introduced: null,
+      reachedStage: null,
     },
     random,
   );
@@ -492,6 +515,7 @@ export function changeSound(
       ),
       lastResult: null,
       introduced: null,
+      reachedStage: null,
     },
     random,
   );
@@ -550,7 +574,7 @@ export function changeScale(
         stepIntervals(scale, currentProgress({ ...state, scale }).step),
       )
     : fitChoice(scale, state.chosen);
-  return {
+  const changed: QuizState = {
     ...state,
     scale,
     chosen,
@@ -565,7 +589,10 @@ export function changeScale(
     ),
     lastResult: null,
     introduced: null,
+    reachedStage: null,
   };
+  // In progressive practice, the new group's step also sets the rotation.
+  return followLadder(changed, random);
 }
 
 /**
@@ -590,18 +617,25 @@ export function changeIntervals(
   if (String(chosen) === String(state.chosen)) {
     // The same intervals, but chosen by hand all the same.
     return state.progressive
-      ? { ...state, progressive: false, introduced: null }
+      ? { ...state, progressive: false, introduced: null, reachedStage: null }
       : state;
   }
   const asked = askedIntervals(state.scale, chosen);
   if (asked.some(({ name }) => name === state.question.interval)) {
-    return { ...state, chosen, progressive: false, introduced: null };
+    return {
+      ...state,
+      chosen,
+      progressive: false,
+      introduced: null,
+      reachedStage: null,
+    };
   }
   return {
     ...state,
     chosen,
     progressive: false,
     introduced: null,
+    reachedStage: null,
     autoChange: null,
     question: newQuestion(
       state.mode,
@@ -631,13 +665,23 @@ export function toggleInterval(
 
 /**
  * Sets how often the root and octave change by themselves. The count starts
- * again from the current question for whichever setting changed.
+ * again from the current question for whichever setting changed. Setting
+ * them by hand switches progressive practice off, keeping its progress.
  */
 export function changeRotation(
   state: QuizState,
   rotation: Partial<Rotations>,
 ): QuizState {
-  const next = { ...state.rotation, ...rotation };
+  const changed = withRotation(state, { ...state.rotation, ...rotation });
+  if (changed === state) return state;
+  // Chosen by hand: progressive practice, which sets them, is switched off.
+  return state.progressive
+    ? { ...changed, progressive: false, introduced: null, reachedStage: null }
+    : changed;
+}
+
+/** The rotation set, starting the count again for whichever changed. */
+function withRotation(state: QuizState, next: Rotations): QuizState {
   if (
     next.root === state.rotation.root &&
     next.octave === state.rotation.octave
@@ -646,7 +690,7 @@ export function changeRotation(
   }
   return {
     ...state,
-    rotation: next,
+    rotation: { root: next.root, octave: next.octave },
     askedInRoot: next.root === state.rotation.root ? state.askedInRoot : 1,
     askedInOctave:
       next.octave === state.rotation.octave ? state.askedInOctave : 1,

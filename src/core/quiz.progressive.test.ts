@@ -3,6 +3,7 @@ import { WINDOW, goToStep, withProgress } from "./progress";
 import {
   answerQuestion,
   askedIntervals,
+  changeRotation,
   changeIntervals,
   changeMode,
   changeScale,
@@ -138,7 +139,8 @@ describe("changeStep", () => {
       recent: [],
       newest: 0,
     });
-    expect(currentProgress(changeStep(state, 99, fixed(0))).step).toBe(6);
+    // Major's last place: complete, after its 6 steps and 4 stages.
+    expect(currentProgress(changeStep(state, 99, fixed(0))).step).toBe(11);
     expect(currentProgress(changeStep(state, 0, fixed(0))).step).toBe(1);
   });
 
@@ -198,5 +200,83 @@ describe("resetTally", () => {
       progress: withProgress({}, "major", "ascending", goToStep("major", 4)),
     };
     expect(resetTally(state).progress).toEqual(state.progress);
+  });
+});
+
+describe("variety stages", () => {
+  /** Progressive Major at its top interval step, one answer from stage 1. */
+  function oneFromStage1(): QuizState {
+    const state = changeStep(progressive(), 6, fixed(0));
+    const recent = Array.from({ length: WINDOW }, () => ({
+      interval: "5P" as const,
+      correct: true,
+    }));
+    return {
+      ...state,
+      progress: withProgress(state.progress, "major", "ascending", {
+        step: 6,
+        recent,
+        newest: 5,
+      }),
+    };
+  }
+
+  it("keep the root and octave fixed at the interval steps", () => {
+    const free = changeRotation(startQuiz(fixed(0)), { root: 5, octave: 1 });
+    const on = setProgressive(free, true, fixed(0));
+    expect(on.rotation).toEqual({ root: "manual", octave: "manual" });
+  });
+
+  it("start changing the root after the top interval step", () => {
+    const before = oneFromStage1();
+    const asked = before.question;
+    const state = answerQuestion(before, asked.interval);
+    expect(currentProgress(state).step).toBe(7);
+    expect(state.rotation).toEqual({ root: 10, octave: "manual" });
+    expect(state.askedInRoot).toBe(1);
+    expect(state.reachedStage).toBe(1);
+    expect(state.introduced).toBeNull();
+    // The answered question stays; the whole group is still asked.
+    expect(state.question).toBe(asked);
+    expect(state.chosen).toBeNull();
+    // The note lasts until the next answer.
+    const next = nextQuestion(state, fixed(0.5));
+    expect(next.reachedStage).toBe(1);
+    expect(answerQuestion(next, "5P").reachedStage).toBeNull();
+  });
+
+  it("follow ‹ and › with the rotation", () => {
+    let state = changeStep(progressive(), 10, fixed(0));
+    expect(state.rotation).toEqual({ root: 1, octave: 1 });
+    state = changeStep(state, 9, fixed(0));
+    expect(state.rotation).toEqual({ root: 1, octave: 10 });
+    state = changeStep(state, 6, fixed(0));
+    expect(state.rotation).toEqual({ root: "manual", octave: "manual" });
+  });
+
+  it("are kept for each group", () => {
+    const stage2 = changeStep(progressive(), 8, fixed(0));
+    const minor = changeScale(stage2, "minor", fixed(0));
+    expect(minor.rotation).toEqual({ root: "manual", octave: "manual" });
+    const major = changeScale(minor, "major", fixed(0));
+    expect(major.rotation).toEqual({ root: 1, octave: "manual" });
+  });
+
+  it("switch to free practice when the rotation is changed by hand", () => {
+    const stage1 = changeStep(progressive(), 7, fixed(0));
+    const changed = changeRotation(stage1, { octave: 5 });
+    expect(changed.progressive).toBe(false);
+    expect(changed.rotation).toEqual({ root: 10, octave: 5 });
+    // Back on, it carries on from stage 1.
+    expect(setProgressive(changed, true, fixed(0)).rotation).toEqual({
+      root: 10,
+      octave: "manual",
+    });
+  });
+
+  it("ask questions at a stage without a newest interval", () => {
+    let state = changeStep(progressive(), 9, fixed(0));
+    for (let i = 0; i < 20; i++) state = answerRight(state);
+    expect(names(state)).toHaveLength(7);
   });
 });

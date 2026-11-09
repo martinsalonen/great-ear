@@ -106,26 +106,73 @@ function number(name: IntervalName): number {
   return Number.parseInt(name, 10);
 }
 
-/** The top step, which asks the whole group. */
+/** The top interval step, which asks the whole group. */
 export function lastStep(scale: Scale): number {
   return ladder(scale).length - 1;
 }
 
-/** The intervals a step asks: the ladder's first two, plus one per step. */
-export function stepIntervals(scale: Scale, step: number): IntervalName[] {
-  return ladder(scale).slice(0, clampStep(scale, step) + 1);
+/** How often the root and the octave change by themselves at a stage. */
+export interface StageRotation {
+  root: "manual" | 1 | 10;
+  octave: "manual" | 1 | 10;
 }
 
-/** The interval a step adds: the last one it asks. */
-export function newestInterval(scale: Scale, step: number): IntervalName {
+/**
+ * After the top interval step, the practice gets more varied in stages,
+ * each passed like a step: first the root changes, then the octave too,
+ * each every 10 questions before every question (#119). Hearing intervals
+ * from other notes stops you leaning on one key.
+ */
+export const STAGES: readonly StageRotation[] = [
+  { root: 10, octave: "manual" },
+  { root: 1, octave: "manual" },
+  { root: 1, octave: 10 },
+  { root: 1, octave: 1 },
+];
+
+/** At the interval steps, neither changes by itself. */
+const FIXED: StageRotation = { root: "manual", octave: "manual" };
+
+/**
+ * The last place on a group's ladder: complete, after its last stage. The
+ * steps run 1 to lastStep for the intervals, then one per stage, then this.
+ */
+export function finalStep(scale: Scale): number {
+  return lastStep(scale) + STAGES.length + 1;
+}
+
+/** 0 at an interval step, 1 to 4 at a stage, 5 once the group is complete. */
+export function stageOf(scale: Scale, step: number): number {
+  return Math.max(0, clampStep(scale, step) - lastStep(scale));
+}
+
+/** How often the root and octave change at a step: as its stage says. */
+export function rotationAt(scale: Scale, step: number): StageRotation {
+  const stage = Math.min(stageOf(scale, step), STAGES.length);
+  return STAGES[stage - 1] ?? FIXED;
+}
+
+/**
+ * The intervals a step asks: the ladder's first two, plus one per step; the
+ * whole group at the stages.
+ */
+export function stepIntervals(scale: Scale, step: number): IntervalName[] {
+  const upTo = Math.min(clampStep(scale, step), lastStep(scale));
+  return ladder(scale).slice(0, upTo + 1);
+}
+
+/** The interval a step adds, or null at a stage, which adds none. */
+export function newestInterval(
+  scale: Scale,
+  step: number,
+): IntervalName | null {
+  if (stageOf(scale, step) > 0) return null;
   const asked = stepIntervals(scale, step);
-  const newest = asked[asked.length - 1];
-  if (!newest) throw new RangeError(`no intervals in ${scale}`);
-  return newest;
+  return asked[asked.length - 1] ?? null;
 }
 
 function clampStep(scale: Scale, step: number): number {
-  return Math.min(Math.max(1, Math.round(step)), lastStep(scale));
+  return Math.min(Math.max(1, Math.round(step)), finalStep(scale));
 }
 
 /** Where you are in a group, practising one way. */
@@ -154,23 +201,24 @@ export function recentRight(progress: StepProgress): number {
 
 /**
  * Whether the answers earn the next step: TO_MOVE_UP of the last WINDOW
- * right, and NEWEST_ANSWERS on the step's newest interval since the step
- * began, so a run on the ones you already know isn't enough. Never past
- * the top.
+ * right, and at an interval step NEWEST_ANSWERS on its newest interval
+ * since the step began, so a run on the ones you already know isn't
+ * enough. Never past complete.
  */
 export function readyToMoveUp(progress: StepProgress, scale: Scale): boolean {
+  const newest = newestInterval(scale, progress.step);
   return (
-    progress.step < lastStep(scale) &&
+    progress.step < finalStep(scale) &&
     progress.recent.length >= WINDOW &&
     recentRight(progress) >= TO_MOVE_UP &&
-    progress.newest >= NEWEST_ANSWERS
+    (newest === null || progress.newest >= NEWEST_ANSWERS)
   );
 }
 
 /**
  * Adds an answer, keeping the last WINDOW. If that earns the next step, the
  * result is the next step with no answers yet, and `added` names the
- * interval it brings in.
+ * interval it brings in, if it brings one (a stage doesn't).
  */
 export function recordAnswer(
   progress: StepProgress,
@@ -194,7 +242,7 @@ export function recordAnswer(
   };
 }
 
-/** Goes to another step, from no answers, staying within the ladder. */
+/** Goes to another step or stage, from no answers, within the ladder. */
 export function goToStep(scale: Scale, step: number): StepProgress {
   return { step: clampStep(scale, step), recent: [], newest: 0 };
 }

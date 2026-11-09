@@ -50,7 +50,14 @@ import {
 } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { fromSaved, toSaved } from "../core/saved";
-import { TO_MOVE_UP, WINDOW, lastStep } from "../core/progress";
+import {
+  STAGES,
+  TO_MOVE_UP,
+  WINDOW,
+  finalStep,
+  lastStep,
+  stageOf,
+} from "../core/progress";
 import { audioModule } from "./audioModule";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import { loadSaved, save } from "./storage";
@@ -147,24 +154,92 @@ const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
   { value: "progressive", label: "Progressive" },
 ];
 
+/** What each variety stage after the interval steps changes (#119). */
+const STAGE_TEXT = [
+  "roots change every 10 questions",
+  "roots change every question",
+  "roots change every question, octaves every 10",
+  "roots and octaves change every question",
+];
+
+/** A group's name and that it's complete: "Major complete". */
+function completeText(scale: Scale): string {
+  return `${SCALE_INFO[scale].label} complete`;
+}
+
 /**
- * Where progressive practice is: "Step 2 of 6 · 7 of 9 right so far", or
- * "… · 17 of the last 20 right" once there are enough answers to count.
+ * Where progressive practice is: "Step 2 of 6 · 7 of 9 right so far", a
+ * stage ("All intervals · roots change every question · …"), or "Major
+ * complete", then "… · 17 of the last 20 right" once there are enough
+ * answers to count.
  */
 function stepText(
+  scale: Scale,
   step: number,
-  last: number,
   right: number,
   answered: number,
 ): string {
+  const last = lastStep(scale);
+  const stage = stageOf(scale, step);
   const where =
-    step >= last
-      ? `Step ${step} of ${last}, all of them`
-      : `Step ${step} of ${last}`;
+    stage > STAGE_TEXT.length
+      ? completeText(scale)
+      : stage > 0
+        ? `All intervals · ${STAGE_TEXT[stage - 1]}`
+        : step >= last
+          ? `Step ${step} of ${last}, all of them`
+          : `Step ${step} of ${last}`;
   if (answered === 0) return where;
   return answered < WINDOW
     ? `${where} · ${right} of ${answered} right so far`
     : `${where} · ${right} of the last ${WINDOW} right`;
+}
+
+/**
+ * The group's ladder as a bar: a segment per interval step, a gap, then a
+ * segment per variety stage. Passed ones are full; the current one fills
+ * with the right answers towards moving up. The step line says the same in
+ * words, so screen readers skip the bar.
+ */
+function LadderBar({
+  scale,
+  step,
+  right,
+}: {
+  scale: Scale;
+  step: number;
+  right: number;
+}) {
+  const steps = lastStep(scale);
+  const places = Array.from({ length: steps + STAGES.length }, (_, i) => i + 1);
+  return (
+    <div className="ladder-bar" aria-hidden="true" data-testid="ladder-bar">
+      {places.map((place) => {
+        const fill =
+          place < step
+            ? 1
+            : place === step
+              ? Math.min(right / TO_MOVE_UP, 1)
+              : 0;
+        const kind = place > steps ? "stage" : "step";
+        return (
+          <span
+            key={place}
+            className={[
+              "segment",
+              kind,
+              place === steps + 1 ? "first-stage" : null,
+              place === step ? "current" : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <span className="fill" style={{ width: `${fill * 100}%` }} />
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 /** What to listen for. There's no key, so no note is named in advance. */
@@ -791,8 +866,8 @@ export function IntervalQuiz() {
           </button>
           <p role="status">
             {stepText(
+              scale,
               progress.step,
-              lastStep(scale),
               progress.recent.filter((answer) => answer.correct).length,
               progress.recent.length,
             )}
@@ -802,10 +877,15 @@ export function IntervalQuiz() {
             className="step-button"
             aria-label="Step up"
             onClick={() => goToStep(progress.step + 1)}
-            disabled={busy || progress.step >= lastStep(scale)}
+            disabled={busy || progress.step >= finalStep(scale)}
           >
             ›
           </button>
+          <LadderBar
+            scale={scale}
+            step={progress.step}
+            right={progress.recent.filter((answer) => answer.correct).length}
+          />
         </div>
       )}
 
@@ -817,6 +897,13 @@ export function IntervalQuiz() {
       {quiz.introduced && (
         <p role="status" className="announcement">
           New: {intervalLabel(quiz.introduced)}
+        </p>
+      )}
+      {quiz.reachedStage !== null && (
+        <p role="status" className="announcement">
+          {quiz.reachedStage > STAGE_TEXT.length
+            ? `${completeText(scale)}!`
+            : `New: ${STAGE_TEXT[quiz.reachedStage - 1]}`}
         </p>
       )}
 

@@ -400,6 +400,41 @@ button.tonal:not(:disabled):active {
   text-align: center;
 }
 
+/* The ladder bar spans the step line's full width, under its text. */
+.step-line {
+  flex-wrap: wrap;
+}
+
+.ladder-bar {
+  display: flex;
+  flex-basis: 100%;
+  gap: 3px;
+  height: 0.4rem;
+}
+
+.ladder-bar .segment {
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--container);
+}
+
+/* The stages, after the interval steps, set a little apart. */
+.ladder-bar .first-stage {
+  margin-left: 0.5rem;
+}
+
+.ladder-bar .current {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.ladder-bar .fill {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+
 .step-line .step-button {
   min-width: 3rem;
   padding: 0;
