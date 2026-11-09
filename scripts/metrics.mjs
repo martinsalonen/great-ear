@@ -112,6 +112,28 @@ async function github(path) {
   return items;
 }
 
+/**
+ * Runs `work` on every item, at most `limit` at a time, and returns the
+ * results in the items' order. GitHub asks API clients not to send many
+ * requests at once, so this keeps a handful in flight instead of all.
+ */
+async function mapLimited(items, limit, work) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await work(items[index]);
+    }
+  }
+  const workers = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return results;
+}
+
+/** How many API requests the script keeps in flight at once. */
+const API_LIMIT = 5;
+
 /** The median duration, in minutes, of a workflow's recent successful runs. */
 async function runMinutes(workflow, event) {
   const { workflow_runs: runs } = await github(
@@ -171,50 +193,52 @@ metrics.claudeShare = await attempt("Claude's share", () => {
   return Math.round((byClaude.length / commits.length) * 100);
 });
 
-metrics.pullRequests = await attempt("pull requests", async () => {
-  const pulls = await github("/pulls?state=closed&per_page=100");
-  return pulls.filter((pull) => pull.merged_at).length;
-});
+// The numbers from GitHub's API, requested together rather than one after
+// another: each request mostly waits on the network.
+const [pullRequests, claudeIssues, requiredChecks, ciMinutes, cdMinutes] =
+  await Promise.all([
+    attempt("pull requests", async () => {
+      const pulls = await github("/pulls?state=closed&per_page=100");
+      return pulls.filter((pull) => pull.merged_at).length;
+    }),
 
-// Issues where a person asked Claude for something with "@claude".
-metrics.claudeIssues = await attempt("issues with @claude", async () => {
-  const issues = (await github("/issues?state=all&per_page=100")).filter(
-    (issue) => !issue.pull_request,
-  );
-  let count = 0;
-  for (const issue of issues) {
-    if (mentionsClaude(issue.body)) {
-      count++;
-      continue;
-    }
-    if (issue.comments === 0) continue;
-    const comments = await github(
-      `/issues/${issue.number}/comments?per_page=100`,
-    );
-    if (
-      comments.some((c) => c.user?.type !== "Bot" && mentionsClaude(c.body))
-    ) {
-      count++;
-    }
-  }
-  return count;
-});
+    // Issues where a person asked Claude for something with "@claude".
+    attempt("issues with @claude", async () => {
+      const issues = (await github("/issues?state=all&per_page=100")).filter(
+        (issue) => !issue.pull_request,
+      );
+      const asked = await mapLimited(issues, API_LIMIT, async (issue) => {
+        if (mentionsClaude(issue.body)) return true;
+        if (issue.comments === 0) return false;
+        const comments = await github(
+          `/issues/${issue.number}/comments?per_page=100`,
+        );
+        return comments.some(
+          (c) => c.user?.type !== "Bot" && mentionsClaude(c.body),
+        );
+      });
+      return asked.filter(Boolean).length;
+    }),
 
-metrics.requiredChecks = await attempt("required checks", async () => {
-  const rules = await github("/rules/branches/main");
-  const checks = rules
-    .filter((rule) => rule.type === "required_status_checks")
-    .flatMap((rule) => rule.parameters.required_status_checks)
-    .map((check) => check.context);
-  return new Set(checks).size || null;
-});
+    attempt("required checks", async () => {
+      const rules = await github("/rules/branches/main");
+      const checks = rules
+        .filter((rule) => rule.type === "required_status_checks")
+        .flatMap((rule) => rule.parameters.required_status_checks)
+        .map((check) => check.context);
+      return new Set(checks).size || null;
+    }),
 
-metrics.ciMinutes = await attempt("CI time", () =>
-  runMinutes("ci.yml", "pull_request"),
-);
-metrics.cdMinutes = await attempt("CD time", () =>
-  runMinutes("cd.yml", "push"),
-);
+    attempt("CI time", () => runMinutes("ci.yml", "pull_request")),
+    attempt("CD time", () => runMinutes("cd.yml", "push")),
+  ]);
+Object.assign(metrics, {
+  pullRequests,
+  claudeIssues,
+  requiredChecks,
+  ciMinutes,
+  cdMinutes,
+});
 
 // Unit tests and coverage, from one Vitest run.
 const vitest = join(tmp, "vitest.json");
