@@ -757,6 +757,63 @@ test("answers, plays and goes on with the keyboard", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test.describe("in a narrow window with a mouse", () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+
+  test("fits the buttons and their keys on screen", async ({ page }) => {
+    await page.goto("/#/intervals");
+    const answers = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button");
+    const fifth = page.getByRole("button", { name: "Perfect 5th" });
+    // Keycaps show here: a mouse, not a touch screen.
+    expect(await keycap(fifth)).toContain('"5"');
+
+    // A wrong answer, so Compare joins Replay and Next. Six in seven
+    // questions aren't the Major 2nd; the test fails rather than hangs.
+    await page.getByRole("button", { name: "Play" }).click();
+    for (let tries = 0; ; tries++) {
+      expect(tries).toBeLessThan(20);
+      await answers.first().click();
+      // Wait for the answer to show before reading which it was.
+      await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+      if (await page.getByText(/^Not quite:/).isVisible()) break;
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(answers.first()).toBeEnabled();
+    }
+    await expect(page.getByRole("button", { name: "Compare" })).toBeVisible();
+
+    // Nothing runs off the side, and every button is fully on screen.
+    const layout = await page.evaluate(() => {
+      const root = document.documentElement;
+      const buttons = [
+        ...document.querySelectorAll(".controls button, .answers button"),
+      ];
+      // An answer's name on one line: its pieces all share a top.
+      const lines = [...document.querySelectorAll(".answer-label")].map(
+        (label) => {
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const tops = [...range.getClientRects()].map((r) =>
+            Math.round(r.top + r.height / 2),
+          );
+          return Math.max(...tops) - Math.min(...tops) < 8 ? 1 : 2;
+        },
+      );
+      return {
+        sideways: root.scrollWidth - root.clientWidth,
+        offScreen: buttons.filter(
+          (b) => b.getBoundingClientRect().right > root.clientWidth,
+        ).length,
+        lines,
+      };
+    });
+    expect(layout.sideways).toBe(0);
+    expect(layout.offScreen).toBe(0);
+    expect(layout.lines.every((n) => n === 1)).toBe(true);
+  });
+});
+
 test.describe("on a phone", () => {
   // A touch screen, as on a phone; the browser stays Chromium.
   const { viewport, deviceScaleFactor, isMobile, hasTouch } =

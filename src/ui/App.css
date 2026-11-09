@@ -215,6 +215,8 @@ button.tonal:not(:disabled):active {
 
 .controls {
   display: flex;
+  /* Onto a second line rather than off the screen, if it ever must. */
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin: 1rem 0;
 }
@@ -299,27 +301,36 @@ button.tonal:not(:disabled):active {
 }
 
 /*
- * A button's keyboard shortcut after its name, on computers only: a phone
- * or tablet has no keys to press. The ' / ""' leaves the key out of the
- * button's name for screen readers, which get aria-keyshortcuts instead.
+ * A button's keyboard shortcut, on computers only: a phone or tablet has no
+ * keys to press. It sits in the button's top right corner, outside the
+ * layout, so the buttons are as wide as on a phone and names don't wrap.
+ * The ' / ""' leaves the key out of the button's name for screen readers,
+ * which get aria-keyshortcuts instead.
  */
 @media (hover: hover) and (pointer: fine) {
+  .controls button[data-key],
+  .answer {
+    position: relative;
+  }
+
+  /* Room for the key beside the name, on buttons as wide as their name. */
+  .controls button[data-key] {
+    padding-right: 1.6rem;
+  }
+
   .controls button[data-key]::after,
   .answer-label[data-key]::after {
     content: attr(data-key) / "";
-    margin-left: 0.5rem;
-    padding: 0 0.35rem;
+    position: absolute;
+    top: 0.2rem;
+    right: 0.3rem;
+    padding: 0 0.25rem;
     border: 1px solid currentColor;
-    border-radius: 0.3rem;
-    font-size: 0.72rem;
+    border-radius: 0.25rem;
+    font-size: 0.62rem;
     font-weight: 600;
-    line-height: 1.5;
-    opacity: 0.55;
-  }
-
-  /* The label already spaces its parts. */
-  .answer-label[data-key]::after {
-    margin-left: 0;
+    line-height: 1.4;
+    opacity: 0.5;
   }
 }
 
