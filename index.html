@@ -19,9 +19,11 @@
     />
     <title>Great Ear</title>
     <!-- Installable: Chrome's "Install app" and iOS's "Add to Home Screen"
-         open it as an app of its own (public/manifest.json). It's named
-         .json rather than .webmanifest, as nginx's file types know JSON. -->
-    <link rel="manifest" href="/manifest.json" />
+         open it as an app of its own (public/manifest.json, named .json
+         because nginx's file types know JSON). The manifest link is added
+         by the app once it knows whether it runs on staging
+         (src/ui/branding.ts): Safari keeps the name from the first
+         manifest it loads, so the right one has to be the first. -->
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Great Ear" />

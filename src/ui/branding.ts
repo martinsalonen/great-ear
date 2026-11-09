@@ -40,12 +40,22 @@ export function brandingFor(environment: string | undefined): Branding {
 
 /**
  * Points the page's manifest, icons and Home Screen title at `branding`.
- * iOS reads these when Add to Home Screen is tapped, and Chrome notices a
- * new manifest link, so switching after load is enough.
+ *
+ * iOS reads the icons and title when Add to Home Screen is tapped, so
+ * switching those after load is enough. The app's name, though, comes from
+ * the manifest, and Safari keeps the first one it loads: swapping the link
+ * later still installed staging as "Great Ear". So index.html has no
+ * manifest link, and this adds it, once the environment is known. Chrome
+ * notices a manifest link added later.
  */
 export function applyBranding(branding: Branding): void {
   const set = (selector: string, attribute: string, value: string) =>
     document.head.querySelector(selector)?.setAttribute(attribute, value);
+  if (!document.head.querySelector('link[rel="manifest"]')) {
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    document.head.append(link);
+  }
   set('link[rel="manifest"]', "href", branding.manifest);
   set('link[rel="apple-touch-icon"]', "href", branding.appleTouchIcon);
   set('link[rel="icon"]', "href", branding.icon);

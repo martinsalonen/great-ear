@@ -44,6 +44,15 @@ test("staging gets its own name and amber icon, to install apart", async ({
   }
 });
 
+test("the page itself names no manifest, so Safari's first is the right one", async ({
+  request,
+}) => {
+  // Safari keeps the name from the first manifest it loads, so a link in
+  // index.html would install staging as "Great Ear" (src/ui/branding.ts).
+  const html = await (await request.get("/")).text();
+  expect(html).not.toContain('rel="manifest"');
+});
+
 test("production keeps the usual name and icon", async ({ page }) => {
   await runOn(page, "production");
   await page.goto("/");
