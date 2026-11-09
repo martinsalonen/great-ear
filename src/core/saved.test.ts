@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_KEY } from "./intervals";
+import {
+  answerQuestion,
+  changeRotation,
+  changeScale,
+  changeSound,
+  resetTally,
+  startQuiz,
+  totals,
+} from "./quiz";
+import { SAVED_VERSION, fromSaved, toSaved } from "./saved";
+
+const fixed = (value: number) => () => value;
+
+/** A quiz with every setting changed from its default, and one answer. */
+function practised() {
+  let state = startQuiz(fixed(1 / 7), "descending", { root: "F#", octave: 2 });
+  state = answerQuestion(state, "3M");
+  state = changeScale(state, "dorian", fixed(0));
+  state = changeSound(state, "harmonic", fixed(0));
+  return changeRotation(state, { root: 5, octave: 10 });
+}
+
+/** A copy that went through the browser's storage, as text. */
+const throughStorage = (value: unknown) =>
+  JSON.parse(JSON.stringify(value)) as unknown;
+
+describe("toSaved and fromSaved", () => {
+  it("keep the settings and the stats, but not the question", () => {
+    const state = practised();
+    const saved = toSaved(state);
+    expect(saved.version).toBe(SAVED_VERSION);
+    expect(saved).not.toHaveProperty("question");
+
+    const restored = fromSaved(throughStorage(saved), fixed(0));
+    expect(restored).not.toBeNull();
+    expect(restored?.sound).toBe("harmonic");
+    expect(restored?.mode).toBe("descending");
+    expect(restored?.scale).toBe("dorian");
+    expect(restored?.key).toEqual({ root: "F#", octave: 2 });
+    expect(restored?.rotation).toEqual({ root: 5, octave: 10 });
+    expect(restored?.tally).toEqual(state.tally);
+    expect(totals(restored?.tally ?? state.tally)).toEqual({
+      answered: 1,
+      correct: 1,
+    });
+  });
+
+  it("start with a fresh question from the saved settings", () => {
+    const restored = fromSaved(throughStorage(toSaved(practised())), fixed(0));
+    // Dorian's smallest interval, played together, from F♯2.
+    expect(restored?.question).toEqual({
+      root: "F#2",
+      top: "G#2",
+      interval: "2M",
+      direction: "harmonic",
+    });
+    expect(restored?.lastResult).toBeNull();
+    expect(restored?.autoChange).toBeNull();
+    expect(restored?.askedInRoot).toBe(1);
+  });
+
+  it("ignore anything that isn't a save of this version", () => {
+    for (const data of [
+      undefined,
+      null,
+      "text",
+      42,
+      [],
+      {},
+      { version: 0 },
+      { ...toSaved(practised()), version: SAVED_VERSION + 1 },
+    ]) {
+      expect(fromSaved(data)).toBeNull();
+    }
+  });
+
+  it("use the default for each unknown setting, and keep the rest", () => {
+    const saved = throughStorage(toSaved(practised())) as {
+      settings: Record<string, unknown>;
+    };
+    saved.settings.scale = "klingon";
+    saved.settings.key = { root: "H", octave: 9 };
+    saved.settings.rotation = { root: 7 };
+    const random = { root: "A", octave: 3 } as const;
+    const restored = fromSaved(saved, fixed(0), random);
+    expect(restored?.scale).toBe("major");
+    expect(restored?.key).toEqual(random);
+    expect(restored?.rotation).toEqual({ root: "manual", octave: "manual" });
+    // Kept.
+    expect(restored?.sound).toBe("harmonic");
+    expect(restored?.mode).toBe("descending");
+  });
+
+  it("count only sensible numbers in the stats", () => {
+    const restored = fromSaved({
+      version: SAVED_VERSION,
+      tally: {
+        ascending: {
+          "2M": { answered: 4, correct: 3 },
+          "3M": { answered: -1, correct: 0 },
+          "4P": { answered: 2, correct: 5 },
+          "5P": { answered: 1.5, correct: 1 },
+          "8P": "lots",
+        },
+        harmonic: { "2m": { answered: 2, correct: 2 } },
+      },
+    });
+    expect(restored?.tally.ascending["2M"]).toEqual({
+      answered: 4,
+      correct: 3,
+    });
+    expect(restored?.tally.ascending["3M"]).toEqual({
+      answered: 0,
+      correct: 0,
+    });
+    expect(restored?.tally.ascending["4P"]).toEqual({
+      answered: 0,
+      correct: 0,
+    });
+    // 1.5 isn't a count, so 1 right of 0 asked: neither is kept.
+    expect(restored?.tally.ascending["5P"]).toEqual({
+      answered: 0,
+      correct: 0,
+    });
+    expect(restored?.tally.ascending["8P"]).toEqual({
+      answered: 0,
+      correct: 0,
+    });
+    expect(restored?.tally.harmonic["2m"]).toEqual({ answered: 2, correct: 2 });
+    expect(totals(restored?.tally ?? startQuiz().tally)).toEqual({
+      answered: 6,
+      correct: 5,
+    });
+  });
+
+  it("fall back to middle C, or the key given, without settings", () => {
+    expect(fromSaved({ version: SAVED_VERSION })?.key).toEqual(DEFAULT_KEY);
+  });
+});
+
+describe("resetTally", () => {
+  it("clears the stats and keeps everything else", () => {
+    const state = practised();
+    const reset = resetTally(state);
+    expect(totals(reset.tally)).toEqual({ answered: 0, correct: 0 });
+    expect(reset.question).toBe(state.question);
+    expect(reset.scale).toBe(state.scale);
+    expect(reset.rotation).toBe(state.rotation);
+  });
+});

@@ -538,8 +538,11 @@ export function About() {
           <ul>
             <li>
               <strong>Nothing about you.</strong> No accounts, no ads and no
-              tracking. Your answers stay in your browser and are forgotten when
-              you close the page. The server and Cloudflare keep ordinary access
+              tracking. Your settings and stats are saved in your browser, on
+              your device only, and never sent anywhere; you can reset them any
+              time. Safari on iPhones and iPads clears a site's saved data after
+              about a week of using Safari without visiting it, so they may
+              start over then. The server and Cloudflare keep ordinary access
               logs for security; nothing is used to follow or profile you.
             </li>
             <li>

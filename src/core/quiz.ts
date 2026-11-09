@@ -373,6 +373,11 @@ export function changeRotation(
   };
 }
 
+/** Clears every count, keeping the settings and the current question. */
+export function resetTally(state: QuizState): QuizState {
+  return { ...state, tally: emptyTally() };
+}
+
 /** Totals over all intervals, played every way. */
 export function totals(tally: Tally): IntervalTally {
   let answered = 0;

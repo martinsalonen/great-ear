@@ -25,6 +25,7 @@ import {
   changeSound,
   nextQuestion,
   randomKey,
+  resetTally,
   ROTATIONS,
   startQuiz,
   totals,
@@ -35,7 +36,9 @@ import {
 } from "../core/quiz";
 import { questionEvents } from "../core/schedule";
 import { accuracy } from "../core/stats";
+import { fromSaved, toSaved } from "../core/saved";
 import { audioModule } from "./audioModule";
+import { loadSaved, save } from "./storage";
 
 /** Whether the piano's samples have loaded. */
 type PianoStatus = "idle" | "loading" | "ready" | "error";
@@ -287,10 +290,18 @@ async function playQuestion(
 }
 
 export function IntervalQuiz() {
-  // The app picks the first root; the core's own default is middle C.
-  const [quiz, setQuiz] = useState<QuizState>(() =>
-    startQuiz(Math.random, "ascending", randomKey()),
+  // Carries on from the last visit's settings and stats on this device, or
+  // starts afresh. The app picks the first root; the core's own default is
+  // middle C.
+  const [quiz, setQuiz] = useState<QuizState>(
+    () =>
+      fromSaved(loadSaved(), Math.random, randomKey()) ??
+      startQuiz(Math.random, "ascending", randomKey()),
   );
+  // Remembered after every change: an answer, a setting, a reset.
+  useEffect(() => save(toSaved(quiz)), [quiz]);
+  // "Reset stats" asks first, so one stray tap can't lose them.
+  const [confirmingReset, setConfirmingReset] = useState(false);
   // Answers stay disabled until the current question has been heard.
   const [heard, setHeard] = useState(false);
   const [status, setStatus] = useState<PianoStatus>("idle");
@@ -613,11 +624,38 @@ export function IntervalQuiz() {
         </>
       )}
 
-      <h3>This session</h3>
+      <h3>Your stats</h3>
       <p data-testid="totals">
         {total.answered} answered, {total.correct} correct (
         {accuracy(total.correct, total.answered)}%)
       </p>
+      {total.answered > 0 && !confirmingReset && (
+        <button
+          type="button"
+          className="reset"
+          onClick={() => setConfirmingReset(true)}
+        >
+          Reset stats
+        </button>
+      )}
+      {confirmingReset && (
+        <div className="confirm" role="group" aria-label="Reset stats">
+          <p>Reset all your stats on this device? This can't be undone.</p>
+          <button
+            type="button"
+            className="filled"
+            onClick={() => {
+              setQuiz(resetTally(quiz));
+              setConfirmingReset(false);
+            }}
+          >
+            Reset
+          </button>
+          <button type="button" onClick={() => setConfirmingReset(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
       <div className="stats">
         <table>
           <thead>

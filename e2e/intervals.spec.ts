@@ -442,6 +442,69 @@ test("plays harmonic intervals, both notes together", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("remembers settings and stats after a reload, until reset", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const totals = page.getByTestId("totals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  await expect(page.getByRole("button", { name: "Reset stats" })).toBeHidden();
+
+  // Change some settings and answer once.
+  await page.getByRole("radio", { name: "Minor" }).check();
+  await page.getByRole("radio", { name: "Descending" }).check();
+  await page
+    .getByRole("combobox", { name: "Octave", exact: true })
+    .selectOption("2");
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  await expect(totals).toHaveText(/^1 answered,/);
+  const summary = await page.locator(".settings-summary").innerText();
+
+  // A new visit carries on: the same settings and stats, a new question.
+  await page.reload();
+  await expect(totals).toHaveText(/^1 answered,/);
+  await expect(page.locator(".settings-summary")).toHaveText(summary);
+  await expect(page.getByRole("radio", { name: "Minor" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+  // Reset asks first; Cancel keeps everything.
+  await page.getByRole("button", { name: "Reset stats" }).click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(totals).toHaveText(/^1 answered,/);
+  await page.getByRole("button", { name: "Reset stats" }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(totals).toHaveText(/^0 answered,/);
+
+  // The reset is remembered too, and the settings stay.
+  await page.reload();
+  await expect(totals).toHaveText(/^0 answered,/);
+  await expect(page.locator(".settings-summary")).toHaveText(summary);
+
+  expect(errors).toEqual([]);
+});
+
+test("starts afresh from a broken or foreign save", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    localStorage.setItem("ear-trainer:intervals", "{ not json");
+  });
+
+  await page.goto("/#/intervals");
+  await expect(page.getByTestId("totals")).toHaveText(/^0 answered,/);
+  await expect(page.getByRole("radio", { name: "Major" })).toBeChecked();
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(page.getByRole("button", { name: "Replay" })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
 test.describe("on a phone-sized screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
