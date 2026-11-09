@@ -36,6 +36,18 @@ export const HARMONIC_DURATION = 1.5;
 export const HARMONIC_VELOCITY = 0.7;
 
 /**
+ * What of an interval to play: both notes, as the question does, or only
+ * the note it lands on, as the short reply to a right answer.
+ */
+export type Playback = "interval" | "landing";
+
+/**
+ * How long the note a right answer plays sounds: longer than a question's
+ * notes, so it rings for a moment.
+ */
+export const LANDING_DURATION = 1.1;
+
+/**
  * A melodic interval: one note after the other. Ascending plays the lower
  * note first, descending the higher one.
  */
@@ -68,8 +80,23 @@ export function harmonicEvents(question: IntervalQuestion): NoteEvent[] {
   }));
 }
 
+/**
+ * The note an interval lands on, alone: the second note played,
+ * so the top one going up and the root going down, and the top one of two
+ * played together.
+ */
+export function landingEvents(question: IntervalQuestion): NoteEvent[] {
+  const { root, top, direction } = question;
+  const note = direction === "descending" ? root : top;
+  return [{ note, midi: midi(note), time: 0, duration: LANDING_DURATION }];
+}
+
 /** The events for a question, however it's played. */
-export function questionEvents(question: IntervalQuestion): NoteEvent[] {
+export function questionEvents(
+  question: IntervalQuestion,
+  playback: Playback = "interval",
+): NoteEvent[] {
+  if (playback === "landing") return landingEvents(question);
   return question.direction === "harmonic"
     ? harmonicEvents(question)
     : melodicEvents(question);
@@ -96,12 +123,13 @@ export interface Part {
 export function sequenceEvents(
   questions: readonly IntervalQuestion[],
   pause = COMPARE_PAUSE,
+  playback: Playback = "interval",
 ): { events: NoteEvent[]; parts: Part[] } {
   const events: NoteEvent[] = [];
   const parts: Part[] = [];
   let start = 0;
   for (const question of questions) {
-    const own = questionEvents(question);
+    const own = questionEvents(question, playback);
     const length = Math.max(...own.map((e) => e.time + e.duration));
     events.push(...own.map((e) => ({ ...e, time: start + e.time })));
     parts.push({ question, start, end: start + length });

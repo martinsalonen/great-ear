@@ -43,6 +43,7 @@ import {
   questionEvents,
   sequenceEvents,
   type Part,
+  type Playback,
 } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { fromSaved, toSaved } from "../core/saved";
@@ -351,13 +352,14 @@ function PlayIcon() {
  */
 async function playIntervals(
   questions: readonly IntervalQuestion[],
+  playback: Playback,
   left: AbortSignal,
 ): Promise<Part[] | null> {
   const { loadPiano } = await audioModule();
   const piano = await loadPiano();
   // The first load can take a while; by then the quiz may be gone.
   if (left.aborted) return null;
-  const { events, parts } = sequenceEvents(questions);
+  const { events, parts } = sequenceEvents(questions, undefined, playback);
   piano.play(events);
   return parts;
 }
@@ -415,13 +417,20 @@ export function IntervalQuiz() {
   }, []);
 
   /** Plays one interval, or several one after another. */
-  async function play(...questions: [IntervalQuestion, ...IntervalQuestion[]]) {
+  async function play(
+    questions: readonly IntervalQuestion[],
+    playback: Playback = "interval",
+  ) {
     // An earlier playback's timers mustn't change this one while it loads.
     clearTimers(playingTimers);
     if (status !== "ready") setStatus("loading");
-    setPlaying(questions[0]);
+    setPlaying(questions[0] ?? null);
     try {
-      const parts = await playIntervals(questions, left.current.signal);
+      const parts = await playIntervals(
+        questions,
+        playback,
+        left.current.signal,
+      );
       if (parts === null) return;
       setStatus("ready");
       setHeard(true);
@@ -488,9 +497,9 @@ export function IntervalQuiz() {
    * same direction, to compare with the one asked.
    */
   function hear(interval: IntervalName) {
-    void play(
+    void play([
       intervalQuestion(question.root, interval, question.direction, true),
-    );
+    ]);
   }
 
   /**
@@ -498,15 +507,24 @@ export function IntervalQuiz() {
    * both from the same note.
    */
   function compare(chosen: IntervalName) {
-    const [yours, asked] = comparison(question, chosen);
-    if (yours && asked) void play(yours, asked);
+    void play(comparison(question, chosen));
+  }
+
+  /**
+   * Answers the question. A right answer plays the note the interval lands
+   * on, as a short reply that ties the sound to its name.
+   */
+  function answer(interval: IntervalName) {
+    const state = answerQuestion(quiz, interval);
+    setQuiz(state);
+    if (state.lastResult?.correct) void play([question], "landing");
   }
 
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
     setHeard(false);
-    void play(state.question);
+    void play([state.question]);
   }
 
   const { sound, mode, key, scale, chosen, rotation, autoChange } = quiz;
@@ -541,11 +559,11 @@ export function IntervalQuiz() {
         // the intervals on offer.
         if (!heard || !asking.some(({ name }) => name === interval)) return;
         if (lastResult) hear(interval);
-        else setQuiz(answerQuestion(quiz, interval));
+        else answer(interval);
         break;
       }
       case "play":
-        void play(question);
+        void play([question]);
         break;
       case "next":
         // Before an answer there's no next question; the key still does
@@ -719,7 +737,7 @@ export function IntervalQuiz() {
         <button
           type="button"
           className={heard ? "tonal" : "filled"}
-          onClick={() => void play(question)}
+          onClick={() => void play([question])}
           data-key="A"
           aria-keyshortcuts="A"
         >
@@ -780,9 +798,7 @@ export function IntervalQuiz() {
               key={name}
               type="button"
               className={className}
-              onClick={() =>
-                lastResult ? hear(name) : setQuiz(answerQuestion(quiz, name))
-              }
+              onClick={() => (lastResult ? hear(name) : answer(name))}
               disabled={!heard}
               aria-pressed={lastResult?.chosen === name}
               aria-keyshortcuts={keyLabel(name)}

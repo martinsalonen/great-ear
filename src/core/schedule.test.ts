@@ -5,8 +5,10 @@ import {
   HARMONIC_VELOCITY,
   NOTE_DURATION,
   NOTE_SPACING,
+  LANDING_DURATION,
   comparison,
   harmonicEvents,
+  landingEvents,
   melodicEvents,
   questionEvents,
   sequenceEvents,
@@ -227,5 +229,47 @@ describe("comparison", () => {
       direction: "ascending",
     } as const;
     expect(comparison(asked, "3M")[0]?.top).toBe("E4");
+  });
+});
+
+describe("landingEvents", () => {
+  const sixth = {
+    root: "A3",
+    top: "F#4",
+    interval: "6M",
+    direction: "ascending",
+  } as const;
+
+  it("plays only the note an ascending interval lands on: the top one", () => {
+    expect(landingEvents(sixth)).toEqual([
+      { note: "F#4", midi: 66, time: 0, duration: LANDING_DURATION },
+    ]);
+  });
+
+  it("plays the root, going down, and the top note of two together", () => {
+    const down = { ...sixth, direction: "descending" } as const;
+    expect(landingEvents(down).map((e) => e.note)).toEqual(["A3"]);
+    const together = { ...sixth, direction: "harmonic" } as const;
+    expect(landingEvents(together).map((e) => e.note)).toEqual(["F#4"]);
+    // At the piano's own velocity, not softened as for two notes at once.
+    expect(landingEvents(together)[0]?.velocity).toBeUndefined();
+  });
+
+  it("is the second note the question played, and rings longer", () => {
+    for (const direction of ["ascending", "descending"] as const) {
+      const question = { ...sixth, direction };
+      expect(landingEvents(question)[0]?.note).toBe(
+        melodicEvents(question)[1]?.note,
+      );
+    }
+    expect(LANDING_DURATION).toBeGreaterThan(NOTE_DURATION);
+  });
+
+  it("is what questionEvents and sequenceEvents play for a landing", () => {
+    expect(questionEvents(sixth, "landing")).toEqual(landingEvents(sixth));
+    expect(sequenceEvents([sixth], undefined, "landing")).toEqual({
+      events: landingEvents(sixth),
+      parts: [{ question: sixth, start: 0, end: LANDING_DURATION }],
+    });
   });
 });

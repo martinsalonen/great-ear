@@ -430,6 +430,74 @@ test("after a wrong answer, compares your choice with the right one", async ({
   expect(errors).toEqual([]);
 });
 
+test("a right answer plays the note it lands on, a wrong one doesn't", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const nowPlaying = page.locator(".now-playing");
+  // The settings are disabled while anything sounds.
+  const quiet = page.getByRole("radio", { name: "Ascending" });
+
+  // Only the 4th and 5th, so always answering the 5th is right about half
+  // the time.
+  for (const name of [
+    "Major 2nd",
+    "Major 3rd",
+    "Major 6th",
+    "Major 7th",
+    "Octave",
+  ]) {
+    await page
+      .getByRole("group", { name: "Practise" })
+      .getByRole("checkbox", { name, exact: true })
+      .uncheck();
+  }
+  await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  let seenRight = false;
+  let seenWrong = false;
+  let answered = 0;
+  while (!(seenRight && seenWrong)) {
+    // Answer only once the question has finished, so anything playing
+    // after the answer comes from the answer.
+    await expect(quiet).toBeEnabled({ timeout: 5_000 });
+    await page.getByRole("button", { name: "Perfect 5th" }).click();
+    answered += 1;
+    await expect(page.getByTestId("totals")).toHaveText(
+      new RegExp(`^${answered} answered,`),
+    );
+    if (await page.getByText(/^Correct:/).isVisible()) {
+      seenRight = true;
+      await expect(nowPlaying).toHaveText(
+        "Playing: Perfect 5th, the one asked",
+      );
+      await expect(nowPlaying).toHaveText("");
+    } else {
+      seenWrong = true;
+      // Read once, not retried: a replay would already show here, as the
+      // app updates the "Playing" line in the same render as the stats.
+      expect(await nowPlaying.textContent()).toBe("");
+    }
+    // Nothing extra is counted.
+    await expect(page.getByTestId("totals")).toHaveText(
+      new RegExp(`^${answered} answered,`),
+    );
+    // 2⁻²⁹ that a run never sees both; the test fails rather than hangs.
+    expect(answered).toBeLessThan(30);
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(answers.first()).toBeEnabled();
+  }
+
+  expect(errors).toEqual([]);
+});
+
 /** The keycap after an answer's name, as CSS draws it, or "none". */
 async function keycap(answer: Locator): Promise<string> {
   return answer
