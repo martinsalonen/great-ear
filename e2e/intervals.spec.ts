@@ -814,6 +814,58 @@ test.describe("in a narrow window with a mouse", () => {
   });
 });
 
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("keeps every answer on one line, and nothing moves on answering", async ({
+    page,
+  }) => {
+    await page.goto("/#/intervals");
+    // Chromatic has every name, the longest included.
+    await page
+      .getByRole("combobox", { name: "More scales" })
+      .selectOption({ label: "Chromatic" });
+    const answers = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button");
+    await page.getByRole("button", { name: "Play" }).click();
+    await expect(answers.first()).toBeEnabled();
+    const height = async () =>
+      (await page.getByRole("group", { name: "Answers" }).boundingBox())
+        ?.height;
+    const before = await height();
+
+    // Answering the 5th marks it, right or wrong: the widest marked name.
+    await page.getByRole("button", { name: "Perfect 5th" }).click();
+    await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+    await expect(answers.filter({ hasText: /[✓✗]/ }).first()).toBeVisible();
+    expect(await height()).toBe(before);
+
+    const layout = await page.evaluate(() =>
+      [...document.querySelectorAll(".answers button")].map((button) => {
+        const label = button.querySelector(".answer-label");
+        const range = document.createRange();
+        if (label) range.selectNodeContents(label);
+        const rects = [...range.getClientRects()];
+        const middles = rects.map((r) => r.top + r.height / 2);
+        const mark = button.querySelector(".mark")?.getBoundingClientRect();
+        return {
+          name: label?.textContent?.trim(),
+          oneLine: Math.max(...middles) - Math.min(...middles) < 8,
+          // How far the mark starts after the name ends; null without one.
+          clear: mark
+            ? mark.left - Math.max(...rects.map((r) => r.right))
+            : null,
+        };
+      }),
+    );
+    expect(layout.filter((answer) => !answer.oneLine)).toEqual([]);
+    for (const { name, clear } of layout) {
+      if (clear !== null) expect(clear, name).toBeGreaterThan(0);
+    }
+  });
+});
+
 test.describe("on a phone", () => {
   // A touch screen, as on a phone; the browser stays Chromium.
   const { viewport, deviceScaleFactor, isMobile, hasTouch } =

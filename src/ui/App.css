@@ -249,12 +249,14 @@ button.tonal:not(:disabled):active {
 }
 
 .answer {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   min-height: 3.5rem;
-  padding: 0 1rem;
+  /* Room on the right for the ✓ or ✗, there before it appears. */
+  padding: 0 1.6rem 0 1rem;
   font-weight: 500;
   text-align: left;
 }
@@ -289,7 +291,16 @@ button.tonal:not(:disabled):active {
   opacity: 1;
 }
 
+/*
+ * The ✓ or ✗ at the answer's right edge, outside the layout like the
+ * keycap: it never pushes the name onto a second line, so nothing moves
+ * when the marks appear.
+ */
 .mark {
+  position: absolute;
+  top: 50%;
+  right: 0.6rem;
+  transform: translateY(-50%);
   font-weight: 700;
 }
 
@@ -308,8 +319,7 @@ button.tonal:not(:disabled):active {
  * which get aria-keyshortcuts instead.
  */
 @media (hover: hover) and (pointer: fine) {
-  .controls button[data-key],
-  .answer {
+  .controls button[data-key] {
     position: relative;
   }
 
