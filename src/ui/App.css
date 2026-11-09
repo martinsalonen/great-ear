@@ -379,36 +379,157 @@ button.tonal:not(:disabled):active {
   padding-bottom: 0.5rem;
 }
 
-.direction,
+.segmented,
 .key-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
   margin: 0 0 1rem;
   padding: 0;
   border: none;
 }
 
-.direction legend,
+.key-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.segmented legend,
 .key-picker legend {
   padding: 0;
   margin-bottom: 0.35rem;
   font-weight: 600;
 }
 
-.direction label {
+/*
+ * Segmented controls: radio buttons drawn as one row of joined buttons,
+ * like M3's segmented buttons and iOS's segmented control. The radio itself
+ * is invisible but covers its segment, so it still takes clicks and focus.
+ */
+/* Equal widths, so nothing moves when the choice changes. */
+.segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.segments label {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  justify-content: center;
+  gap: 0.3rem;
   /* a comfortable tap target on a phone */
   min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--outline-var);
+  background: var(--surface);
+  color: var(--on);
+  font-size: 0.95rem;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.direction input {
-  width: 1.15rem;
-  height: 1.15rem;
+.segments label + label {
+  margin-left: -1px;
+}
+
+.segments label:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.segments label:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.segments label:hover {
+  background: color-mix(in srgb, var(--surface), var(--on) 6%);
+}
+
+/* Tinted, bold and outlined: the choice doesn't rely on colour alone. */
+.segments label:has(input:checked) {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+.segments label:has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/*
+ * The Intervals control: Major and Minor, then a wider menu segment
+ * ("More ▾" or the chosen group), so "Major pentatonic" fits on a phone.
+ */
+.scale-control .segments {
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr);
+}
+
+.segment-menu select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0 1.2rem 0 0.4rem;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: center;
+  text-align-last: center;
+  appearance: none;
+  cursor: pointer;
+}
+
+.segment-arrow {
+  position: absolute;
+  right: 0.6rem;
+  pointer-events: none;
+}
+
+.segments label.segment-menu.chosen {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+.segments label:has(select:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.segmented-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  color: var(--on-var);
+}
+
+.segmented:disabled .segments label {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Range and "Change automatically" share a row where there's room. */
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
 }
 
 .key-picker label {
@@ -420,7 +541,6 @@ button.tonal:not(:disabled):active {
   color: var(--on-var);
 }
 
-.direction:disabled label,
 .key-picker:disabled label {
   opacity: 0.45;
   cursor: default;

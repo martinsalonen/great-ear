@@ -3,25 +3,25 @@ import {
   ALL_INTERVALS,
   DIRECTIONS,
   OCTAVES,
-  SCALE_INTERVALS,
-  SCALE_TONICS,
   SCALES,
+  SCALE_INFO,
+  SCALE_INTERVALS,
   intervalLabel,
   intervalQuestion,
   type DirectionMode,
   type IntervalName,
   type IntervalQuestion,
-  type Key,
+  type Octave,
   type Scale,
-  type Tonic,
 } from "../core/intervals";
 import {
   answerQuestion,
-  changeKey,
   changeMode,
+  changeOctave,
   changeRotation,
   changeScale,
   nextQuestion,
+  randomKey,
   ROTATIONS,
   startQuiz,
   totals,
@@ -47,11 +47,6 @@ function displayNote(name: string): string {
   return name.charAt(0) + name.slice(1).replace(/#/g, "♯").replace(/b/g, "♭");
 }
 
-const SCALE_LABELS: Record<Scale, string> = {
-  major: "Major",
-  minor: "Natural minor",
-};
-
 const MODE_SUMMARY: Record<DirectionMode, string> = {
   ascending: "ascending",
   descending: "descending",
@@ -75,22 +70,67 @@ function wideScreen(): boolean {
   return window.matchMedia("(min-width: 40rem)").matches;
 }
 
-function instructions(mode: DirectionMode, tonic: Tonic, scale: Scale): string {
-  const t = displayNote(tonic);
+/**
+ * A segmented control: a row of joined buttons, one of them chosen. They're
+ * real radio buttons underneath, so keyboards and screen readers treat them
+ * as such. The chosen one is bold and outlined as well as tinted, so it
+ * doesn't rely on colour alone.
+ */
+function Segmented<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+  disabled,
+  hint,
+}: {
+  legend: string;
+  name: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  disabled: boolean;
+  hint?: string;
+}) {
+  return (
+    <fieldset className="segmented" disabled={disabled}>
+      <legend>{legend}</legend>
+      <div className="segments">
+        {options.map((option) => (
+          <label key={option.value}>
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      {hint && <p className="segmented-hint">{hint}</p>}
+    </fieldset>
+  );
+}
+
+/** What to listen for. There's no key, so no note is named in advance. */
+function instructions(mode: DirectionMode): string {
   switch (mode) {
     case "ascending":
-      return `Listen to ${t}, then a higher note of ${t} ${scale}, and name the interval.`;
+      return "Listen to two notes, the second higher, and name the interval.";
     case "descending":
-      return `Listen to a note of ${t} ${scale}, then down to ${t}, and name the interval.`;
+      return "Listen to two notes, the second lower, and name the interval.";
     case "both":
-      return `Listen to two notes, going up from ${t} or down to it, and name the interval.`;
+      return "Listen to two notes, going up or down, and name the interval.";
   }
 }
 
-const OCTAVE_LABELS: Record<Key["octave"], string> = {
+const OCTAVE_LABELS: Record<Octave, string> = {
   2: "2 (low)",
-  3: "3",
-  4: "4 (from middle C)",
+  3: "3 (middle)",
+  4: "4 (high)",
 };
 
 const DIRECTION_LABELS = { ascending: "Ascending", descending: "Descending" };
@@ -101,16 +141,15 @@ function tallyText({ answered, correct }: IntervalTally): string {
   return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
 }
 
-/** "E4" → "E": the note letter (and accidental) without the octave. */
-function pitchClass(note: string): string {
-  return note.replace(/-?\d+$/, "");
-}
-
-/** The notes in the order they're played, e.g. "E → C" going down. */
+/**
+ * The notes in the order they're played, with their octaves, and an arrow
+ * for the direction: "C4 ↑ E4" going up, "E4 ↓ C4" going down.
+ */
 function notesText(question: IntervalQuestion): string {
+  const arrow = question.direction === "ascending" ? " ↑ " : " ↓ ";
   return melodicEvents(question)
-    .map((event) => displayNote(pitchClass(event.note)))
-    .join(" → ");
+    .map((event) => displayNote(event.note))
+    .join(arrow);
 }
 
 /** The mark on an answer once it's answered: ✓ right, ✗ your wrong pick. */
@@ -138,6 +177,77 @@ function playingText(
   return `${label} (${notesText(playing)})`;
 }
 
+/** The groups behind "More ▾": all but major and minor, chromatic first. */
+const MORE_SCALES = SCALES.filter((s) => s !== "major" && s !== "minor");
+
+/** "Major: 7 intervals, M2 M3 P4 P5 M6 M7 P8": what a group asks. */
+function scaleHint(scale: Scale): string {
+  const intervals = SCALE_INTERVALS[scale];
+  const names = intervals.map((i) => i.short).join(" ");
+  return `${SCALE_INFO[scale].label}: ${intervals.length} intervals, ${names}`;
+}
+
+/**
+ * The Intervals control: Major and Minor as segments, and a menu segment
+ * for the other groups, reading "More ▾" until one is chosen. Major and
+ * Minor are radio buttons; the menu is a select labelled "More scales". With
+ * nothing chosen in it, its value is the empty placeholder, so picking any
+ * group, Chromatic included, always counts as a change.
+ */
+function ScaleControl({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: Scale;
+  onChange: (scale: Scale) => void;
+  disabled: boolean;
+}) {
+  const more = value !== "major" && value !== "minor";
+  return (
+    <fieldset className="segmented scale-control" disabled={disabled}>
+      <legend>Intervals</legend>
+      <div className="segments">
+        {(["major", "minor"] as const).map((scale) => (
+          <label key={scale}>
+            <input
+              type="radio"
+              name="scale"
+              value={scale}
+              checked={value === scale}
+              onChange={() => onChange(scale)}
+            />
+            {SCALE_INFO[scale].label}
+          </label>
+        ))}
+        <label className={more ? "segment-menu chosen" : "segment-menu"}>
+          <select
+            aria-label="More scales"
+            value={more ? value : ""}
+            onChange={(event) => {
+              const chosen = MORE_SCALES.find((s) => s === event.target.value);
+              if (chosen) onChange(chosen);
+            }}
+          >
+            <option value="" disabled hidden>
+              More
+            </option>
+            {MORE_SCALES.map((scale) => (
+              <option key={scale} value={scale}>
+                {SCALE_INFO[scale].label}
+              </option>
+            ))}
+          </select>
+          <span className="segment-arrow" aria-hidden="true">
+            ▾
+          </span>
+        </label>
+      </div>
+      <p className="segmented-hint">{scaleHint(value)}</p>
+    </fieldset>
+  );
+}
+
 /**
  * Plays the question and returns how long it lasts, in seconds. Returns
  * null without playing if `left` was aborted while the piano loaded.
@@ -156,7 +266,10 @@ async function playQuestion(
 }
 
 export function IntervalQuiz() {
-  const [quiz, setQuiz] = useState<QuizState>(() => startQuiz());
+  // The app picks the first root; the core's own default is middle C.
+  const [quiz, setQuiz] = useState<QuizState>(() =>
+    startQuiz(Math.random, "ascending", randomKey()),
+  );
   // Answers stay disabled until the current question has been heard.
   const [heard, setHeard] = useState(false);
   const [sound, setSound] = useState<Sound>("idle");
@@ -216,8 +329,8 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
-  function changeKeyTo(key: Key) {
-    const state = changeKey(quiz, key);
+  function changeOctaveTo(octave: Octave) {
+    const state = changeOctave(quiz, octave);
     if (state.question !== quiz.question) setHeard(false);
     setQuiz(state);
   }
@@ -237,7 +350,9 @@ export function IntervalQuiz() {
    * same direction, to compare with the one asked.
    */
   function hear(interval: IntervalName) {
-    void play(intervalQuestion(question.root, interval, question.direction));
+    void play(
+      intervalQuestion(question.root, interval, question.direction, true),
+    );
   }
 
   function next() {
@@ -248,19 +363,33 @@ export function IntervalQuiz() {
   }
 
   const { mode, key, scale, rotation, autoChange } = quiz;
+  const asking = SCALE_INTERVALS[scale];
   const { question, tally, lastResult } = quiz;
-  const keyName = `${displayNote(key.tonic)} ${scale}`;
+  // A new root isn't named: that would give away part of the answer. When
+  // it changes with every question, it isn't announced at all.
+  const rootNews =
+    (autoChange === "root" || autoChange === "both") && rotation.root !== 1;
+  const octaveNews = autoChange === "octave" || autoChange === "both";
+  const announcement =
+    rootNews && octaveNews
+      ? `New root and octave: ${key.octave}.`
+      : rootNews
+        ? "New root."
+        : octaveNews
+          ? `New octave: ${key.octave}.`
+          : null;
   // The stats show the current scale's intervals, and any other interval
   // answered earlier in the session.
   const statsRows = ALL_INTERVALS.filter(
     (interval) =>
-      SCALE_INTERVALS[scale].includes(interval) ||
+      asking.includes(interval) ||
       DIRECTIONS.some((direction) => tally[direction][interval.name].answered),
   );
   const total = totals(tally);
-  const asked = `${intervalLabel(question.interval)}, ${question.direction}`;
+  // The arrow in the notes gives the direction, so it isn't spelled out.
+  const asked = intervalLabel(question.interval);
   const notes = notesText(question);
-  const from = displayNote(pitchClass(question.root));
+  const from = displayNote(question.root);
 
   return (
     <section aria-labelledby="quiz-heading">
@@ -274,115 +403,80 @@ export function IntervalQuiz() {
         <summary>
           Settings{" "}
           <span className="settings-summary">
-            {keyName} · octave {key.octave} · {MODE_SUMMARY[mode]}
+            {SCALE_INFO[scale].label} · octave {key.octave} ·{" "}
+            {MODE_SUMMARY[mode]}
           </span>
         </summary>
-        <fieldset className="direction" disabled={busy}>
-          <legend>Direction</legend>
-          {MODES.map(({ value, label }) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name="direction"
-                value={value}
-                checked={mode === value}
-                onChange={() => changeDirection(value)}
-              />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+        <Segmented
+          legend="Direction"
+          name="direction"
+          options={MODES}
+          value={mode}
+          onChange={changeDirection}
+          disabled={busy}
+        />
 
-        <fieldset className="key-picker" disabled={busy}>
-          <legend>Key</legend>
-          <label>
-            Tonic
-            <select
-              value={key.tonic}
-              onChange={(event) => {
-                const tonic = SCALE_TONICS[scale].find(
-                  (t) => t === event.target.value,
-                );
-                if (tonic) changeKeyTo({ ...key, tonic });
-              }}
-            >
-              {SCALE_TONICS[scale].map((tonic) => (
-                <option key={tonic} value={tonic}>
-                  {displayNote(tonic)} {scale}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Scale
-            <select
-              value={scale}
-              onChange={(event) => {
-                const chosen = SCALES.find((s) => s === event.target.value);
-                if (chosen) changeScaleTo(chosen);
-              }}
-            >
-              {SCALES.map((s) => (
-                <option key={s} value={s}>
-                  {SCALE_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Octave
-            <select
-              value={key.octave}
-              onChange={(event) => {
-                const octave = OCTAVES.find(
-                  (o) => o === Number(event.target.value),
-                );
-                if (octave) changeKeyTo({ ...key, octave });
-              }}
-            >
-              {OCTAVES.map((octave) => (
-                <option key={octave} value={octave}>
-                  {OCTAVE_LABELS[octave]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </fieldset>
+        <ScaleControl value={scale} onChange={changeScaleTo} disabled={busy} />
 
-        <fieldset className="key-picker" disabled={busy}>
-          <legend>Change automatically</legend>
-          {(["key", "octave"] as const).map((what) => (
-            <label key={what}>
-              {what === "key" ? "Key changes" : "Octave changes"}
-              <select
-                value={String(rotation[what])}
-                onChange={(event) => {
-                  const chosen = parseRotation(event.target.value);
-                  if (chosen !== undefined) {
-                    changeRotationTo({ [what]: chosen });
-                  }
-                }}
-              >
-                {ROTATIONS.map((r) => (
-                  <option key={r} value={String(r)}>
-                    {ROTATION_LABELS[String(r)]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </fieldset>
+        {/* Side by side where they fit, one under the other on a phone. */}
+        <div className="settings-row">
+          {/* When the octave changes by itself, the app picks it, as it
+              does the root; the summary line still shows which one. */}
+          {rotation.octave === "manual" && (
+            <fieldset className="key-picker" disabled={busy}>
+              <legend>Range</legend>
+              <label>
+                Octave
+                <select
+                  value={key.octave}
+                  onChange={(event) => {
+                    const octave = OCTAVES.find(
+                      (o) => o === Number(event.target.value),
+                    );
+                    if (octave) changeOctaveTo(octave);
+                  }}
+                >
+                  {OCTAVES.map((octave) => (
+                    <option key={octave} value={octave}>
+                      {OCTAVE_LABELS[octave]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </fieldset>
+          )}
+
+          <fieldset className="key-picker" disabled={busy}>
+            <legend>Change automatically</legend>
+            {(["root", "octave"] as const).map((what) => (
+              <label key={what}>
+                {what === "root" ? "Root changes" : "Octave changes"}
+                <select
+                  value={String(rotation[what])}
+                  onChange={(event) => {
+                    const chosen = parseRotation(event.target.value);
+                    if (chosen !== undefined) {
+                      changeRotationTo({ [what]: chosen });
+                    }
+                  }}
+                >
+                  {ROTATIONS.map((r) => (
+                    <option key={r} value={String(r)}>
+                      {ROTATION_LABELS[String(r)]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+        </div>
       </details>
 
-      <p>{instructions(mode, key.tonic, scale)}</p>
+      <p>{instructions(mode)}</p>
 
-      {autoChange && (
+      {announcement && (
         <p role="status" className="announcement">
-          {autoChange === "key"
-            ? `New key: ${keyName}.`
-            : autoChange === "octave"
-              ? `New octave: ${key.octave}.`
-              : `New key and octave: ${keyName}, octave ${key.octave}.`}
+          {announcement}
         </p>
       )}
 
@@ -409,7 +503,7 @@ export function IntervalQuiz() {
       )}
 
       <div className="answers" role="group" aria-label="Answers">
-        {SCALE_INTERVALS[scale].map(({ name, label }) => {
+        {asking.map(({ name, label }) => {
           // Once answered, the answers play their interval instead. The
           // marks are hidden from screen readers, which get the feedback
           // below in words, and the buttons keep their names.

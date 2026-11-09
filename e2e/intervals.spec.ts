@@ -1,4 +1,17 @@
-import { expect, test, type Response } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
+
+/**
+ * The root of the question just answered, read from the feedback: the app
+ * picks it at random. Ascending, it's the first note: "(E3 ↑ B3)" is from
+ * E3.
+ */
+async function answeredRoot(page: Page): Promise<string> {
+  const feedback = page.getByText(/^(Correct|Not quite):/);
+  await expect(feedback).toBeVisible();
+  const notes = /\((\S+) [↑↓] (\S+)\)/.exec(await feedback.innerText());
+  if (!notes?.[1]) throw new Error("no notes in the feedback");
+  return notes[1];
+}
 
 test("plays a question, takes an answer and counts it", async ({ page }) => {
   const errors: string[] = [];
@@ -53,15 +66,15 @@ test("asks descending intervals and counts them apart", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
 
   await page.getByRole("radio", { name: "Descending" }).check();
-  await expect(page.getByText("then down to C")).toBeVisible();
+  await expect(page.getByText("the second lower")).toBeVisible();
   await expect(answers.first()).toBeDisabled();
 
   await page.getByRole("button", { name: "Play" }).click();
   await expect(answers.first()).toBeEnabled();
   await page.getByRole("button", { name: "Perfect 5th" }).click();
-  // Either way, the feedback names the direction and the notes going down.
+  // Either way, the feedback shows the notes going down, with a ↓.
   await expect(
-    page.getByText(/^(Correct|Not quite).*, descending \(\S+ → C\)/),
+    page.getByText(/^(Correct|Not quite).* \(\S+ ↓ \S+\)/),
   ).toBeVisible();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
 
@@ -86,7 +99,7 @@ test("asks descending intervals and counts them apart", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("asks intervals in the chosen key and octave", async ({ page }) => {
+test("asks from the same root in the chosen octave", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -94,30 +107,27 @@ test("asks intervals in the chosen key and octave", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const tonic = page.getByRole("combobox", { name: "Tonic" });
   const octave = page.getByRole("combobox", { name: "Octave", exact: true });
-  await expect(tonic).toHaveValue("C");
+  const rootChanges = page.getByRole("combobox", { name: "Root changes" });
   await expect(octave).toHaveValue("4");
+  // The app picks the root, and by default keeps it.
+  await expect(rootChanges).toHaveValue("manual");
 
-  // Answer one question in C, then change the key: the answered question
-  // is replaced, and the new one has to be played first.
+  // Answer one question, then change the octave: the answered question is
+  // replaced, and the new one has to be played first.
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
-  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
-
-  await tonic.selectOption({ label: "B♭ major" });
+  const root = await answeredRoot(page);
   await octave.selectOption("2");
-  await expect(
-    page.getByText("Listen to B♭, then a higher note of B♭ major"),
-  ).toBeVisible();
+  await expect(page.getByText(/^Settings .* · octave 2 · /)).toBeVisible();
   await expect(answers.first()).toBeDisabled();
   await expect(page.getByRole("button", { name: "Next" })).toBeHidden();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
 
+  // Still from the same root, now in octave 2: E4 becomes E2.
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
-  // The feedback shows the notes in the new key, starting from B♭.
-  await expect(page.getByText(/\(B♭ → \S+\)/)).toBeVisible();
+  expect(await answeredRoot(page)).toBe(root.replace(/\d+$/, "2"));
   await expect(page.getByTestId("totals")).toHaveText(/^2 answered,/);
 
   expect(errors).toEqual([]);
@@ -131,19 +141,10 @@ test("asks the natural minor scale's intervals", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const tonic = page.getByRole("combobox", { name: "Tonic" });
-  const scale = page.getByRole("combobox", { name: "Scale" });
-  await expect(scale).toHaveValue("major");
+  await expect(page.getByRole("radio", { name: "Major" })).toBeChecked();
 
-  // D♭ major becomes C♯ minor: the same piano key, spelled for minor.
-  await tonic.selectOption({ label: "D♭ major" });
-  await scale.selectOption({ label: "Natural minor" });
-  await expect(tonic).toHaveValue("C#");
-  await expect(tonic.getByRole("option", { name: "C♯ minor" })).toHaveCount(1);
-  await expect(tonic.getByRole("option", { name: "D♭ minor" })).toHaveCount(0);
-  await expect(
-    page.getByText("Listen to C♯, then a higher note of C♯ minor"),
-  ).toBeVisible();
+  await page.getByRole("radio", { name: "Minor" }).check();
+  await expect(page.getByText(/^Settings Minor · /)).toBeVisible();
 
   // Seven answers: the minor 3rd, 6th and 7th replace the major ones.
   await expect(answers).toHaveText([
@@ -158,9 +159,7 @@ test("asks the natural minor scale's intervals", async ({ page }) => {
 
   await page.getByRole("button", { name: "Play" }).click();
   await page.getByRole("button", { name: "Minor 3rd" }).click();
-  await expect(
-    page.getByText(/^(Correct|Not quite).*\(C♯ → \S+\)/),
-  ).toBeVisible();
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
 
   // The stats table lists the minor scale's intervals.
@@ -178,7 +177,9 @@ test("asks the natural minor scale's intervals", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("changes the key and octave by itself when asked to", async ({ page }) => {
+test("changes the root and octave by itself when asked to", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -186,27 +187,42 @@ test("changes the key and octave by itself when asked to", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const tonic = page.getByRole("combobox", { name: "Tonic" });
   const octave = page.getByRole("combobox", { name: "Octave", exact: true });
-  const keyChanges = page.getByRole("combobox", { name: "Key changes" });
+  const rootChanges = page.getByRole("combobox", { name: "Root changes" });
   const octaveChanges = page.getByRole("combobox", { name: "Octave changes" });
-  await expect(keyChanges).toHaveValue("manual");
+  await expect(rootChanges).toHaveValue("manual");
   await expect(octaveChanges).toHaveValue("manual");
 
-  await keyChanges.selectOption({ label: "Every question" });
+  await rootChanges.selectOption({ label: "Every question" });
   await octaveChanges.selectOption({ label: "Every question" });
 
-  // Each Next moves to another tonic and octave, and says so.
+  // The app picks the octave now, so its menu goes; the summary shows it.
+  await expect(octave).toBeHidden();
+  const summary = page.locator(".settings-summary");
+  const octaveIn = async () =>
+    /octave (\d)/.exec((await summary.innerText()) ?? "")?.[1];
+
+  // Each Next moves to another root and octave. A root changing with every
+  // question isn't announced (nor named); the octave is.
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  let root = await answeredRoot(page);
   for (let i = 0; i < 2; i++) {
-    const before = [await tonic.inputValue(), await octave.inputValue()];
-    await page.getByRole("button", { name: /^(Play|Replay)$/ }).click();
-    await answers.first().click();
+    const before = await octaveIn();
     await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByText(/^New key and octave: /)).toBeVisible();
-    await expect(tonic).not.toHaveValue(before[0] ?? "");
-    await expect(octave).not.toHaveValue(before[1] ?? "");
+    await expect(page.getByText(/^New octave: /)).toBeVisible();
+    expect(await octaveIn()).not.toBe(before);
+    await answers.first().click();
+    const next = await answeredRoot(page);
+    expect(next).not.toBe(root);
+    root = next;
   }
-  await expect(page.getByTestId("totals")).toHaveText(/^2 answered,/);
+  await expect(page.getByTestId("totals")).toHaveText(/^3 answered,/);
+
+  // Back to Never: the menu returns, on the octave the app picked.
+  const picked = await octaveIn();
+  await octaveChanges.selectOption({ label: "Never" });
+  await expect(octave).toHaveValue(picked ?? "");
 
   expect(errors).toEqual([]);
 });
@@ -258,8 +274,9 @@ test("after an answer, plays the other intervals to compare", async ({
   await page.getByRole("button", { name: "Play" }).click();
   await page.getByRole("button", { name: "Perfect 5th" }).click();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+  const root = await answeredRoot(page);
   await expect(
-    page.getByText("Tap an interval to hear it up from C."),
+    page.getByText(`Tap an interval to hear it up from ${root}.`),
   ).toBeVisible();
 
   // One ✓ on the interval asked; a ✗ on Perfect 5th only if it was wrong.
@@ -270,27 +287,28 @@ test("after an answer, plays the other intervals to compare", async ({
     await expect(answers.filter({ hasText: "✗" })).toHaveText(/^Perfect 5th/);
   }
 
-  // The answers now play their interval from C, without counting. Two
-  // that weren't asked, as the interval asked is named differently.
+  // The answers now play their interval from the same root, without
+  // counting. Two that weren't asked, as the interval asked is named
+  // differently.
   const asked = (await answers.filter({ hasText: "✓" }).innerText())
     .replace("✓", "")
     .trim();
-  const tops: Record<string, string> = {
-    "Major 2nd": "D",
-    "Major 3rd": "E",
-    "Perfect 4th": "F",
-    "Perfect 5th": "G",
-    "Major 6th": "A",
-    "Major 7th": "B",
-    Octave: "C",
-  };
-  const [first, second] = Object.keys(tops).filter((name) => name !== asked);
+  const major = [
+    "Major 2nd",
+    "Major 3rd",
+    "Perfect 4th",
+    "Perfect 5th",
+    "Major 6th",
+    "Major 7th",
+    "Octave",
+  ];
+  const [first, second] = major.filter((name) => name !== asked);
   for (const name of [first, second]) {
     if (!name) throw new Error("expected two other intervals");
     // The second tap stops the first and plays straight away.
     await page.getByRole("button", { name }).click();
     await expect(nowPlaying).toHaveText(
-      `Playing: ${name} (C → ${tops[name] ?? ""})`,
+      new RegExp(`^Playing: ${name} \\(${root} ↑ \\S+\\)$`),
     );
   }
   await page.getByRole("button", { name: asked }).click();
@@ -309,18 +327,79 @@ test("after an answer, plays the other intervals to compare", async ({
   expect(errors).toEqual([]);
 });
 
+test("asks the groups behind More: Chromatic, Blues, and back", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const more = page.getByRole("combobox", { name: "More scales" });
+  await expect(answers).toHaveCount(7);
+  await expect(more).toHaveValue("");
+
+  await more.selectOption({ label: "Chromatic" });
+  await expect(page.getByText(/^Settings Chromatic · /)).toBeVisible();
+  await expect(page.getByText(/^Chromatic: 12 intervals, m2 /)).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Major" })).not.toBeChecked();
+  // All 12, from the smallest to the octave.
+  await expect(answers).toHaveText([
+    "Minor 2nd",
+    "Major 2nd",
+    "Minor 3rd",
+    "Major 3rd",
+    "Perfect 4th",
+    "Tritone",
+    "Perfect 5th",
+    "Minor 6th",
+    "Major 6th",
+    "Minor 7th",
+    "Major 7th",
+    "Octave",
+  ]);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Tritone" }).click();
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+  // The stats list all 12 as well.
+  await expect(page.getByRole("table").getByRole("rowheader")).toHaveCount(12);
+
+  // Blues: six intervals, the tritone among them.
+  await more.selectOption({ label: "Blues" });
+  await expect(answers).toHaveText([
+    "Minor 3rd",
+    "Perfect 4th",
+    "Tritone",
+    "Perfect 5th",
+    "Minor 7th",
+    "Octave",
+  ]);
+
+  // Back to Major: seven answers, the menu empty again, the tally kept.
+  await page.getByRole("radio", { name: "Major" }).check();
+  await expect(answers).toHaveCount(7);
+  await expect(more).toHaveValue("");
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  expect(errors).toEqual([]);
+});
+
 test.describe("on a phone-sized screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("folds the settings away, with a summary", async ({ page }) => {
     await page.goto("/#/intervals");
-    const summary = page.getByText("Settings C major · octave 4 · ascending");
+    const summary = page.getByText("Settings Major · octave 4 · ascending");
     await expect(summary).toBeVisible();
-    const tonic = page.getByRole("combobox", { name: "Tonic" });
-    await expect(tonic).toBeHidden();
+    const octave = page.getByRole("combobox", { name: "Octave", exact: true });
+    await expect(octave).toBeHidden();
     await expect(page.getByRole("button", { name: "Play" })).toBeInViewport();
 
     await summary.click();
-    await expect(tonic).toBeVisible();
+    await expect(octave).toBeVisible();
   });
 });

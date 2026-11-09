@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_KEY } from "./intervals";
 import {
   answerQuestion,
-  changeKey,
   changeMode,
+  changeOctave,
   changeRotation,
   changeScale,
   emptyTally,
   intervalAccuracy,
   nextQuestion,
+  randomKey,
   startQuiz,
   totals,
 } from "./quiz";
@@ -212,9 +213,9 @@ describe("changeMode", () => {
 
 describe("keys", () => {
   it("starts in C major from middle C unless told otherwise", () => {
-    expect(startQuiz(fixed(0)).key).toEqual({ tonic: "C", octave: 4 });
+    expect(startQuiz(fixed(0)).key).toEqual({ root: "C", octave: 4 });
     const state = startQuiz(fixed(1 / 7), "ascending", {
-      tonic: "G",
+      root: "G",
       octave: 3,
     });
     expect(state.question).toEqual({
@@ -225,8 +226,8 @@ describe("keys", () => {
     });
   });
 
-  it("keeps asking in the chosen key", () => {
-    let state = startQuiz(fixed(0), "both", { tonic: "Eb", octave: 2 });
+  it("keeps asking from the same root by default", () => {
+    let state = startQuiz(fixed(0), "both", { root: "Eb", octave: 2 });
     for (let i = 0; i < 6; i++) {
       state = nextQuestion(state, fixed(i / 6));
       expect(state.question.root).toBe("Eb2");
@@ -234,24 +235,24 @@ describe("keys", () => {
   });
 });
 
-describe("changeKey", () => {
-  it("returns the same state when the key doesn't change", () => {
+describe("changeOctave", () => {
+  it("returns the same state when the octave doesn't change", () => {
     const start = startQuiz(fixed(0));
-    expect(changeKey(start, { tonic: "C", octave: 4 })).toBe(start);
+    expect(changeOctave(start, 4)).toBe(start);
   });
 
-  it("replaces even an answered question, keeping the tally and mode", () => {
+  it("replaces even an answered question, keeping the root, tally and mode", () => {
     const answered = answerQuestion(
       startQuiz(fixed(1 / 7), "descending"),
       "3M",
     );
-    const changed = changeKey(answered, { tonic: "A", octave: 2 }, fixed(0));
-    expect(changed.key).toEqual({ tonic: "A", octave: 2 });
+    const changed = changeOctave(answered, 2, fixed(0));
+    expect(changed.key).toEqual({ root: "C", octave: 2 });
     expect(changed.mode).toBe("descending");
     // 3M was just asked, so the first choice is 2M.
     expect(changed.question).toEqual({
-      root: "A2",
-      top: "B2",
+      root: "C2",
+      top: "D2",
       interval: "2M",
       direction: "descending",
     });
@@ -259,18 +260,18 @@ describe("changeKey", () => {
     expect(changed.tally).toEqual(answered.tally);
   });
 
-  it("treats a new octave as a new key", () => {
+  it("treats a new octave as a new start", () => {
     const start = startQuiz(fixed(0));
-    const lower = changeKey(start, { tonic: "C", octave: 3 }, fixed(0));
+    const lower = changeOctave(start, 3, fixed(0));
     expect(lower.question.root).toBe("C3");
   });
 
-  it("counts an interval the same in every key", () => {
+  it("counts an interval the same in every octave", () => {
     let state = startQuiz(fixed(1 / 7)); // 3M from C4
     state = answerQuestion(state, "3M");
-    state = changeKey(state, { tonic: "F#", octave: 2 }, fixed(0)); // 2M
-    state = nextQuestion(state, fixed(0)); // 3M from F#2
-    expect(state.question).toMatchObject({ root: "F#2", interval: "3M" });
+    state = changeOctave(state, 2, fixed(0)); // 2M
+    state = nextQuestion(state, fixed(0)); // 3M from C2
+    expect(state.question).toMatchObject({ root: "C2", interval: "3M" });
     state = answerQuestion(state, "3M");
     expect(state.tally.ascending["3M"]).toEqual({ answered: 2, correct: 2 });
   });
@@ -282,7 +283,7 @@ describe("minor", () => {
     const state = startQuiz(
       fixed(1 / 7),
       "ascending",
-      { tonic: "A", octave: 3 },
+      { root: "A", octave: 3 },
       "minor",
     );
     expect(state.scale).toBe("minor");
@@ -292,17 +293,6 @@ describe("minor", () => {
       interval: "3m",
       direction: "ascending",
     });
-  });
-
-  it("spells a starting tonic for the scale", () => {
-    const state = startQuiz(
-      fixed(0),
-      "ascending",
-      { tonic: "Db", octave: 4 },
-      "minor",
-    );
-    expect(state.key.tonic).toBe("C#");
-    expect(state.question.root).toBe("C#4");
   });
 
   it("counts minor intervals in the tally", () => {
@@ -320,14 +310,14 @@ describe("changeScale", () => {
     expect(changeScale(start, "major")).toBe(start);
   });
 
-  it("replaces the question, keeping the key, mode and tally", () => {
+  it("replaces the question, keeping the root, mode and tally", () => {
     const answered = answerQuestion(
-      startQuiz(fixed(1 / 7), "both", { tonic: "E", octave: 2 }),
+      startQuiz(fixed(1 / 7), "both", { root: "E", octave: 2 }),
       "3M",
     );
     const minor = changeScale(answered, "minor", fixed(0.2));
     expect(minor.scale).toBe("minor");
-    expect(minor.key).toEqual({ tonic: "E", octave: 2 });
+    expect(minor.key).toEqual({ root: "E", octave: 2 });
     expect(minor.mode).toBe("both");
     expect(minor.lastResult).toBeNull();
     expect(minor.tally).toEqual(answered.tally);
@@ -339,24 +329,6 @@ describe("changeScale", () => {
       interval: "3m",
       direction: "ascending",
     });
-  });
-
-  it("respells the tonic for the scale, both ways", () => {
-    const dFlat = startQuiz(fixed(0), "ascending", { tonic: "Db", octave: 3 });
-    const cSharp = changeScale(dFlat, "minor", fixed(0));
-    expect(cSharp.key).toEqual({ tonic: "C#", octave: 3 });
-    expect(cSharp.question.root).toBe("C#3");
-    expect(changeScale(cSharp, "major", fixed(0)).key.tonic).toBe("Db");
-  });
-});
-
-describe("changeKey in minor", () => {
-  it("respells a major-key tonic for the minor scale", () => {
-    const minor = startQuiz(fixed(0), "ascending", DEFAULT_KEY, "minor");
-    const changed = changeKey(minor, { tonic: "Ab", octave: 2 }, fixed(0));
-    expect(changed.key).toEqual({ tonic: "G#", octave: 2 });
-    // Already G# minor: nothing to change.
-    expect(changeKey(changed, { tonic: "Ab", octave: 2 })).toBe(changed);
   });
 });
 
@@ -373,48 +345,48 @@ function advance(
   return next;
 }
 
-describe("automatic key and octave changes", () => {
-  it("are off by default: the key only changes when you change it", () => {
+describe("automatic root and octave changes", () => {
+  it("are off by default: the root and octave stay", () => {
     const start = startQuiz(fixed(0));
-    expect(start.rotation).toEqual({ key: "manual", octave: "manual" });
+    expect(start.rotation).toEqual({ root: "manual", octave: "manual" });
     expect(start.autoChange).toBeNull();
     const later = advance(start, 30);
-    expect(later.key).toEqual({ tonic: "C", octave: 4 });
+    expect(later.key).toEqual({ root: "C", octave: 4 });
     expect(later.autoChange).toBeNull();
   });
 
-  it("can change the tonic with every question, keeping octave and scale", () => {
-    let state = changeRotation(startQuiz(fixed(0)), { key: 1 });
+  it("can change the root with every question, keeping octave and scale", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { root: 1 });
     for (let i = 0; i < 5; i++) {
       const before = state.key;
       state = advance(state, 1, fixed(i / 5));
-      expect(state.key.tonic).not.toBe(before.tonic);
+      expect(state.key.root).not.toBe(before.root);
       expect(state.key.octave).toBe(4);
       expect(state.scale).toBe("major");
-      expect(state.autoChange).toBe("key");
-      expect(state.question.root).toBe(`${state.key.tonic}4`);
+      expect(state.autoChange).toBe("root");
+      expect(state.question.root).toBe(`${state.key.root}4`);
     }
   });
 
-  it("changes the tonic after every 5 questions", () => {
-    let state = changeRotation(startQuiz(fixed(0)), { key: 5 });
-    state = advance(state, 4); // questions 2 to 5, still in C
-    expect(state.key.tonic).toBe("C");
-    expect(state.askedInKey).toBe(5);
-    state = advance(state, 1); // question 6, in a new key
-    expect(state.key.tonic).not.toBe("C");
-    expect(state.autoChange).toBe("key");
-    expect(state.askedInKey).toBe(1);
+  it("changes the root after every 5 questions", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { root: 5 });
+    state = advance(state, 4); // questions 2 to 5, still from C
+    expect(state.key.root).toBe("C");
+    expect(state.askedInRoot).toBe(5);
+    state = advance(state, 1); // question 6, from a new root
+    expect(state.key.root).not.toBe("C");
+    expect(state.autoChange).toBe("root");
+    expect(state.askedInRoot).toBe(1);
     state = advance(state, 1); // the announcement is for one question only
     expect(state.autoChange).toBeNull();
   });
 
-  it("picks the new tonic, then the octave, then the question", () => {
-    // 0 → the first other tonic (Db), 0.5 → the second other octave (3,
+  it("picks the new root, then the octave, then the question", () => {
+    // 0 → the first other root (Db), 0.5 → the second other octave (3,
     // from 2 and 3 once 4 is left out), then ascending and 2M.
-    let state = changeRotation(startQuiz(fixed(1 / 7)), { key: 1, octave: 1 });
+    let state = changeRotation(startQuiz(fixed(1 / 7)), { root: 1, octave: 1 });
     state = nextQuestion(state, sequence(0, 0.5, 0));
-    expect(state.key).toEqual({ tonic: "Db", octave: 3 });
+    expect(state.key).toEqual({ root: "Db", octave: 3 });
     expect(state.autoChange).toBe("both");
     expect(state.question).toEqual({
       root: "Db3",
@@ -429,46 +401,73 @@ describe("automatic key and octave changes", () => {
     state = advance(state, 9);
     expect(state.key.octave).toBe(4);
     state = advance(state, 1);
-    expect(state.key).toMatchObject({ tonic: "C" });
+    expect(state.key).toMatchObject({ root: "C" });
     expect(state.key.octave).not.toBe(4);
     expect(state.autoChange).toBe("octave");
   });
 
-  it("picks minor-key spellings in a minor scale", () => {
-    let state = startQuiz(fixed(0), "ascending", DEFAULT_KEY, "minor");
-    state = changeRotation(state, { key: 1 });
-    // 0 → the first other minor tonic: C#, not Db.
-    state = advance(state, 1, fixed(0));
-    expect(state.key.tonic).toBe("C#");
-  });
-
-  it("starts counting again when you pick a key yourself", () => {
-    let state = changeRotation(startQuiz(fixed(0)), { key: 5, octave: 5 });
+  it("starts counting again when you pick an octave yourself", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { root: 5, octave: 5 });
     state = advance(state, 3);
-    expect(state.askedInKey).toBe(4);
-    state = changeKey(state, { tonic: "G", octave: 4 }, fixed(0));
-    expect(state.askedInKey).toBe(1);
-    expect(state.askedInOctave).toBe(4); // the octave didn't change
+    expect(state.askedInOctave).toBe(4);
+    state = changeOctave(state, 3, fixed(0));
+    expect(state.askedInOctave).toBe(1);
+    expect(state.askedInRoot).toBe(4); // the root didn't change
     state = advance(state, 4);
-    expect(state.key.tonic).toBe("G");
+    expect(state.key.octave).toBe(3);
   });
 
   it("starts counting again when the setting changes", () => {
-    let state = changeRotation(startQuiz(fixed(0)), { key: 5 });
+    let state = changeRotation(startQuiz(fixed(0)), { root: 5 });
     state = advance(state, 3);
-    const changed = changeRotation(state, { key: 10 });
-    expect(changed.rotation).toEqual({ key: 10, octave: "manual" });
-    expect(changed.askedInKey).toBe(1);
+    const changed = changeRotation(state, { root: 10 });
+    expect(changed.rotation).toEqual({ root: 10, octave: "manual" });
+    expect(changed.askedInRoot).toBe(1);
     expect(changed.askedInOctave).toBe(state.askedInOctave);
     expect(changed.question).toBe(state.question);
-    expect(changeRotation(changed, { key: 10 })).toBe(changed);
+    expect(changeRotation(changed, { root: 10 })).toBe(changed);
   });
 
-  it("clears the announcement when you change the key yourself", () => {
-    let state = changeRotation(startQuiz(fixed(0)), { key: 1 });
+  it("clears the announcement when you change a setting yourself", () => {
+    let state = changeRotation(startQuiz(fixed(0)), { root: 1 });
     state = advance(state, 1);
-    expect(state.autoChange).toBe("key");
-    expect(changeKey(state, { tonic: "A", octave: 2 }).autoChange).toBeNull();
+    expect(state.autoChange).toBe("root");
+    expect(changeOctave(state, 2).autoChange).toBeNull();
     expect(changeScale(state, "minor").autoChange).toBeNull();
+  });
+});
+
+describe("roots and scale groups", () => {
+  it("picks a random first root, from all 12, in the given octave", () => {
+    expect(randomKey(fixed(0))).toEqual({ root: "C", octave: 4 });
+    expect(randomKey(fixed(0.999999), 2)).toEqual({ root: "B", octave: 2 });
+    expect(randomKey(fixed(6 / 12), 3)).toEqual({ root: "F#", octave: 3 });
+  });
+
+  it("asks the chosen group's intervals", () => {
+    const blues = startQuiz(fixed(0), "ascending", DEFAULT_KEY, "blues");
+    expect(blues.question.interval).toBe("3m");
+    const chromatic = changeScale(blues, "chromatic", fixed(0));
+    expect(chromatic.scale).toBe("chromatic");
+    expect(chromatic.question).toMatchObject({ interval: "2m", top: "Db4" });
+    expect(nextQuestion(chromatic, fixed(0)).question.interval).toBe("2M");
+  });
+
+  it("spells notes plainly, as there's no key", () => {
+    // F♯ up a major 7th: E♯ in a key, F here.
+    const state = startQuiz(
+      fixed(5 / 7),
+      "ascending",
+      { root: "F#", octave: 3 },
+      "major",
+    );
+    expect(state.question).toMatchObject({ interval: "7M", top: "F4" });
+  });
+
+  it("picks new roots from the 12 plain notes, whatever the group", () => {
+    let state = startQuiz(fixed(0), "ascending", DEFAULT_KEY, "minor");
+    state = changeRotation(state, { root: 1 });
+    // 0 → the first other root: D♭, never C♯.
+    expect(advance(state, 1, fixed(0)).key.root).toBe("Db");
   });
 });

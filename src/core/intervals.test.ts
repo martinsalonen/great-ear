@@ -6,12 +6,10 @@ import {
   DIRECTIONS,
   INTERVALS,
   MINOR_INTERVALS,
-  MINOR_TONICS,
   OCTAVES,
   ROOT,
   SCALES,
   SCALE_INTERVALS,
-  SCALE_TONICS,
   TONICS,
   createQuestion,
   intervalLabel,
@@ -19,7 +17,6 @@ import {
   pickDirection,
   pickOther,
   rootNote,
-  spellTonic,
 } from "./intervals";
 
 const fixed = (value: number) => () => value;
@@ -114,14 +111,14 @@ describe("keys", () => {
   });
 
   it("starts in C major from middle C", () => {
-    expect(DEFAULT_KEY).toEqual({ tonic: "C", octave: 4 });
+    expect(DEFAULT_KEY).toEqual({ root: "C", octave: 4 });
     expect(rootNote(DEFAULT_KEY)).toBe("C4");
     expect(ROOT).toBe("C4");
   });
 
   it("names the root with its octave", () => {
-    expect(rootNote({ tonic: "F#", octave: 2 })).toBe("F#2");
-    expect(rootNote({ tonic: "Bb", octave: 3 })).toBe("Bb3");
+    expect(rootNote({ root: "F#", octave: 2 })).toBe("F#2");
+    expect(rootNote({ root: "Bb", octave: 3 })).toBe("Bb3");
   });
 
   it("stays within C2 to B5, the range the piano samples cover", () => {
@@ -134,7 +131,7 @@ describe("keys", () => {
             fixed(i / INTERVALS.length),
             undefined,
             "ascending",
-            rootNote({ tonic, octave }),
+            rootNote({ root: tonic, octave }),
           );
           pitches.push(Note.midi(question.root) ?? NaN);
           pitches.push(Note.midi(question.top) ?? NaN);
@@ -167,7 +164,7 @@ describe("createQuestion in another key", () => {
         fixed(1 / 7), // 3M
         undefined,
         "descending",
-        rootNote({ tonic, octave: 3 }),
+        rootNote({ root: tonic, octave: 3 }),
       );
       const semitones =
         (Note.midi(question.top) ?? NaN) - (Note.midi(question.root) ?? NaN);
@@ -227,10 +224,8 @@ describe("minor scale", () => {
       "7m",
       "8P",
     ]);
-    expect(SCALE_INTERVALS).toEqual({
-      major: INTERVALS,
-      minor: MINOR_INTERVALS,
-    });
+    expect(SCALE_INTERVALS.major).toEqual(INTERVALS);
+    expect(SCALE_INTERVALS.minor).toEqual(MINOR_INTERVALS);
   });
 
   it("lists every interval once, from the smallest to the octave", () => {
@@ -238,7 +233,7 @@ describe("minor scale", () => {
       (interval) =>
         (Note.midi(Note.transpose("C4", interval.name)) ?? NaN) - 60,
     );
-    expect(semitones).toEqual([2, 3, 4, 5, 7, 8, 9, 10, 11, 12]);
+    expect(semitones).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     for (const scale of SCALES) {
       for (const interval of SCALE_INTERVALS[scale]) {
         expect(ALL_INTERVALS).toContain(interval);
@@ -270,61 +265,6 @@ describe("minor scale", () => {
     expect(
       createQuestion(fixed(0), "2M", "ascending", "A3", "minor").interval,
     ).toBe("3m");
-  });
-});
-
-describe("minor tonics", () => {
-  it("are the same 12 piano keys, spelled for minor", () => {
-    expect(MINOR_TONICS).toHaveLength(12);
-    expect(MINOR_TONICS.map((tonic) => Note.chroma(tonic))).toEqual(
-      TONICS.map((tonic) => Note.chroma(tonic)),
-    );
-    expect(MINOR_TONICS).toContain("C#");
-    expect(MINOR_TONICS).toContain("G#");
-    expect(SCALE_TONICS).toEqual({ major: TONICS, minor: MINOR_TONICS });
-  });
-
-  it("need no double flats or sharps in any minor key", () => {
-    for (const tonic of MINOR_TONICS) {
-      for (const interval of MINOR_INTERVALS) {
-        expect(Note.transpose(`${tonic}4`, interval.name)).not.toMatch(/bb|##/);
-      }
-    }
-  });
-
-  it("stay within C2 to B5 in every octave", () => {
-    const pitches = MINOR_TONICS.flatMap((tonic) =>
-      OCTAVES.flatMap((octave) =>
-        MINOR_INTERVALS.map(
-          (interval) =>
-            Note.midi(Note.transpose(`${tonic}${octave}`, interval.name)) ??
-            NaN,
-        ),
-      ),
-    );
-    expect(Math.max(...pitches)).toBeLessThanOrEqual(Note.midi("B5") ?? NaN);
-    expect(Math.min(...pitches)).toBeGreaterThanOrEqual(Note.midi("C2") ?? NaN);
-  });
-});
-
-describe("spellTonic", () => {
-  it("respells only the tonics that differ between major and minor", () => {
-    expect(spellTonic("Db", "minor")).toBe("C#");
-    expect(spellTonic("Ab", "minor")).toBe("G#");
-    expect(spellTonic("C#", "major")).toBe("Db");
-    expect(spellTonic("G#", "major")).toBe("Ab");
-    expect(spellTonic("Eb", "minor")).toBe("Eb");
-    expect(spellTonic("F#", "major")).toBe("F#");
-  });
-
-  it("keeps every tonic on its piano key", () => {
-    for (const scale of SCALES) {
-      for (const tonic of [...TONICS, ...MINOR_TONICS]) {
-        const spelled = spellTonic(tonic, scale);
-        expect(Note.chroma(spelled)).toBe(Note.chroma(tonic));
-        expect(SCALE_TONICS[scale]).toContain(spelled);
-      }
-    }
   });
 });
 
@@ -384,5 +324,103 @@ describe("intervalQuestion", () => {
 
   it("rejects a root that isn't a note", () => {
     expect(() => intervalQuestion("H4", "5P", "ascending")).toThrow(RangeError);
+  });
+});
+
+describe("scale groups", () => {
+  it("are named after their scale, with chromatic as all 12", () => {
+    expect(SCALES).toHaveLength(13);
+    expect(SCALE_INTERVALS.chromatic).toEqual(ALL_INTERVALS);
+  });
+
+  it.each([
+    ["dorian", ["2M", "3m", "4P", "5P", "6M", "7m", "8P"]],
+    ["phrygian", ["2m", "3m", "4P", "5P", "6m", "7m", "8P"]],
+    ["lydian", ["2M", "3M", "4A", "5P", "6M", "7M", "8P"]],
+    ["mixolydian", ["2M", "3M", "4P", "5P", "6M", "7m", "8P"]],
+    ["locrian", ["2m", "3m", "4P", "4A", "6m", "7m", "8P"]],
+    ["harmonic-minor", ["2M", "3m", "4P", "5P", "6m", "7M", "8P"]],
+    ["melodic-minor", ["2M", "3m", "4P", "5P", "6M", "7M", "8P"]],
+    ["major-pentatonic", ["2M", "3M", "5P", "6M", "8P"]],
+    ["minor-pentatonic", ["3m", "4P", "5P", "7m", "8P"]],
+    ["blues", ["3m", "4P", "4A", "5P", "7m", "8P"]],
+  ] as const)("%s asks %j", (scale, names) => {
+    expect(SCALE_INTERVALS[scale].map((interval) => interval.name)).toEqual(
+      names,
+    );
+  });
+
+  it("only ever asks the quiz's own 12 intervals, smallest first", () => {
+    for (const scale of SCALES) {
+      const asked = SCALE_INTERVALS[scale];
+      expect(asked.at(-1)?.name, scale).toBe("8P");
+      for (const interval of asked) expect(ALL_INTERVALS).toContain(interval);
+      const order = asked.map((i) => ALL_INTERVALS.indexOf(i));
+      expect(order, scale).toEqual([...order].sort((a, b) => a - b));
+    }
+  });
+
+  it("names the minor 2nd and the tritone", () => {
+    expect(intervalLabel("2m")).toBe("Minor 2nd");
+    expect(intervalLabel("4A")).toBe("Tritone");
+  });
+
+  it("picks from the group it's given", () => {
+    const blues = (value: number) =>
+      createQuestion(fixed(value), undefined, "ascending", "C4", "blues");
+    expect(blues(0).interval).toBe("3m");
+    expect(blues(0.999999).interval).toBe("8P");
+    const chromatic = (value: number) =>
+      createQuestion(fixed(value), undefined, "ascending", "C4", "chromatic");
+    expect(chromatic(0)).toMatchObject({ interval: "2m", top: "Db4" });
+    expect(chromatic(5 / 12)).toMatchObject({ interval: "4A", top: "F#4" });
+  });
+});
+
+describe("plain spelling, with no key", () => {
+  it("replaces hard-to-read names with the simpler one", () => {
+    const top = (root: string, interval: "2m" | "3m" | "4A" | "7M") =>
+      intervalQuestion(root, interval, "ascending", true).top;
+    // Strictly, these would be E𝄫, E♯, B♯, F♭, E♯ and C♭.
+    expect(top("Db4", "2m")).toBe("D4");
+    expect(top("B3", "4A")).toBe("F4");
+    expect(top("F#3", "4A")).toBe("C4");
+    expect(top("Db4", "3m")).toBe("E4");
+    expect(top("F#3", "7M")).toBe("F4");
+    expect(top("Bb3", "2m")).toBe("B3");
+    // Readable names stay as the interval spells them.
+    expect(top("C4", "4A")).toBe("F#4");
+    expect(top("E4", "4A")).toBe("A#4");
+  });
+
+  it("is off unless asked for, so a key's strict spelling is still there", () => {
+    expect(intervalQuestion("F#3", "7M", "ascending").top).toBe("E#4");
+    expect(
+      createQuestion(fixed(5 / 7), undefined, "ascending", "F#3").top,
+    ).toBe("E#4");
+    expect(
+      createQuestion(fixed(5 / 7), undefined, "ascending", "F#3", "major", true)
+        .top,
+    ).toBe("F4");
+  });
+
+  it("gives every root and group readable names, within the samples' range", () => {
+    for (const root of TONICS) {
+      for (const octave of OCTAVES) {
+        for (const scale of SCALES) {
+          for (const { name } of SCALE_INTERVALS[scale]) {
+            const from = rootNote({ root, octave });
+            const { top } = intervalQuestion(from, name, "ascending", true);
+            const { acc, pc } = Note.get(top);
+            expect(acc.length, `${from} + ${name} = ${top}`).toBeLessThan(2);
+            expect(["E#", "B#", "Fb", "Cb"]).not.toContain(pc);
+            // C2 to B5: the samples cover them (samples/piano/README.md).
+            const midi = Note.midi(top) ?? NaN;
+            expect(midi).toBeGreaterThanOrEqual(36);
+            expect(midi).toBeLessThanOrEqual(83);
+          }
+        }
+      }
+    }
   });
 });

@@ -438,8 +438,8 @@ export function About() {
             </li>
             <li>
               <strong>Music theory from a library:</strong> Tonal works out the
-              intervals and note names, so every key is spelled the way
-              musicians expect, such as F♯ rather than G♭ in D major.
+              intervals of each scale and the note names, using the simpler name
+              where strict theory gets awkward: F rather than E♯.
             </li>
             <li>
               <strong>Logic kept apart from the screen.</strong> Questions,

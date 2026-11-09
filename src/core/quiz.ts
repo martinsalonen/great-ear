@@ -3,17 +3,17 @@ import {
   DEFAULT_KEY,
   DIRECTIONS,
   OCTAVES,
-  SCALE_TONICS,
+  TONICS,
   createQuestion,
   pickDirection,
   pickOther,
   rootNote,
-  spellTonic,
   type Direction,
   type DirectionMode,
   type IntervalName,
   type IntervalQuestion,
   type Key,
+  type Octave,
   type Scale,
 } from "./intervals";
 import { accuracy } from "./stats";
@@ -31,21 +31,20 @@ export type IntervalTallies = Record<IntervalName, IntervalTally>;
 export type Tally = Record<Direction, IntervalTallies>;
 
 /**
- * How often the key (or the octave) changes by itself: only when you change
- * it ("manual"), or after this many questions.
+ * How often the root (or the octave) changes by itself: never ("manual"), or
+ * after this many questions.
  */
 export const ROTATIONS = ["manual", 1, 5, 10, 20] as const;
 
 export type Rotation = (typeof ROTATIONS)[number];
 
 export interface Rotations {
-  /** Changes the tonic, keeping the scale. */
-  key: Rotation;
+  root: Rotation;
   octave: Rotation;
 }
 
 /** What changed by itself for the current question. */
-export type AutoChange = "key" | "octave" | "both";
+export type AutoChange = "root" | "octave" | "both";
 
 export interface AnswerResult {
   chosen: IntervalName;
@@ -59,19 +58,19 @@ export interface AnswerResult {
 export interface QuizState {
   /** Which directions new questions are asked in. */
   mode: DirectionMode;
-  /** The tonic and octave new questions start from. */
+  /** The root and octave new questions start from. */
   key: Key;
-  /** Major or (natural) minor: which intervals are asked. */
+  /** Which group of intervals is asked, named after its scale. */
   scale: Scale;
-  /** How often the key and the octave change by themselves. */
+  /** How often the root and the octave change by themselves. */
   rotation: Rotations;
   /**
-   * Questions asked in the current tonic and in the current octave,
+   * Questions asked from the current root and in the current octave,
    * counting the current question. A change starts the count again.
    */
-  askedInKey: number;
+  askedInRoot: number;
   askedInOctave: number;
-  /** Set when the current question's key or octave changed by itself. */
+  /** Set when the current question's root or octave changed by itself. */
   autoChange: AutoChange | null;
   question: IntervalQuestion;
   tally: Tally;
@@ -90,6 +89,7 @@ export function emptyTally(): Tally {
   return tally;
 }
 
+/** The quiz has no key, so notes always get their plain names. */
 function newQuestion(
   mode: DirectionMode,
   key: Key,
@@ -98,7 +98,27 @@ function newQuestion(
   previous?: IntervalName,
 ): IntervalQuestion {
   const direction = pickDirection(mode, random);
-  return createQuestion(random, previous, direction, rootNote(key), scale);
+  return createQuestion(
+    random,
+    previous,
+    direction,
+    rootNote(key),
+    scale,
+    true,
+  );
+}
+
+/**
+ * A random root in the given octave: where the app starts. `startQuiz`
+ * itself defaults to middle C, so tests can rely on it.
+ */
+export function randomKey(
+  random: () => number = Math.random,
+  octave: Octave = DEFAULT_KEY.octave,
+): Key {
+  // Nothing to avoid yet, so any of the 12.
+  const root = pickOther<Key["root"] | undefined>(TONICS, undefined, random);
+  return { root: root ?? DEFAULT_KEY.root, octave };
 }
 
 export function startQuiz(
@@ -107,16 +127,15 @@ export function startQuiz(
   key: Key = DEFAULT_KEY,
   scale: Scale = "major",
 ): QuizState {
-  const spelled = { ...key, tonic: spellTonic(key.tonic, scale) };
   return {
     mode,
-    key: spelled,
+    key,
     scale,
-    rotation: { key: "manual", octave: "manual" },
-    askedInKey: 1,
+    rotation: { root: "manual", octave: "manual" },
+    askedInRoot: 1,
     askedInOctave: 1,
     autoChange: null,
-    question: newQuestion(mode, spelled, scale, random),
+    question: newQuestion(mode, key, scale, random),
     tally: emptyTally(),
     lastResult: null,
   };
@@ -165,12 +184,11 @@ export function nextQuestion(
   state: QuizState,
   random: () => number = Math.random,
 ): QuizState {
-  const newTonic = due(state.rotation.key, state.askedInKey);
+  const newRoot = due(state.rotation.root, state.askedInRoot);
   const newOctave = due(state.rotation.octave, state.askedInOctave);
   let key = state.key;
-  if (newTonic) {
-    const tonic = pickOther(SCALE_TONICS[state.scale], key.tonic, random);
-    key = { ...key, tonic };
+  if (newRoot) {
+    key = { ...key, root: pickOther(TONICS, key.root, random) };
   }
   if (newOctave) {
     key = { ...key, octave: pickOther(OCTAVES, key.octave, random) };
@@ -178,13 +196,13 @@ export function nextQuestion(
   return {
     ...state,
     key,
-    askedInKey: newTonic ? 1 : state.askedInKey + 1,
+    askedInRoot: newRoot ? 1 : state.askedInRoot + 1,
     askedInOctave: newOctave ? 1 : state.askedInOctave + 1,
     autoChange:
-      newTonic && newOctave
+      newRoot && newOctave
         ? "both"
-        : newTonic
-          ? "key"
+        : newRoot
+          ? "root"
           : newOctave
             ? "octave"
             : null,
@@ -229,34 +247,26 @@ export function changeMode(
 }
 
 /**
- * Switches to another key (tonic or octave). The current question is in
- * the old key, so a new one replaces it, even if it was answered. The tally
- * is kept: an interval is the same skill in every key. The tonic is
- * respelled for the scale, so D♭ in a minor scale becomes C♯.
+ * Switches to another octave. The current question is in the old one, so a
+ * new one replaces it, even if it was answered. The root and the tally are
+ * kept: an interval is the same skill in every octave.
  */
-export function changeKey(
+export function changeOctave(
   state: QuizState,
-  key: Key,
+  octave: Octave,
   random: () => number = Math.random,
 ): QuizState {
-  const spelled = { ...key, tonic: spellTonic(key.tonic, state.scale) };
-  if (
-    spelled.tonic === state.key.tonic &&
-    spelled.octave === state.key.octave
-  ) {
-    return state;
-  }
+  if (octave === state.key.octave) return state;
+  const key = { ...state.key, octave };
   return {
     ...state,
-    key: spelled,
-    // A key you pick yourself starts the count again.
-    askedInKey: spelled.tonic === state.key.tonic ? state.askedInKey : 1,
-    askedInOctave:
-      spelled.octave === state.key.octave ? state.askedInOctave : 1,
+    key,
+    // An octave you pick yourself starts the count again.
+    askedInOctave: 1,
     autoChange: null,
     question: newQuestion(
       state.mode,
-      spelled,
+      key,
       state.scale,
       random,
       state.question.interval,
@@ -266,9 +276,9 @@ export function changeKey(
 }
 
 /**
- * Switches between major and minor. The tonic stays on the same piano key
- * but is respelled for the scale (D♭ major becomes C♯ minor), and a new
- * question replaces the current one, as for a new key. The tally is kept.
+ * Switches to another group of intervals (major, minor, chromatic, …). A new
+ * question from the new group replaces the current one. The root and the
+ * tally are kept.
  */
 export function changeScale(
   state: QuizState,
@@ -276,15 +286,13 @@ export function changeScale(
   random: () => number = Math.random,
 ): QuizState {
   if (scale === state.scale) return state;
-  const key = { ...state.key, tonic: spellTonic(state.key.tonic, scale) };
   return {
     ...state,
-    key,
     scale,
     autoChange: null,
     question: newQuestion(
       state.mode,
-      key,
+      state.key,
       scale,
       random,
       state.question.interval,
@@ -294,7 +302,7 @@ export function changeScale(
 }
 
 /**
- * Sets how often the key and octave change by themselves. The count starts
+ * Sets how often the root and octave change by themselves. The count starts
  * again from the current question for whichever setting changed.
  */
 export function changeRotation(
@@ -303,7 +311,7 @@ export function changeRotation(
 ): QuizState {
   const next = { ...state.rotation, ...rotation };
   if (
-    next.key === state.rotation.key &&
+    next.root === state.rotation.root &&
     next.octave === state.rotation.octave
   ) {
     return state;
@@ -311,7 +319,7 @@ export function changeRotation(
   return {
     ...state,
     rotation: next,
-    askedInKey: next.key === state.rotation.key ? state.askedInKey : 1,
+    askedInRoot: next.root === state.rotation.root ? state.askedInRoot : 1,
     askedInOctave:
       next.octave === state.rotation.octave ? state.askedInOctave : 1,
   };

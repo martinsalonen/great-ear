@@ -1,10 +1,17 @@
-import { Note } from "tonal";
+import { Interval as TonalInterval, Note, Scale as TonalScale } from "tonal";
 
 /** Every interval the quiz asks. `name` is Tonal's interval name. */
+const m2 = { name: "2m", label: "Minor 2nd", short: "m2" } as const;
 const M2 = { name: "2M", label: "Major 2nd", short: "M2" } as const;
 const m3 = { name: "3m", label: "Minor 3rd", short: "m3" } as const;
 const M3 = { name: "3M", label: "Major 3rd", short: "M3" } as const;
 const P4 = { name: "4P", label: "Perfect 4th", short: "P4" } as const;
+/**
+ * Six semitones. Named as an augmented 4th, spelled the simpler way where
+ * that gives an odd name (see `intervalQuestion`), and labelled just
+ * "Tritone", as musicians call it.
+ */
+const TT = { name: "4A", label: "Tritone", short: "TT" } as const;
 const P5 = { name: "5P", label: "Perfect 5th", short: "P5" } as const;
 const m6 = { name: "6m", label: "Minor 6th", short: "m6" } as const;
 const M6 = { name: "6M", label: "Major 6th", short: "M6" } as const;
@@ -12,39 +19,106 @@ const m7 = { name: "7m", label: "Minor 7th", short: "m7" } as const;
 const M7 = { name: "7M", label: "Major 7th", short: "M7" } as const;
 const P8 = { name: "8P", label: "Octave", short: "P8" } as const;
 
-/**
- * The intervals of a major scale: from the tonic up to each note of the
- * scale, within one octave.
- */
-export const INTERVALS = [M2, M3, P4, P5, M6, M7, P8] as const;
-
-/**
- * The intervals of a natural minor scale: the major scale with its 3rd,
- * 6th and 7th a semitone lower.
- */
-export const MINOR_INTERVALS = [M2, m3, P4, P5, m6, m7, P8] as const;
-
-/** All of them, from the smallest to the octave. */
-export const ALL_INTERVALS = [M2, m3, M3, P4, P5, m6, M6, m7, M7, P8] as const;
+/** All of them, from the smallest to the octave: every semitone, 1 to 12. */
+export const ALL_INTERVALS = [
+  m2,
+  M2,
+  m3,
+  M3,
+  P4,
+  TT,
+  P5,
+  m6,
+  M6,
+  m7,
+  M7,
+  P8,
+] as const;
 
 export type Interval = (typeof ALL_INTERVALS)[number];
 
 export type IntervalName = Interval["name"];
 
-/** Which scale the questions come from. Minor means natural minor. */
-export const SCALES = ["major", "minor"] as const;
+/**
+ * The groups of intervals to practise, named after the scale they come from:
+ * the intervals from a scale's root up to each of its notes, plus the octave.
+ * There's no key: the root is any note, and only the sizes matter.
+ * Chromatic is all 12.
+ */
+export const SCALES = [
+  "major",
+  "minor",
+  "chromatic",
+  "dorian",
+  "phrygian",
+  "lydian",
+  "mixolydian",
+  "locrian",
+  "harmonic-minor",
+  "melodic-minor",
+  "major-pentatonic",
+  "minor-pentatonic",
+  "blues",
+] as const;
 
 export type Scale = (typeof SCALES)[number];
 
-/** The intervals asked in each scale. */
-export const SCALE_INTERVALS: Record<Scale, readonly Interval[]> = {
-  major: INTERVALS,
-  minor: MINOR_INTERVALS,
+/** Each group's label, and its scale's name in Tonal. */
+export const SCALE_INFO: Record<Scale, { label: string; tonal: string }> = {
+  major: { label: "Major", tonal: "major" },
+  minor: { label: "Minor", tonal: "minor" },
+  chromatic: { label: "Chromatic", tonal: "chromatic" },
+  dorian: { label: "Dorian", tonal: "dorian" },
+  phrygian: { label: "Phrygian", tonal: "phrygian" },
+  lydian: { label: "Lydian", tonal: "lydian" },
+  mixolydian: { label: "Mixolydian", tonal: "mixolydian" },
+  locrian: { label: "Locrian", tonal: "locrian" },
+  "harmonic-minor": { label: "Harmonic minor", tonal: "harmonic minor" },
+  "melodic-minor": { label: "Melodic minor", tonal: "melodic minor" },
+  "major-pentatonic": { label: "Major pentatonic", tonal: "major pentatonic" },
+  "minor-pentatonic": { label: "Minor pentatonic", tonal: "minor pentatonic" },
+  blues: { label: "Blues", tonal: "blues" },
 };
 
 /**
- * The keys to choose from, by their tonic (the home note), spelled as
- * major keys usually are: D♭ and E♭ rather than C♯ and D♯.
+ * A scale's intervals, as the quiz names them. Tonal lists each scale's
+ * intervals from its root; they're matched to ours by size in semitones, so
+ * Tonal's diminished 5th (in Locrian and Blues) and augmented 4th (in
+ * Lydian) are both the Tritone. The unison is left out and the octave added.
+ */
+function scaleIntervals(scale: Scale): readonly Interval[] {
+  const semitones = new Set(
+    TonalScale.get(SCALE_INFO[scale].tonal).intervals.map((name) =>
+      TonalInterval.semitones(name),
+    ),
+  );
+  if (semitones.size === 0) throw new RangeError(`unknown scale: ${scale}`);
+  semitones.add(12);
+  return ALL_INTERVALS.filter((interval) =>
+    semitones.has(TonalInterval.semitones(interval.name)),
+  );
+}
+
+/** The intervals asked for each group, smallest first. */
+export const SCALE_INTERVALS = Object.fromEntries(
+  SCALES.map((scale) => [scale, scaleIntervals(scale)]),
+) as Record<Scale, readonly Interval[]>;
+
+/**
+ * The intervals of a major scale: from its root up to each note of the
+ * scale, within one octave.
+ */
+export const INTERVALS = SCALE_INTERVALS.major;
+
+/**
+ * The intervals of a natural minor scale: the major scale with its 3rd,
+ * 6th and 7th a semitone lower.
+ */
+export const MINOR_INTERVALS = SCALE_INTERVALS.minor;
+
+/**
+ * The 12 notes a question can start from, spelled as notes usually are:
+ * D♭ and E♭ rather than C♯ and D♯.
  */
 export const TONICS = [
   "C",
@@ -61,75 +135,39 @@ export const TONICS = [
   "B",
 ] as const;
 
-/**
- * The same 12 tonics, spelled as minor keys usually are: C♯ and G♯ minor
- * rather than D♭ and A♭ minor, which would need double flats.
- */
-export const MINOR_TONICS = [
-  "C",
-  "C#",
-  "D",
-  "Eb",
-  "E",
-  "F",
-  "F#",
-  "G",
-  "G#",
-  "A",
-  "Bb",
-  "B",
-] as const;
-
-export type Tonic = (typeof TONICS)[number] | (typeof MINOR_TONICS)[number];
-
-/** The tonics to choose from in each scale. */
-export const SCALE_TONICS: Record<Scale, readonly Tonic[]> = {
-  major: TONICS,
-  minor: MINOR_TONICS,
-};
+export type Tonic = (typeof TONICS)[number];
 
 /**
- * The tonic spelled for the scale: the same piano key, but D♭ major
- * becomes C♯ minor, and G♯ minor becomes A♭ major.
- */
-export function spellTonic(tonic: Tonic, scale: Scale): Tonic {
-  const chroma = Note.chroma(tonic);
-  const spelled = SCALE_TONICS[scale].find((t) => Note.chroma(t) === chroma);
-  if (!spelled) throw new RangeError(`not a tonic: ${tonic}`);
-  return spelled;
-}
-
-/**
- * The octaves the tonic can be in. Octave 4 starts at middle C; the lowest
- * tonic is C2 and the highest note asked is B5, an octave above B4.
+ * The octaves the root can be in. Octave 4 starts at middle C; the lowest
+ * root is C2 and the highest note asked is B5, an octave above B4.
  */
 export const OCTAVES = [2, 3, 4] as const;
 
 export type Octave = (typeof OCTAVES)[number];
 
 /**
- * Where questions start: the tonic and its octave. Whether the key is
- * major or minor is the quiz's `Scale`.
+ * Where questions start: the root note and its octave. The quiz picks the
+ * root; there's no key.
  */
 export interface Key {
-  tonic: Tonic;
+  root: Tonic;
   octave: Octave;
 }
 
-/** Where the quiz starts: C, from middle C (in C major, by default). */
-export const DEFAULT_KEY: Key = { tonic: "C", octave: 4 };
+/** Middle C: the default for functions given no root. */
+export const DEFAULT_KEY: Key = { root: "C", octave: 4 };
 
-/** The tonic with its octave, e.g. "G3". */
+/** The root with its octave, e.g. "G3". */
 export function rootNote(key: Key): string {
-  return `${key.tonic}${key.octave}`;
+  return `${key.root}${key.octave}`;
 }
 
-/** The root of the default key, middle C. */
+/** Middle C, as a note. */
 export const ROOT = rootNote(DEFAULT_KEY);
 
 /**
- * Which way the melody goes: up from C4 to the other note, or from the
- * other note down to C4.
+ * Which way the melody goes: up from the root to the other note, or from
+ * the other note down to the root.
  */
 export const DIRECTIONS = ["ascending", "descending"] as const;
 
@@ -139,7 +177,7 @@ export type Direction = (typeof DIRECTIONS)[number];
 export type DirectionMode = Direction | "both";
 
 export interface IntervalQuestion {
-  /** The lower note, the key's tonic, e.g. "C4". */
+  /** The lower note, the root, e.g. "C4". */
   root: string;
   /** The higher note, e.g. "E4". */
   top: string;
@@ -166,7 +204,7 @@ function draw(random: () => number): number {
 
 /**
  * Picks one of `items` at random, never `current`. Used to move to another
- * key or octave.
+ * root or octave.
  */
 export function pickOther<T>(
   items: readonly T[],
@@ -192,7 +230,7 @@ export function pickDirection(
 }
 
 /**
- * Picks a random interval of the scale and builds the question for it, in
+ * Picks a random interval of the scale group and builds the question for it, in
  * the given direction and from the given root. The interval asked just before
  * (`previous`) is never picked again straight away, whichever direction it
  * went.
@@ -206,27 +244,45 @@ export function createQuestion(
   direction: Direction = "ascending",
   root: string = ROOT,
   scale: Scale = "major",
+  plain = false,
 ): IntervalQuestion {
   const choices = SCALE_INTERVALS[scale].filter(
     (interval) => interval.name !== previous,
   );
   const picked = choices[Math.floor(draw(random) * choices.length)];
   if (!picked) throw new RangeError("no interval to pick");
-  return intervalQuestion(root, picked.name, direction);
+  return intervalQuestion(root, picked.name, direction, plain);
+}
+
+/**
+ * Whether a note's name is hard to read: a double sharp or flat, or E♯, B♯,
+ * F♭ or C♭.
+ */
+function awkward(note: string): boolean {
+  const { acc, pc } = Note.get(note);
+  return acc.length > 1 || ["E#", "B#", "Fb", "Cb"].includes(pc);
 }
 
 /**
  * The question for one given interval, from `root` in `direction`. After an
  * answer, the quiz plays these so you can hear the other intervals from the
  * same note and compare them with the one asked.
+ *
+ * The top note is spelled by the interval, as music theory does in a key:
+ * F♯ up a major 7th is E♯. With `plain`, which the quiz uses because it has
+ * no key, a hard-to-read name (a double flat or sharp, E♯, B♯, F♭ or C♭) is
+ * replaced by the simpler name of the same note: F, and D♭ up a minor 2nd is
+ * D rather than E𝄫. The sound is the same either way.
  */
 export function intervalQuestion(
   root: string,
   interval: IntervalName,
   direction: Direction,
+  plain = false,
 ): IntervalQuestion {
-  const top = Note.transpose(root, interval);
-  if (!top)
+  const strict = Note.transpose(root, interval);
+  if (!strict)
     throw new RangeError(`Tonal couldn't transpose ${root} by ${interval}`);
+  const top = plain && awkward(strict) ? Note.simplify(strict) : strict;
   return { root, top, interval, direction };
 }

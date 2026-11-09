@@ -26,7 +26,7 @@ These files are the MP3 versions from Tone.js's sample collection: [`Tonejs/audi
 
 **Format:** MP3, 128 kbit/s, 44.1 kHz, joint stereo, about 1.3 MB in all. The shortest, `C6.mp3`, lasts about 1.75 s, longer than a 0.9 s note and its 0.4 s release.
 
-**Range:** the original recordings are sampled every minor third. `Tone.Sampler` plays the notes in between by repitching the nearest sample, never more than 1.5 semitones. The quiz's notes run from C2 (the lowest tonic) to B5 (an octave above the highest tonic, B4), so these files cover C2 to C6.
+**Range:** the original recordings are sampled every minor third. `Tone.Sampler` plays the notes in between by repitching the nearest sample, never more than 1.5 semitones. The quiz's notes run from C2 (the lowest root) to B5 (an octave above the highest root, B4), so these files cover C2 to C6.
 
 **Adding more:** `src/audio/piano.ts` picks up every `*.mp3` in this folder, named by note with `s` for a sharp (`Ds4.mp3` is D♯4). Take the file from the same commit, check it matches Tone's published copy, and add its row here.
 
