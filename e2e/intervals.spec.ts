@@ -343,7 +343,13 @@ test("asks the groups behind More: Chromatic, Blues, and back", async ({
 
   await more.selectOption({ label: "Chromatic" });
   await expect(page.getByText(/^Settings Chromatic · /)).toBeVisible();
-  await expect(page.getByText(/^Chromatic: 12 intervals, m2 /)).toBeVisible();
+  // All 12 can be practised, from the smallest, and all are on.
+  const chips = page
+    .getByRole("group", { name: "Practise" })
+    .getByRole("checkbox");
+  await expect(chips).toHaveCount(12);
+  await expect(chips.first()).toHaveAccessibleName("Minor 2nd");
+  for (const chip of await chips.all()) await expect(chip).toBeChecked();
   await expect(page.getByRole("radio", { name: "Major" })).not.toBeChecked();
   // All 12, from the smallest to the octave.
   await expect(answers).toHaveText([
@@ -384,6 +390,68 @@ test("asks the groups behind More: Chromatic, Blues, and back", async ({
   await expect(answers).toHaveCount(7);
   await expect(more).toHaveValue("");
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  expect(errors).toEqual([]);
+});
+
+test("practises only the chosen intervals, and remembers them", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const chip = (name: string) =>
+    page
+      .getByRole("group", { name: "Practise" })
+      .getByRole("checkbox", { name, exact: true });
+  await expect(page.getByRole("button", { name: "All" })).toBeHidden();
+
+  // Only the 4th and 5th.
+  for (const name of [
+    "Major 2nd",
+    "Major 3rd",
+    "Major 6th",
+    "Major 7th",
+    "Octave",
+  ]) {
+    await chip(name).uncheck();
+  }
+  await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
+  await expect(page.locator(".settings-summary")).toHaveText(
+    /^Major \(P4 P5\) · /,
+  );
+  // At least two stay on.
+  await expect(chip("Perfect 4th")).toBeChecked();
+  await expect(chip("Perfect 4th")).toBeDisabled();
+  await expect(chip("Perfect 5th")).toBeDisabled();
+  await expect(chip("Octave")).toBeEnabled();
+
+  // Every question asks one of them.
+  const feedback = page.getByText(/^(Correct|Not quite):/);
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("button", { name: i ? "Replay" : "Play" }).click();
+    await answers.first().click();
+    await expect(feedback).toHaveText(/(it was|Correct:) Perfect (4th|5th) /);
+    await page.getByRole("button", { name: "Next" }).click();
+  }
+
+  // Minor has both: the choice carries over. And it's remembered.
+  await page.getByRole("radio", { name: "Minor" }).check();
+  await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
+  await page.reload();
+  await expect(page.locator(".settings-summary")).toHaveText(
+    /^Minor \(P4 P5\) · /,
+  );
+  await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
+
+  // All of the group again.
+  await page.getByRole("button", { name: "All" }).click();
+  await expect(answers).toHaveCount(7);
+  await expect(page.getByRole("button", { name: "All" })).toBeHidden();
 
   expect(errors).toEqual([]);
 });

@@ -74,6 +74,22 @@ describe("createQuestion", () => {
     }
   });
 
+  it("picks from the given intervals, and repeats only with two", () => {
+    const [, , , M3, , , P5, , , , , P8] = ALL_INTERVALS;
+    const three = [M3, P5, P8];
+    // 3M was asked last: the other two are left.
+    expect(createQuestion(fixed(0), "3M", "ascending", "C4", three)).toEqual({
+      root: "C4",
+      top: "G4",
+      interval: "5P",
+      direction: "ascending",
+    });
+    // With two, the last one can come again.
+    expect(
+      createQuestion(fixed(0), "3M", "ascending", "C4", [M3, P5]).interval,
+    ).toBe("3M");
+  });
+
   it("rejects random values outside [0, 1)", () => {
     expect(() => createQuestion(fixed(1))).toThrow(RangeError);
     expect(() => createQuestion(fixed(-0.1))).toThrow(RangeError);

@@ -520,6 +520,92 @@ button.tonal:not(:disabled):active {
   color: var(--on-var);
 }
 
+/*
+ * The group's intervals as chips, to practise only some. On: tinted, bold
+ * and outlined, like a chosen segment; off: just an outline. The checkbox
+ * itself is invisible but covers its chip, as in the segments.
+ */
+.interval-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+/* On a line of its own, so the chips line up under each other. */
+.chips-label {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+  color: var(--on-var);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--outline-var);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--on-var);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: color-mix(in srgb, var(--surface), var(--on) 6%);
+}
+
+.chip:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* One of the last two on: it stays on, so it doesn't look tappable. */
+.chip:has(input:disabled) {
+  cursor: default;
+}
+
+.chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.chips-all {
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented:disabled .chip {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .segmented:disabled .segments label {
   opacity: 0.45;
   cursor: default;

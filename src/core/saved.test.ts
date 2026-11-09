@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_KEY } from "./intervals";
 import {
   answerQuestion,
+  changeIntervals,
   changeRotation,
   changeScale,
   changeSound,
@@ -133,6 +134,28 @@ describe("toSaved and fromSaved", () => {
       answered: 6,
       correct: 5,
     });
+  });
+
+  it("keep the chosen intervals, checked against the group", () => {
+    const chosen = changeIntervals(practised(), ["2M", "4P", "5P"], fixed(0));
+    expect(chosen.chosen).toEqual(["2M", "4P", "5P"]);
+    const saved = throughStorage(toSaved(chosen)) as {
+      settings: Record<string, unknown>;
+    };
+    expect(fromSaved(saved, fixed(0))?.chosen).toEqual(["2M", "4P", "5P"]);
+    // A new question from the chosen ones.
+    expect(["2M", "4P", "5P"]).toContain(
+      fromSaved(saved, fixed(0.99))?.question.interval,
+    );
+
+    // Unknown names are dropped; Dorian has no major 3rd.
+    saved.settings.intervals = ["4P", "H9", "3M", "5P", 7];
+    expect(fromSaved(saved)?.chosen).toEqual(["4P", "5P"]);
+    // Fewer than two, not a list, or missing (an older save): all of it.
+    for (const intervals of [["4P"], "4P 5P", undefined]) {
+      saved.settings.intervals = intervals;
+      expect(fromSaved(saved)?.chosen).toBeNull();
+    }
   });
 
   it("fall back to middle C, or the key given, without settings", () => {

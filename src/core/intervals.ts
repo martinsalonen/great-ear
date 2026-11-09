@@ -246,10 +246,12 @@ export function pickDirection(
 }
 
 /**
- * Picks a random interval of the scale group and builds the question for it, in
- * the given direction and from the given root. The interval asked just before
- * (`previous`) is never picked again straight away, whichever direction it
- * went.
+ * Picks a random interval of the scale group, or of the given intervals, and
+ * builds the question for it, in the given direction and from the given
+ * root. The interval asked just before (`previous`) isn't picked again
+ * straight away, whichever direction it went, unless there are only two to
+ * pick from: then they would simply take turns, and you could tell the
+ * answer without listening.
  *
  * `random` must return a number in [0, 1), like Math.random; tests pass a
  * fixed function so the pick is predictable.
@@ -259,12 +261,14 @@ export function createQuestion(
   previous?: IntervalName,
   direction: Way = "ascending",
   root: string = ROOT,
-  scale: Scale = "major",
+  scale: Scale | readonly Interval[] = "major",
   plain = false,
 ): IntervalQuestion {
-  const choices = SCALE_INTERVALS[scale].filter(
-    (interval) => interval.name !== previous,
-  );
+  const from = typeof scale === "string" ? SCALE_INTERVALS[scale] : scale;
+  const choices =
+    from.length > 2
+      ? from.filter((interval) => interval.name !== previous)
+      : from;
   const picked = choices[Math.floor(draw(random) * choices.length)];
   if (!picked) throw new RangeError("no interval to pick");
   return intervalQuestion(root, picked.name, direction, plain);

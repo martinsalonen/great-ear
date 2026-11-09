@@ -2,6 +2,7 @@ import {
   ALL_INTERVALS,
   DEFAULT_KEY,
   OCTAVES,
+  SCALE_INTERVALS,
   TONICS,
   WAYS,
   createQuestion,
@@ -9,6 +10,7 @@ import {
   pickOther,
   rootNote,
   type DirectionMode,
+  type Interval,
   type IntervalName,
   type IntervalQuestion,
   type Key,
@@ -68,6 +70,11 @@ export interface QuizState {
   key: Key;
   /** Which group of intervals is asked, named after its scale. */
   scale: Scale;
+  /**
+   * The intervals picked from the group to practise, smallest first, or
+   * null for all of it. Always at least two, and never the whole group.
+   */
+  chosen: readonly IntervalName[] | null;
   /** How often the root and the octave change by themselves. */
   rotation: Rotations;
   /**
@@ -95,6 +102,35 @@ export function emptyTally(): Tally {
   return tally;
 }
 
+/** The fewest intervals you can practise: with one, there's no question. */
+export const MIN_CHOSEN = 2;
+
+/** The intervals asked: the chosen ones, or the whole group. */
+export function askedIntervals(
+  scale: Scale,
+  chosen: readonly IntervalName[] | null,
+): readonly Interval[] {
+  const group = SCALE_INTERVALS[scale];
+  return chosen ? group.filter(({ name }) => chosen.includes(name)) : group;
+}
+
+/**
+ * A choice of intervals as `QuizState.chosen` keeps it, for the group: the
+ * group's intervals among `names`, smallest first. The whole group, or
+ * fewer than two, is null: all of the group is asked.
+ */
+export function fitChoice(
+  scale: Scale,
+  names: readonly IntervalName[] | null,
+): readonly IntervalName[] | null {
+  if (!names) return null;
+  const group = SCALE_INTERVALS[scale];
+  const kept = group
+    .filter(({ name }) => names.includes(name))
+    .map(({ name }) => name);
+  return kept.length < MIN_CHOSEN || kept.length === group.length ? null : kept;
+}
+
 /**
  * A harmonic question has no direction to pick. The quiz has no key, so
  * notes always get their plain names.
@@ -102,7 +138,7 @@ export function emptyTally(): Tally {
 function newQuestion(
   mode: DirectionMode,
   key: Key,
-  scale: Scale,
+  intervals: readonly Interval[],
   random: () => number,
   previous?: IntervalName,
   sound: Sound = "melodic",
@@ -114,7 +150,7 @@ function newQuestion(
     previous,
     direction,
     rootNote(key),
-    scale,
+    intervals,
     true,
   );
 }
@@ -138,17 +174,27 @@ export function startQuiz(
   key: Key = DEFAULT_KEY,
   scale: Scale = "major",
   sound: Sound = "melodic",
+  chosen: readonly IntervalName[] | null = null,
 ): QuizState {
+  const picked = fitChoice(scale, chosen);
   return {
     sound,
     mode,
     key,
     scale,
+    chosen: picked,
     rotation: { root: "manual", octave: "manual" },
     askedInRoot: 1,
     askedInOctave: 1,
     autoChange: null,
-    question: newQuestion(mode, key, scale, random, undefined, sound),
+    question: newQuestion(
+      mode,
+      key,
+      askedIntervals(scale, picked),
+      random,
+      undefined,
+      sound,
+    ),
     tally: emptyTally(),
     lastResult: null,
   };
@@ -222,7 +268,7 @@ export function nextQuestion(
     question: newQuestion(
       state.mode,
       key,
-      state.scale,
+      askedIntervals(state.scale, state.chosen),
       random,
       state.question.interval,
       state.sound,
@@ -257,7 +303,7 @@ export function changeMode(
     question: newQuestion(
       mode,
       state.key,
-      state.scale,
+      askedIntervals(state.scale, state.chosen),
       random,
       state.question.interval,
     ),
@@ -283,7 +329,7 @@ export function changeSound(
     question: newQuestion(
       state.mode,
       state.key,
-      state.scale,
+      askedIntervals(state.scale, state.chosen),
       random,
       state.question.interval,
       sound,
@@ -313,7 +359,7 @@ export function changeOctave(
     question: newQuestion(
       state.mode,
       key,
-      state.scale,
+      askedIntervals(state.scale, state.chosen),
       random,
       state.question.interval,
       state.sound,
@@ -326,6 +372,11 @@ export function changeOctave(
  * Switches to another group of intervals (major, minor, chromatic, …). A new
  * question from the new group replaces the current one. The root and the
  * tally are kept.
+ *
+ * A choice of intervals carries over where it can: the ones the new group
+ * also has stay chosen, so the 4th and 5th of Major stay the 4th and 5th in
+ * Minor. If fewer than two are left, or nothing was left out, the new
+ * group is asked whole.
  */
 export function changeScale(
   state: QuizState,
@@ -333,20 +384,75 @@ export function changeScale(
   random: () => number = Math.random,
 ): QuizState {
   if (scale === state.scale) return state;
+  const chosen = fitChoice(scale, state.chosen);
   return {
     ...state,
     scale,
+    chosen,
     autoChange: null,
     question: newQuestion(
       state.mode,
       state.key,
-      scale,
+      askedIntervals(scale, chosen),
       random,
       state.question.interval,
       state.sound,
     ),
     lastResult: null,
   };
+}
+
+/**
+ * Practises only some of the group's intervals, or all of it with null.
+ * Fewer than two can't be chosen: the state is returned unchanged. The
+ * current question stays if its interval is still asked; otherwise a new
+ * one replaces it. The tally is kept.
+ */
+export function changeIntervals(
+  state: QuizState,
+  names: readonly IntervalName[] | null,
+  random: () => number = Math.random,
+): QuizState {
+  const chosen = fitChoice(state.scale, names);
+  if (chosen === null && names !== null) {
+    // Fewer than two, or the whole group: only the whole group is allowed.
+    const group = SCALE_INTERVALS[state.scale];
+    const all = group.every(({ name }) => names.includes(name));
+    if (!all) return state;
+  }
+  if (String(chosen) === String(state.chosen)) return state;
+  const asked = askedIntervals(state.scale, chosen);
+  if (asked.some(({ name }) => name === state.question.interval)) {
+    return { ...state, chosen };
+  }
+  return {
+    ...state,
+    chosen,
+    autoChange: null,
+    question: newQuestion(
+      state.mode,
+      state.key,
+      asked,
+      random,
+      state.question.interval,
+      state.sound,
+    ),
+    lastResult: null,
+  };
+}
+
+/**
+ * Turns one of the group's intervals on or off. At least two stay on:
+ * turning off one of the last two changes nothing.
+ */
+export function toggleInterval(
+  state: QuizState,
+  name: IntervalName,
+  random: () => number = Math.random,
+): QuizState {
+  const on = askedIntervals(state.scale, state.chosen).map((i) => i.name);
+  const next = on.includes(name) ? on.filter((n) => n !== name) : [...on, name];
+  return changeIntervals(state, next, random);
 }
 
 /**

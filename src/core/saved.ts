@@ -7,6 +7,7 @@ import {
   TONICS,
   WAYS,
   type DirectionMode,
+  type IntervalName,
   type Key,
 } from "./intervals";
 import {
@@ -31,6 +32,8 @@ export interface SavedQuiz {
     sound: QuizState["sound"];
     mode: DirectionMode;
     scale: QuizState["scale"];
+    /** The intervals picked from the group, or null for all of it. */
+    intervals: QuizState["chosen"];
     key: Key;
     rotation: Rotations;
   };
@@ -49,6 +52,7 @@ export function toSaved(state: QuizState): SavedQuiz {
       sound: state.sound,
       mode: state.mode,
       scale: state.scale,
+      intervals: state.chosen,
       key: state.key,
       rotation: state.rotation,
     },
@@ -72,6 +76,17 @@ function count(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : 0;
+}
+
+/**
+ * The saved choice of intervals: the known names in it, or null for all.
+ * Saves from before it existed have none, so they ask the whole group.
+ */
+function savedChoice(data: unknown): IntervalName[] | null {
+  if (!Array.isArray(data)) return null;
+  return ALL_INTERVALS.filter(({ name }) => data.includes(name)).map(
+    ({ name }) => name,
+  );
 }
 
 /** Every interval and way from the save, each count checked; 0 otherwise. */
@@ -123,6 +138,8 @@ export function fromSaved(
     key,
     oneOf(field(settings, "scale"), SCALES, "major"),
     oneOf(field(settings, "sound"), SOUNDS, "melodic"),
+    // Checked against the group: see fitChoice.
+    savedChoice(field(settings, "intervals")),
   );
   return { ...state, rotation, tally: savedTally(field(data, "tally")) };
 }

@@ -18,6 +18,8 @@ import {
 } from "../core/intervals";
 import {
   answerQuestion,
+  askedIntervals,
+  changeIntervals,
   changeMode,
   changeOctave,
   changeRotation,
@@ -27,7 +29,9 @@ import {
   randomKey,
   resetTally,
   ROTATIONS,
+  MIN_CHOSEN,
   startQuiz,
+  toggleInterval,
   totals,
   type IntervalTally,
   type QuizState,
@@ -204,11 +208,18 @@ function playingText(
 /** The groups behind "More ▾": all but major and minor, chromatic first. */
 const MORE_SCALES = SCALES.filter((s) => s !== "major" && s !== "minor");
 
-/** "Major: 7 intervals, M2 M3 P4 P5 M6 M7 P8": what a group asks. */
-function scaleHint(scale: Scale): string {
-  const intervals = SCALE_INTERVALS[scale];
-  const names = intervals.map((i) => i.short).join(" ");
-  return `${SCALE_INFO[scale].label}: ${intervals.length} intervals, ${names}`;
+/**
+ * "Major" or, with only some chosen, "Major (P4 P5)"; with more than four,
+ * "Major (5 of 7)", to keep the line short.
+ */
+function scaleSummary(scale: Scale, chosen: QuizState["chosen"]): string {
+  const label = SCALE_INFO[scale].label;
+  if (!chosen) return label;
+  const names = askedIntervals(scale, chosen).map((i) => i.short);
+  const of = SCALE_INTERVALS[scale].length;
+  return names.length > 4
+    ? `${label} (${names.length} of ${of})`
+    : `${label} (${names.join(" ")})`;
 }
 
 /**
@@ -217,17 +228,29 @@ function scaleHint(scale: Scale): string {
  * Minor are radio buttons; the menu is a select labelled "More scales". With
  * nothing chosen in it, its value is the empty placeholder, so picking any
  * group, Chromatic included, always counts as a change.
+ *
+ * Under it, the group's intervals as chips, to practise only some of them:
+ * checkboxes, labelled with the short names to fit a phone, and named in
+ * full for screen readers. The last two on can't be turned off.
  */
 function ScaleControl({
   value,
+  chosen,
   onChange,
+  onToggle,
+  onAll,
   disabled,
 }: {
   value: Scale;
+  chosen: QuizState["chosen"];
   onChange: (scale: Scale) => void;
+  onToggle: (interval: IntervalName) => void;
+  onAll: () => void;
   disabled: boolean;
 }) {
   const more = value !== "major" && value !== "minor";
+  const on = askedIntervals(value, chosen);
+  const lastOnes = on.length <= MIN_CHOSEN;
   return (
     <fieldset className="segmented scale-control" disabled={disabled}>
       <legend>Intervals</legend>
@@ -267,7 +290,31 @@ function ScaleControl({
           </span>
         </label>
       </div>
-      <p className="segmented-hint">{scaleHint(value)}</p>
+      <div className="interval-chips" role="group" aria-label="Practise">
+        <span className="chips-label" aria-hidden="true">
+          Practise
+        </span>
+        {SCALE_INTERVALS[value].map((interval) => {
+          const checked = on.includes(interval);
+          return (
+            <label key={interval.name} className="chip">
+              <input
+                type="checkbox"
+                aria-label={interval.label}
+                checked={checked}
+                disabled={checked && lastOnes}
+                onChange={() => onToggle(interval.name)}
+              />
+              {interval.short}
+            </label>
+          );
+        })}
+        {chosen && (
+          <button type="button" className="chips-all" onClick={onAll}>
+            All
+          </button>
+        )}
+      </div>
     </fieldset>
   );
 }
@@ -379,6 +426,18 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
+  function toggle(interval: IntervalName) {
+    const state = toggleInterval(quiz, interval);
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
+  function chooseAll() {
+    const state = changeIntervals(quiz, null);
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
   function changeRotationTo(rotation: Partial<Rotations>) {
     setQuiz(changeRotation(quiz, rotation));
   }
@@ -400,8 +459,8 @@ export function IntervalQuiz() {
     void play(state.question);
   }
 
-  const { sound, mode, key, scale, rotation, autoChange } = quiz;
-  const asking = SCALE_INTERVALS[scale];
+  const { sound, mode, key, scale, chosen, rotation, autoChange } = quiz;
+  const asking = askedIntervals(scale, chosen);
   const { question, tally, lastResult } = quiz;
   // The stats show a column for each way of playing that's being practised
   // or has answers. Melodic practice keeps both directions, as before;
@@ -424,11 +483,11 @@ export function IntervalQuiz() {
         : octaveNews
           ? `New octave: ${key.octave}.`
           : null;
-  // The stats show the current scale's intervals, and any other interval
-  // answered earlier in the session.
+  // The stats show the current group's intervals, including any turned off,
+  // and any other interval answered earlier.
   const statsRows = ALL_INTERVALS.filter(
     (interval) =>
-      asking.includes(interval) ||
+      SCALE_INTERVALS[scale].includes(interval) ||
       WAYS.some((direction) => tally[direction][interval.name].answered),
   );
   const total = totals(tally);
@@ -449,7 +508,7 @@ export function IntervalQuiz() {
         <summary>
           Settings{" "}
           <span className="settings-summary">
-            {SCALE_INFO[scale].label} · octave {key.octave} ·{" "}
+            {scaleSummary(scale, chosen)} · octave {key.octave} ·{" "}
             {sound === "harmonic" ? "harmonic" : MODE_SUMMARY[mode]}
           </span>
         </summary>
@@ -474,7 +533,14 @@ export function IntervalQuiz() {
           />
         )}
 
-        <ScaleControl value={scale} onChange={changeScaleTo} disabled={busy} />
+        <ScaleControl
+          value={scale}
+          chosen={chosen}
+          onChange={changeScaleTo}
+          onToggle={toggle}
+          onAll={chooseAll}
+          disabled={busy}
+        />
 
         {/* Side by side where they fit, one under the other on a phone. */}
         <div className="settings-row">

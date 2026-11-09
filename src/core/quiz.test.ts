@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_KEY } from "./intervals";
+import { DEFAULT_KEY, SCALE_INTERVALS } from "./intervals";
 import {
   answerQuestion,
+  askedIntervals,
   changeMode,
   changeOctave,
   changeRotation,
   changeScale,
+  changeIntervals,
   changeSound,
   emptyTally,
   intervalAccuracy,
   nextQuestion,
   randomKey,
   startQuiz,
+  toggleInterval,
   totals,
 } from "./quiz";
 
@@ -538,5 +541,95 @@ describe("harmonic intervals", () => {
     const changed = changeMode(harmonic, "descending", fixed(0.5));
     expect(changed.mode).toBe("descending");
     expect(changed.question).toBe(harmonic.question);
+  });
+});
+
+describe("choosing intervals", () => {
+  /** Major with only the 4th and 5th on. */
+  const fourthAndFifth = () =>
+    changeIntervals(startQuiz(fixed(2 / 7)), ["4P", "5P"], fixed(0)); // 4P
+
+  it("asks the whole group at first", () => {
+    const state = startQuiz();
+    expect(state.chosen).toBeNull();
+    expect(askedIntervals(state.scale, state.chosen)).toBe(
+      SCALE_INTERVALS.major,
+    );
+  });
+
+  it("turns an interval off and on again", () => {
+    let state = startQuiz(fixed(0)); // 2M
+    state = toggleInterval(state, "7M");
+    expect(state.chosen).toEqual(["2M", "3M", "4P", "5P", "6M", "8P"]);
+    // Back on: the whole group again.
+    state = toggleInterval(state, "7M");
+    expect(state.chosen).toBeNull();
+  });
+
+  it("asks only the chosen intervals", () => {
+    let state = fourthAndFifth();
+    expect(state.chosen).toEqual(["4P", "5P"]);
+    for (let i = 0; i < 20; i++) {
+      state = nextQuestion(state, fixed((i % 10) / 10));
+      expect(["4P", "5P"]).toContain(state.question.interval);
+    }
+  });
+
+  it("can ask the same one twice in a row when only two are on", () => {
+    // With two, never repeating would make them take turns.
+    const state = nextQuestion(fourthAndFifth(), fixed(0));
+    expect(state.question.interval).toBe("4P");
+  });
+
+  it("keeps at least two on", () => {
+    const state = fourthAndFifth();
+    expect(toggleInterval(state, "4P")).toBe(state);
+    expect(changeIntervals(state, ["5P"])).toBe(state);
+    expect(changeIntervals(state, [])).toBe(state);
+  });
+
+  it("ignores intervals the group doesn't have", () => {
+    const state = fourthAndFifth();
+    expect(toggleInterval(state, "4A")).toBe(state);
+    expect(changeIntervals(state, ["4P", "5P", "4A"])).toBe(state);
+  });
+
+  it("keeps the question if it's still asked, and replaces it if not", () => {
+    const state = fourthAndFifth(); // asking 4P
+    const answered = answerQuestion(state, "4P");
+    const kept = toggleInterval(answered, "8P");
+    expect(kept.question).toBe(answered.question);
+    expect(kept.lastResult).toBe(answered.lastResult);
+
+    const replaced = changeIntervals(answered, ["5P", "8P"], fixed(0));
+    expect(replaced.question.interval).toBe("5P");
+    expect(replaced.lastResult).toBeNull();
+    // The tally stays.
+    expect(totals(replaced.tally)).toEqual({ answered: 1, correct: 1 });
+  });
+
+  it("goes back to the whole group with null", () => {
+    expect(changeIntervals(fourthAndFifth(), null).chosen).toBeNull();
+  });
+
+  it("carries the choice to another group where it can", () => {
+    // The 4th and 5th are in minor too.
+    expect(changeScale(fourthAndFifth(), "minor", fixed(0)).chosen).toEqual([
+      "4P",
+      "5P",
+    ]);
+    // Minor has no major 3rd: only the 5th would be left, so all of minor.
+    const thirdAndFifth = changeIntervals(startQuiz(), ["3M", "5P"]);
+    expect(changeScale(thirdAndFifth, "minor").chosen).toBeNull();
+    // Nothing left out of Major: all 12 of Chromatic.
+    expect(changeScale(startQuiz(), "chromatic").chosen).toBeNull();
+    // A few of Chromatic: those Blues has too.
+    const some = changeIntervals(changeScale(startQuiz(), "chromatic"), [
+      "2m",
+      "3m",
+      "4A",
+      "5P",
+    ]);
+    expect(changeScale(some, "blues").chosen).toEqual(["3m", "4A", "5P"]);
   });
 });
