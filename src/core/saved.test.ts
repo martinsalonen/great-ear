@@ -6,11 +6,13 @@ import {
   changeRotation,
   changeScale,
   changeSound,
+  changeStep,
   resetTally,
+  setProgressive,
   startQuiz,
   totals,
 } from "./quiz";
-import { SAVED_VERSION, fromSaved, toSaved } from "./saved";
+import { SAVED_VERSION, fromSaved, toSaved, type SavedQuiz } from "./saved";
 
 const fixed = (value: number) => () => value;
 
@@ -160,6 +162,65 @@ describe("toSaved and fromSaved", () => {
 
   it("fall back to middle C, or the key given, without settings", () => {
     expect(fromSaved({ version: SAVED_VERSION })?.key).toEqual(DEFAULT_KEY);
+  });
+});
+
+describe("progressive practice in the save", () => {
+  it("keeps the switch and each group's step and recent answers", () => {
+    let state = setProgressive(startQuiz(fixed(0)), true, fixed(0));
+    state = changeStep(state, 3, fixed(0));
+    state = answerQuestion(state, state.question.interval);
+    const restored = fromSaved(
+      JSON.parse(JSON.stringify(toSaved(state))),
+      fixed(0),
+    );
+    expect(restored?.progressive).toBe(true);
+    expect(restored?.progress).toEqual(state.progress);
+    expect(restored?.chosen).toEqual(["3M", "4P", "5P", "8P"]);
+  });
+
+  it("loads a save from before it at step 1, switched off", () => {
+    const saved = toSaved(startQuiz(fixed(0))) as Partial<SavedQuiz>;
+    delete saved.progress;
+    const old = {
+      ...saved,
+      settings: { ...saved.settings, progressive: undefined },
+    };
+    const restored = fromSaved(JSON.parse(JSON.stringify(old)), fixed(0));
+    expect(restored?.progressive).toBe(false);
+    expect(restored?.progress).toEqual({});
+  });
+
+  it("keeps only sensible steps and answers", () => {
+    const saved = {
+      ...toSaved(startQuiz(fixed(0))),
+      progress: {
+        major: {
+          ascending: {
+            step: 99,
+            newest: 3,
+            recent: [
+              { interval: "3M", correct: true },
+              { interval: "6m", correct: true }, // not in Major
+              { interval: "5P", correct: "yes" },
+              "junk",
+            ],
+          },
+          descending: { step: 0 },
+          sideways: { step: 2 },
+        },
+        nonsense: { ascending: { step: 2 } },
+      },
+    };
+    expect(fromSaved(saved, fixed(0))?.progress).toEqual({
+      major: {
+        ascending: {
+          step: 6,
+          newest: 3,
+          recent: [{ interval: "3M", correct: true }],
+        },
+      },
+    });
   });
 });
 

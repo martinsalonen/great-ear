@@ -25,12 +25,15 @@ import {
   changeRotation,
   changeScale,
   changeSound,
+  changeStep,
+  currentProgress,
   nextQuestion,
   randomKey,
   resetTally,
   ROTATIONS,
   MIN_CHOSEN,
   startQuiz,
+  setProgressive,
   toggleInterval,
   totals,
   type IntervalTally,
@@ -47,6 +50,7 @@ import {
 } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { fromSaved, toSaved } from "../core/saved";
+import { TO_MOVE_UP, WINDOW, lastStep } from "../core/progress";
 import { audioModule } from "./audioModule";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import { loadSaved, save } from "./storage";
@@ -137,6 +141,31 @@ const SOUND_OPTIONS: { value: Sound; label: string }[] = [
   { value: "melodic", label: "Melodic" },
   { value: "harmonic", label: "Harmonic" },
 ];
+
+const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
+  { value: "free", label: "Free" },
+  { value: "progressive", label: "Progressive" },
+];
+
+/**
+ * Where progressive practice is: "Step 2 of 6 · 7 of 9 right so far", or
+ * "… · 17 of the last 20 right" once there are enough answers to count.
+ */
+function stepText(
+  step: number,
+  last: number,
+  right: number,
+  answered: number,
+): string {
+  const where =
+    step >= last
+      ? `Step ${step} of ${last}, all of them`
+      : `Step ${step} of ${last}`;
+  if (answered === 0) return where;
+  return answered < WINDOW
+    ? `${where} · ${right} of ${answered} right so far`
+    : `${where} · ${right} of the last ${WINDOW} right`;
+}
 
 /** What to listen for. There's no key, so no note is named in advance. */
 function instructions(mode: DirectionMode, sound: Sound): string {
@@ -488,6 +517,18 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
+  function changePractice(value: "free" | "progressive") {
+    const state = setProgressive(quiz, value === "progressive");
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
+  function goToStep(step: number) {
+    const state = changeStep(quiz, step);
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
   function changeRotationTo(rotation: Partial<Rotations>) {
     setQuiz(changeRotation(quiz, rotation));
   }
@@ -620,6 +661,7 @@ export function IntervalQuiz() {
       WAYS.some((direction) => tally[direction][interval.name].answered),
   );
   const total = totals(tally);
+  const progress = currentProgress(quiz);
   // The arrow in the notes gives the direction, so it isn't spelled out.
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
@@ -661,6 +703,20 @@ export function IntervalQuiz() {
             disabled={busy}
           />
         )}
+
+        <Segmented
+          legend="Practice"
+          name="practice"
+          options={PRACTICE_OPTIONS}
+          value={quiz.progressive ? "progressive" : "free"}
+          onChange={changePractice}
+          disabled={busy}
+          hint={
+            quiz.progressive
+              ? `Starts with two of the group's intervals and adds the next when ${TO_MOVE_UP} of your last ${WINDOW} answers are right.`
+              : undefined
+          }
+        />
 
         <ScaleControl
           value={scale}
@@ -727,9 +783,45 @@ export function IntervalQuiz() {
 
       <p>{instructions(mode, sound)}</p>
 
+      {quiz.progressive && (
+        <div className="step-line">
+          <button
+            type="button"
+            className="step-button"
+            aria-label="Step down"
+            onClick={() => goToStep(progress.step - 1)}
+            disabled={busy || progress.step <= 1}
+          >
+            ‹
+          </button>
+          <p role="status">
+            {stepText(
+              progress.step,
+              lastStep(scale),
+              progress.recent.filter((answer) => answer.correct).length,
+              progress.recent.length,
+            )}
+          </p>
+          <button
+            type="button"
+            className="step-button"
+            aria-label="Step up"
+            onClick={() => goToStep(progress.step + 1)}
+            disabled={busy || progress.step >= lastStep(scale)}
+          >
+            ›
+          </button>
+        </div>
+      )}
+
       {announcement && (
         <p role="status" className="announcement">
           {announcement}
+        </p>
+      )}
+      {quiz.introduced && (
+        <p role="status" className="announcement">
+          New: {intervalLabel(quiz.introduced)}
         </p>
       )}
 

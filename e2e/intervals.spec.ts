@@ -498,6 +498,123 @@ test("a right answer plays the note it lands on, a wrong one doesn't", async ({
   expect(errors).toEqual([]);
 });
 
+test("practises progressively: two intervals first, more step by step", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const stepLine = page.locator(".step-line p");
+  const progressive = page.getByRole("radio", { name: "Progressive" });
+
+  await expect(stepLine).toBeHidden();
+  await progressive.check();
+  await expect(
+    page.getByText(/adds the next when 18 of your last 20/),
+  ).toBeVisible();
+  // Major starts with the 5th and the octave; the chips follow.
+  await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
+  await expect(stepLine).toHaveText("Step 1 of 6");
+  const chip = (name: string) =>
+    page
+      .getByRole("group", { name: "Practise" })
+      .getByRole("checkbox", { name, exact: true });
+  await expect(chip("Perfect 5th")).toBeChecked();
+  await expect(chip("Major 3rd")).not.toBeChecked();
+
+  // Step up adds the major 3rd; an answer counts towards the step.
+  await page.getByRole("button", { name: "Step up" }).click();
+  await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  await expect(stepLine).toHaveText(/^Step 2 of 6 · [01] of 1 right so far$/);
+
+  // Remembered after a reload.
+  await page.reload();
+  await expect(progressive).toBeChecked();
+  await expect(stepLine).toHaveText(/^Step 2 of 6 · [01] of 1 right so far$/);
+  await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
+
+  // Step down goes back, from no answers.
+  await page.getByRole("button", { name: "Step down" }).click();
+  await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
+  await expect(stepLine).toHaveText("Step 1 of 6");
+  await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
+
+  // Each direction has its own step.
+  await page.getByRole("button", { name: "Step up" }).click();
+  await page.getByRole("radio", { name: "Descending" }).check();
+  await expect(stepLine).toHaveText("Step 1 of 6");
+  await page.getByRole("radio", { name: "Ascending" }).check();
+  await expect(stepLine).toHaveText("Step 2 of 6");
+
+  // Choosing a chip by hand goes back to free practice, keeping the chips.
+  await chip("Perfect 4th").check();
+  await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
+  await expect(stepLine).toBeHidden();
+  await expect(answers).toHaveText([
+    "Major 3rd",
+    "Perfect 4th",
+    "Perfect 5th",
+    "Octave",
+  ]);
+
+  expect(errors).toEqual([]);
+});
+
+test("moves up a step, and says which interval is new", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // A save one answer from moving up: 20 right of 20, five on the octave,
+  // step 1's newest. Any answer leaves at least 19 of the last 20 right.
+  const recent = Array.from({ length: 20 }, (_, i) => ({
+    interval: i % 2 ? "8P" : "5P",
+    correct: true,
+  }));
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: { step: 1, newest: 5, recent } } },
+    }),
+  );
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const stepLine = page.locator(".step-line p");
+  const news = page.getByText("New: Major 3rd");
+  await expect(stepLine).toHaveText("Step 1 of 6 · 20 of the last 20 right");
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  await expect(news).toBeVisible();
+  await expect(stepLine).toHaveText("Step 2 of 6");
+  // Answered, so each may carry its ✓ or ✗.
+  await expect(answers).toHaveText([/^Major 3rd/, /^Perfect 5th/, /^Octave/]);
+
+  // The note stays for the next question, until it's answered.
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(news).toBeVisible();
+  await expect(answers.first()).toBeEnabled();
+  await answers.first().click();
+  await expect(news).toBeHidden();
+
+  expect(errors).toEqual([]);
+});
+
 /** The keycap after an answer's name, as CSS draws it, or "none". */
 async function keycap(answer: Locator): Promise<string> {
   return answer

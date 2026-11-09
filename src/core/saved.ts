@@ -11,8 +11,18 @@ import {
   type Key,
 } from "./intervals";
 import {
+  TRACKS,
+  WINDOW,
+  goToStep,
+  ladder,
+  withProgress,
+  type Progress,
+  type RecentAnswer,
+} from "./progress";
+import {
   ROTATIONS,
   emptyTally,
+  setProgressive,
   startQuiz,
   type QuizState,
   type Rotations,
@@ -25,6 +35,8 @@ import {
  * question: a visit starts with a new one.
  *
  * `version` changes if the shape ever does, so an old save is never misread.
+ * Adding a field doesn't need a new version: a save from before it simply
+ * lacks it, and loads with its default.
  */
 export interface SavedQuiz {
   version: typeof SAVED_VERSION;
@@ -36,8 +48,12 @@ export interface SavedQuiz {
     intervals: QuizState["chosen"];
     key: Key;
     rotation: Rotations;
+    /** Progressive practice on or off. Saves from before it lack it. */
+    progressive: boolean;
   };
   tally: Tally;
+  /** Progressive practice's steps. Saves from before it lack them. */
+  progress: Progress;
 }
 
 export const SAVED_VERSION = 1;
@@ -55,8 +71,10 @@ export function toSaved(state: QuizState): SavedQuiz {
       intervals: state.chosen,
       key: state.key,
       rotation: state.rotation,
+      progressive: state.progressive,
     },
     tally: state.tally,
+    progress: state.progress,
   };
 }
 
@@ -105,6 +123,41 @@ function savedTally(data: unknown): Tally {
 }
 
 /**
+ * Each group's and way's step from the save, kept within its ladder, with
+ * its recent answers on the group's intervals; anything else is left out,
+ * which means step 1.
+ */
+function savedProgress(data: unknown): Progress {
+  let progress: Progress = {};
+  for (const scale of SCALES) {
+    const names = ladder(scale);
+    for (const track of TRACKS) {
+      const saved = field(field(data, scale), track);
+      const step = count(field(saved, "step"));
+      if (step < 1) continue;
+      const answers = field(saved, "recent");
+      const recent: RecentAnswer[] = Array.isArray(answers)
+        ? answers.flatMap((answer: unknown) => {
+            const interval = names.find(
+              (name) => name === field(answer, "interval"),
+            );
+            const correct = field(answer, "correct");
+            return interval && typeof correct === "boolean"
+              ? [{ interval, correct }]
+              : [];
+          })
+        : [];
+      progress = withProgress(progress, scale, track, {
+        ...goToStep(scale, step),
+        recent: recent.slice(-WINDOW),
+        newest: count(field(saved, "newest")),
+      });
+    }
+  }
+  return progress;
+}
+
+/**
  * The quiz to continue from a save, with a new question. Each setting is
  * checked: one that's missing or unknown (from an older version, or edited
  * by hand) takes its default, and the rest are kept. Anything that isn't a
@@ -141,5 +194,14 @@ export function fromSaved(
     // Checked against the group: see fitChoice.
     savedChoice(field(settings, "intervals")),
   );
-  return { ...state, rotation, tally: savedTally(field(data, "tally")) };
+  const restored: QuizState = {
+    ...state,
+    rotation,
+    tally: savedTally(field(data, "tally")),
+    progress: savedProgress(field(data, "progress")),
+  };
+  // Progressive practice picks the intervals from its step, not the save.
+  return field(settings, "progressive") === true
+    ? setProgressive(restored, true, random)
+    : restored;
 }
