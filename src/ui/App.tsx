@@ -3,6 +3,7 @@ import "./App.css";
 import { prefetchAudio } from "./audioModule";
 import { loadBuildLabel } from "./buildInfo";
 import { About } from "./About";
+import { Changes } from "./Changes";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
@@ -59,6 +60,13 @@ export function App() {
           {build && (
             <p className="build">
               <span>{build} · by Martin &amp; Claude</span>
+              {/* Each page's link, except on that page itself. */}
+              {route !== "changes" && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <a href={ROUTE_HASHES.changes}>What's new</a>
+                </>
+              )}
               {route !== "about" && (
                 <>
                   <span aria-hidden="true"> · </span>
@@ -75,7 +83,13 @@ export function App() {
             <nav>
               <a href={ROUTE_HASHES.home}>← All exercises</a>
             </nav>
-            {route === "intervals" ? <IntervalQuiz /> : <About />}
+            {route === "intervals" ? (
+              <IntervalQuiz />
+            ) : route === "changes" ? (
+              <Changes />
+            ) : (
+              <About />
+            )}
           </>
         )}
       </main>

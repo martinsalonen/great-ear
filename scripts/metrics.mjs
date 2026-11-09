@@ -27,6 +27,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+// Node runs this TypeScript module as it is, stripping the types.
+import {
+  canListChanges,
+  isEarlyRelease,
+  publicChanges,
+} from "../src/core/changelog.ts";
 
 const tmp = mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), "metrics-"));
 
@@ -325,6 +331,48 @@ const incidents = await attempt("security incidents", () => {
 metrics.securityIncidents = incidents?.total ?? null;
 metrics.nearMisses = incidents?.nearMisses ?? null;
 metrics.openIncidents = incidents?.open ?? null;
+
+// The "What's new" page (src/ui/Changes.tsx): every release's changes, from
+// the titles of the PRs merged into main between its tag and the one before.
+// What's public is decided in src/core/changelog.ts (unit-tested), so only
+// that reaches the site.
+
+/** The public changes merged into main in `range` (git's `a..b`). */
+function changesIn(range, early) {
+  const subjects = run("git", [
+    "log",
+    "--first-parent",
+    "--format=%s",
+    range,
+  ]).split("\n");
+  return publicChanges(subjects, early);
+}
+
+metrics.changes = await attempt("changes", () => {
+  const tags = run("git", ["tag", "--list", "v*", "--sort=version:refname"])
+    .split("\n")
+    .filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
+  // Fails closed: without the tags, early history can't be limited.
+  if (!canListChanges(tags)) {
+    throw new Error("no release tags to tell early history apart; no list");
+  }
+  const releases = tags.map((version, i) => ({
+    version,
+    date: run("git", ["log", "-1", "--format=%cs", version]).trim(),
+    entries: changesIn(
+      i === 0 ? version : `${tags[i - 1]}..${version}`,
+      isEarlyRelease(version),
+    ),
+  }));
+  const last = tags.at(-1);
+  return {
+    // Merged since the last release: the next one. The page names it from
+    // /release.json once it's released (the image is built before that).
+    // Merged after the last tag, so after v0.8.0: never early.
+    unreleased: changesIn(last ? `${last}..HEAD` : "HEAD", false),
+    releases: releases.reverse(),
+  };
+});
 
 rmSync(tmp, { recursive: true, force: true });
 process.stdout.write(`${JSON.stringify(metrics)}\n`);

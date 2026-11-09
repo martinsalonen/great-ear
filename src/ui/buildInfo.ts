@@ -20,7 +20,8 @@ export interface BuildInfo {
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
 const RELEASE = /^(v\d+\.\d+\.\d+|sha-[0-9a-f]{7,40})$/;
-const VERSION = /^v\d+\.\d+\.\d+$/;
+/** A released version's tag, e.g. "v0.8.0". */
+export const VERSION_PATTERN = /^v\d+\.\d+\.\d+$/;
 const ENVIRONMENTS = ["staging", "production"] as const;
 
 function field(data: unknown, key: string): string | undefined {
@@ -69,7 +70,9 @@ export function buildDate(iso: string): string {
 export function buildLabel(info: BuildInfo): string {
   const parts: string[] = [];
   const version =
-    info.release && VERSION.test(info.release) ? info.release : undefined;
+    info.release && VERSION_PATTERN.test(info.release)
+      ? info.release
+      : undefined;
   if (version) parts.push(version);
   if (info.environment === "staging") parts.push("Staging");
   if (info.built) parts.push(`built ${buildDate(info.built)}`);
@@ -96,4 +99,16 @@ export async function loadBuildLabel(): Promise<string> {
     fetchJson("/release.json"),
   ]);
   return buildLabel(parseBuildInfo(version, release));
+}
+
+/**
+ * The released version this server runs, e.g. "v0.8.0", or undefined on
+ * staging, the dev server or before /release.json answers.
+ */
+export async function loadRunningVersion(): Promise<string | undefined> {
+  const { release } = parseBuildInfo(
+    undefined,
+    await fetchJson("/release.json"),
+  );
+  return release && VERSION_PATTERN.test(release) ? release : undefined;
 }

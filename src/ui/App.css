@@ -962,3 +962,66 @@ footer p {
     grid-row: auto;
   }
 }
+
+/* "What's new": a group per release, each change with its kind. */
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin: 0.5rem 0 1rem;
+  color: var(--on-var);
+  cursor: pointer;
+}
+
+.switch input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+}
+
+.release h3 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.release-date {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--on-var);
+}
+
+.changes {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-kind {
+  display: inline-block;
+  min-width: 3.4rem;
+  margin-right: 0.35rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--container);
+  color: var(--on-var);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.change-feat {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.change-fix {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.no-changes {
+  margin: 0;
+  color: var(--on-var);
+}

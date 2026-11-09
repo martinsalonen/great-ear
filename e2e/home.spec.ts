@@ -151,3 +151,73 @@ test("says where the numbers come from, without them", async ({ page }) => {
     page.getByText(/worked out each time the live site is built/),
   ).toBeVisible();
 });
+
+test("lists what's new, features first, everything on request", async ({
+  page,
+}) => {
+  // What CD's metrics job writes, and what production says it runs.
+  await page.route("**/metrics.json", (route) =>
+    route.fulfill({
+      json: {
+        changes: {
+          unreleased: [
+            { kind: "feat", text: "Remember settings and stats" },
+            { kind: "docs", text: "A note in the docs" },
+          ],
+          releases: [
+            {
+              version: "v0.8.0",
+              date: "2026-11-09",
+              entries: [
+                { kind: "feat", text: "Harmonic intervals" },
+                { kind: "chore", text: "Tidy the build" },
+              ],
+            },
+            { version: "v0.1.1", date: "2026-11-07", entries: [] },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route("**/release.json", (route) =>
+    route.fulfill({ json: { release: "v0.9.0", environment: "production" } }),
+  );
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "What's new" }).click();
+  await expect(page).toHaveURL(/#\/changes$/);
+  await expect(page).toHaveTitle("What's new · Ear Trainer");
+  // The page doesn't link to itself.
+  await expect(page.getByRole("link", { name: "What's new" })).toBeHidden();
+
+  // The untagged changes are named after the running release.
+  const releases = page.locator(".release h3");
+  await expect(releases).toHaveText([
+    "v0.9.0",
+    "v0.8.0 · 9 Nov 2026",
+    "v0.1.1 · 7 Nov 2026",
+  ]);
+  await expect(page.getByText("Remember settings and stats")).toBeVisible();
+  await expect(page.getByText("A note in the docs")).toBeHidden();
+  // v0.1.1 has nothing a tester would notice.
+  await expect(page.getByText("No visible changes.")).toHaveCount(1);
+
+  // Everything, on request, and remembered.
+  const all = page.getByRole("checkbox", { name: /^Show all changes/ });
+  await all.check();
+  await expect(page.getByText("A note in the docs")).toBeVisible();
+  await expect(page.getByText("Tidy the build")).toBeVisible();
+  await page.reload();
+  await expect(all).toBeChecked();
+  await expect(page.getByText("A note in the docs")).toBeVisible();
+});
+
+test("says where the changes come from, without the list", async ({ page }) => {
+  await page.route("**/metrics.json", (route) =>
+    route.fulfill({ status: 404 }),
+  );
+  await page.goto("/#/changes");
+  await expect(
+    page.getByText(/worked out each time the live site is built/),
+  ).toBeVisible();
+});

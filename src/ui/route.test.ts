@@ -18,6 +18,10 @@ describe("parseRoute", () => {
     expect(parseRoute("#/about/")).toBe("about");
   });
 
+  it("finds the page of changes", () => {
+    expect(parseRoute("#/changes")).toBe("changes");
+  });
+
   it("falls back to the home page for anything unknown", () => {
     expect(parseRoute("#/chords")).toBe("home");
     expect(parseRoute("#/Intervals")).toBe("home");

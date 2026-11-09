@@ -4,13 +4,14 @@
  * the same index.html there, and the back button still works because each
  * change of fragment is a new history entry.
  */
-export type Route = "home" | "intervals" | "about";
+export type Route = "home" | "intervals" | "about" | "changes";
 
 /** The link to each page. */
 export const ROUTE_HASHES: Record<Route, string> = {
   home: "#/",
   intervals: "#/intervals",
   about: "#/about",
+  changes: "#/changes",
 };
 
 /** The browser tab's title on each page. */
@@ -18,6 +19,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   home: "Ear Trainer",
   intervals: "Intervals · Ear Trainer",
   about: "How is this built? · Ear Trainer",
+  changes: "What's new · Ear Trainer",
 };
 
 /**

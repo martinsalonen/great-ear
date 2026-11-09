@@ -485,7 +485,9 @@ export function About() {
             <li>
               <strong>Knows what it is.</strong> The version and build date at
               the top of the page come from the running server, so they always
-              match what's deployed.
+              match what's deployed. The What's new page lists each release's
+              changes, from the titles of the merged pull requests, which are
+              written to be public.
             </li>
           </ul>
         </Topic>

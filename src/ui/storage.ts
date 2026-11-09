@@ -25,3 +25,21 @@ export function save(data: unknown): void {
     // Not remembering is better than failing.
   }
 }
+
+/** A small preference, such as a switch's position, under its own key. */
+export function loadPreference(name: string): unknown {
+  try {
+    const text = window.localStorage.getItem(`ear-trainer:${name}`);
+    return text === null ? undefined : (JSON.parse(text) as unknown);
+  } catch {
+    return undefined;
+  }
+}
+
+export function savePreference(name: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(`ear-trainer:${name}`, JSON.stringify(value));
+  } catch {
+    // As with the save: not remembering is better than failing.
+  }
+}
