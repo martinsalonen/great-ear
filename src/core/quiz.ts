@@ -20,7 +20,9 @@ import {
   type Way,
 } from "./intervals";
 import {
+  NEWEST_ANSWERS,
   goToStep,
+  newestInterval,
   progressFor,
   recordAnswer,
   stepIntervals,
@@ -30,6 +32,7 @@ import {
   type StepProgress,
 } from "./progress";
 import { accuracy } from "./stats";
+import { recordInHistory, weightOf, type History } from "./weighting";
 
 /** How often one interval was asked and answered correctly. */
 export interface IntervalTally {
@@ -112,6 +115,11 @@ export interface QuizState {
    * until the next answer, or null.
    */
   introduced: IntervalName | null;
+  /**
+   * Each interval's last answers, each way (weighting.ts): the next
+   * question is likelier to be one you've been getting wrong.
+   */
+  history: History;
 }
 
 export function emptyTally(): Tally {
@@ -156,7 +164,8 @@ export function fitChoice(
 
 /**
  * A harmonic question has no direction to pick. The quiz has no key, so
- * notes always get their plain names.
+ * notes always get their plain names. `weight` makes some intervals
+ * likelier, played in the direction picked; by default all are equal.
  */
 function newQuestion(
   mode: DirectionMode,
@@ -165,6 +174,7 @@ function newQuestion(
   random: () => number,
   previous?: IntervalName,
   sound: Sound = "melodic",
+  weight?: (name: IntervalName, way: Way) => number,
 ): IntervalQuestion {
   const direction: Way =
     sound === "harmonic" ? "harmonic" : pickDirection(mode, random);
@@ -175,7 +185,23 @@ function newQuestion(
     rootNote(key),
     intervals,
     true,
+    weight && ((name) => weight(name, direction)),
   );
+}
+
+/**
+ * How likely each interval is to be asked next (weighting.ts), and in
+ * progressive practice double for the step's newest interval until it has
+ * the answers it needs to move up: so it's heard sooner.
+ */
+function weights(state: QuizState): (name: IntervalName, way: Way) => number {
+  const { step, newest } = currentProgress(state);
+  const boosted =
+    state.progressive && newest < NEWEST_ANSWERS
+      ? newestInterval(state.scale, step)
+      : null;
+  return (name, way) =>
+    weightOf(state.history, way, name) * (name === boosted ? 2 : 1);
 }
 
 /**
@@ -223,6 +249,7 @@ export function startQuiz(
     progressive: false,
     progress: {},
     introduced: null,
+    history: {},
   };
 }
 
@@ -253,6 +280,7 @@ export function answerQuestion(
     },
     lastResult: { chosen, correct },
     introduced: null,
+    history: recordInHistory(state.history, direction, asked, chosen),
   };
   if (!state.progressive) return answered;
 
@@ -356,7 +384,8 @@ function due(rotation: Rotation, asked: number): boolean {
 }
 
 /**
- * Moves on to a new question, never the same interval twice in a row. If
+ * Moves on to a new question, not the same interval again unless it needs
+ * practice (`createQuestion`). If
  * the key or octave is due to change by itself, the new question is in a
  * different, randomly picked tonic or octave.
  */
@@ -393,6 +422,7 @@ export function nextQuestion(
       random,
       state.question.interval,
       state.sound,
+      weights(state),
     ),
     lastResult: null,
   };
@@ -624,11 +654,12 @@ export function changeRotation(
 }
 
 /**
- * Clears every count, keeping the settings and the current question.
- * Progressive practice's steps are kept: Step ‹ goes back down.
+ * Clears every count, and the recent answers that make weak intervals
+ * likelier, keeping the settings and the current question. Progressive
+ * practice's steps are kept: Step ‹ goes back down.
  */
 export function resetTally(state: QuizState): QuizState {
-  return { ...state, tally: emptyTally() };
+  return { ...state, tally: emptyTally(), history: {} };
 }
 
 /** Totals over all intervals, played every way. */

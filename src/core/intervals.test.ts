@@ -440,3 +440,60 @@ describe("plain spelling, with no key", () => {
     }
   });
 });
+
+describe("createQuestion with weights", () => {
+  const two = SCALE_INTERVALS.chromatic.filter(
+    ({ name }) => name === "4P" || name === "5P",
+  );
+
+  it("picks as an even split would, with equal weights", () => {
+    for (const value of [0, 0.1, 0.3, 0.5, 0.7, 0.99]) {
+      const even = createQuestion(fixed(value), "3M", "ascending");
+      const weighted = createQuestion(
+        fixed(value),
+        "3M",
+        "ascending",
+        undefined,
+        "major",
+        false,
+        () => 1,
+      );
+      expect(weighted).toEqual(even);
+    }
+  });
+
+  it("gives each interval a share of the draw as big as its weight", () => {
+    // The 4th weighs 3 and the 5th 1: draws below 3/4 pick the 4th.
+    const weight = (name: string) => (name === "4P" ? 3 : 1);
+    const pick = (value: number) =>
+      createQuestion(
+        fixed(value),
+        undefined,
+        "ascending",
+        undefined,
+        two,
+        false,
+        weight,
+      ).interval;
+    expect(pick(0)).toBe("4P");
+    expect(pick(0.74)).toBe("4P");
+    expect(pick(0.76)).toBe("5P");
+    expect(pick(0.99)).toBe("5P");
+  });
+
+  it("never picks an interval weighing nothing", () => {
+    for (const value of [0, 0.5, 0.99]) {
+      expect(
+        createQuestion(
+          fixed(value),
+          undefined,
+          "ascending",
+          undefined,
+          two,
+          false,
+          (name) => (name === "5P" ? 1 : 0),
+        ).interval,
+      ).toBe("5P");
+    }
+  });
+});

@@ -19,6 +19,7 @@ import {
   type Progress,
   type RecentAnswer,
 } from "./progress";
+import { HISTORY, type History } from "./weighting";
 import {
   ROTATIONS,
   emptyTally,
@@ -54,6 +55,8 @@ export interface SavedQuiz {
   tally: Tally;
   /** Progressive practice's steps. Saves from before it lack them. */
   progress: Progress;
+  /** Recent answers that make weak intervals likelier. Older saves lack them. */
+  history: History;
 }
 
 export const SAVED_VERSION = 1;
@@ -75,6 +78,7 @@ export function toSaved(state: QuizState): SavedQuiz {
     },
     tally: state.tally,
     progress: state.progress,
+    history: state.history,
   };
 }
 
@@ -158,6 +162,28 @@ function savedProgress(data: unknown): Progress {
 }
 
 /**
+ * The recent answers from the save: for each way and interval, the known
+ * interval names picked, the last HISTORY of them. Anything else is left
+ * out.
+ */
+function savedHistory(data: unknown): History {
+  const history: History = {};
+  for (const way of WAYS) {
+    for (const { name } of ALL_INTERVALS) {
+      const saved = field(field(data, way), name);
+      if (!Array.isArray(saved)) continue;
+      const picks = saved.flatMap((pick: unknown) => {
+        const known = ALL_INTERVALS.find((i) => i.name === pick);
+        return known ? [known.name] : [];
+      });
+      if (picks.length === 0) continue;
+      history[way] = { ...history[way], [name]: picks.slice(-HISTORY) };
+    }
+  }
+  return history;
+}
+
+/**
  * The quiz to continue from a save, with a new question. Each setting is
  * checked: one that's missing or unknown (from an older version, or edited
  * by hand) takes its default, and the rest are kept. Anything that isn't a
@@ -199,6 +225,7 @@ export function fromSaved(
     rotation,
     tally: savedTally(field(data, "tally")),
     progress: savedProgress(field(data, "progress")),
+    history: savedHistory(field(data, "history")),
   };
   // Progressive practice picks the intervals from its step, not the save.
   return field(settings, "progressive") === true

@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import type { IntervalName } from "./intervals";
+import { NEWEST_ANSWERS, goToStep, withProgress } from "./progress";
+import {
+  answerQuestion,
+  changeStep,
+  nextQuestion,
+  resetTally,
+  setProgressive,
+  startQuiz,
+  type QuizState,
+} from "./quiz";
+import { fromSaved, toSaved } from "./saved";
+import { recordInHistory, type History } from "./weighting";
+
+const fixed = (value: number) => () => value;
+
+/** A repeatable stand-in for Math.random (a linear congruential generator). */
+function seeded(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) % 2 ** 32;
+    return state / 2 ** 32;
+  };
+}
+
+/** How often each interval is asked over `count` questions, unanswered. */
+function asked(state: QuizState, count: number): Map<IntervalName, number> {
+  const random = seeded(42);
+  const counts = new Map<IntervalName, number>();
+  let current = state;
+  for (let i = 0; i < count; i++) {
+    current = nextQuestion(current, random);
+    const name = current.question.interval;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** `times` wrong answers of `chosen` for `asked`, ascending. */
+function missed(
+  history: History,
+  times: number,
+  asked: IntervalName,
+  chosen: IntervalName,
+): History {
+  let result = history;
+  for (let i = 0; i < times; i++) {
+    result = recordInHistory(result, "ascending", asked, chosen);
+  }
+  return result;
+}
+
+describe("answers are remembered for weighting", () => {
+  it("records what was picked, per direction, right or wrong", () => {
+    let state = startQuiz(fixed(0)); // Major 2nd, ascending
+    state = answerQuestion(state, "3M");
+    expect(state.history).toEqual({ ascending: { "2M": ["3M"] } });
+    state = answerQuestion(nextQuestion(state, fixed(0.5)), "5P");
+    expect(state.history.ascending?.["5P"]).toEqual(["5P"]);
+  });
+
+  it("is cleared by Reset stats", () => {
+    const state = answerQuestion(startQuiz(fixed(0)), "3M");
+    expect(resetTally(state).history).toEqual({});
+  });
+
+  it("is kept in the save, with unknown names left out", () => {
+    const state = answerQuestion(startQuiz(fixed(0)), "3M");
+    const saved = JSON.parse(JSON.stringify(toSaved(state))) as object;
+    expect(fromSaved(saved, fixed(0))?.history).toEqual(state.history);
+    const edited = {
+      ...saved,
+      history: {
+        ascending: { "2M": ["3M", "9X", 7], "4P": "nope" },
+        sideways: { "2M": ["2M"] },
+      },
+    };
+    expect(fromSaved(edited, fixed(0))?.history).toEqual({
+      ascending: { "2M": ["3M"] },
+    });
+  });
+});
+
+describe("the next question", () => {
+  it("is evenly spread with nothing missed", () => {
+    const counts = asked(startQuiz(fixed(0)), 7000);
+    for (const count of counts.values()) {
+      expect(count).toBeGreaterThan(800);
+      expect(count).toBeLessThan(1200);
+    }
+  });
+
+  it("asks an interval you keep missing much more often", () => {
+    // The 4th missed 5 times: weight 4 against 1 for the rest. The 5th,
+    // picked for it, weighs 1 + 5 halves, which also reaches the most.
+    const state: QuizState = {
+      ...startQuiz(fixed(0)),
+      history: missed({}, 5, "4P", "2M"),
+    };
+    const counts = asked(state, 7000);
+    const fourth = counts.get("4P") ?? 0;
+    const third = counts.get("3M") ?? 0;
+    expect(fourth).toBeGreaterThan(2.5 * third);
+    // Every interval is still asked.
+    expect(counts.size).toBe(7);
+  });
+
+  it("follows the direction the answers were in", () => {
+    // Missed going up, asked going down: no difference.
+    const state: QuizState = {
+      ...startQuiz(fixed(0), "descending"),
+      history: missed({}, 5, "4P", "2M"),
+    };
+    const counts = asked(state, 7000);
+    expect(counts.get("4P") ?? 0).toBeLessThan(1200);
+  });
+
+  it("repeats an interval straight away only if it needs practice", () => {
+    // The 4th missed for the 5th: both weigh more than 1. The rest don't.
+    const random = seeded(7);
+    let state: QuizState = {
+      ...startQuiz(fixed(0)),
+      history: missed({}, 5, "4P", "5P"),
+    };
+    const repeated = new Set<IntervalName>();
+    for (let i = 0; i < 2000; i++) {
+      const next = nextQuestion(state, random);
+      if (next.question.interval === state.question.interval) {
+        repeated.add(next.question.interval);
+      }
+      state = next;
+    }
+    expect([...repeated].sort()).toEqual(["4P", "5P"]);
+  });
+
+  it("never repeats one straight away with nothing missed", () => {
+    const random = seeded(7);
+    let state = startQuiz(fixed(0));
+    for (let i = 0; i < 1000; i++) {
+      const next = nextQuestion(state, random);
+      expect(next.question.interval).not.toBe(state.question.interval);
+      state = next;
+    }
+  });
+});
+
+describe("in progressive practice", () => {
+  /** Major at step 3: the 3rd, 4th, 5th and octave; the 4th is newest. */
+  const step3 = () =>
+    changeStep(
+      setProgressive(startQuiz(fixed(0)), true, fixed(0)),
+      3,
+      fixed(0),
+    );
+
+  it("asks the newest interval twice as often until it has its answers", () => {
+    // It weighs 2 against 1, and so can come again straight away, at half
+    // that; the others can't. After it: it 1 in 4, each other 1 in 4.
+    // After another: it 2 in 4, the other two 1 in 4. In the long run it's
+    // asked 2/5 of the time and each other 1/5: twice as often.
+    const counts = asked(step3(), 6000);
+    const newest = counts.get("4P") ?? 0;
+    const other = counts.get("3M") ?? 0;
+    expect(newest / other).toBeGreaterThan(1.8);
+    expect(newest / other).toBeLessThan(2.2);
+  });
+
+  it("asks it as often as the rest once it has them", () => {
+    const state = step3();
+    const done: QuizState = {
+      ...state,
+      progress: withProgress(state.progress, "major", "ascending", {
+        ...goToStep("major", 3),
+        newest: NEWEST_ANSWERS,
+      }),
+    };
+    const counts = asked(done, 6000);
+    const newest = counts.get("4P") ?? 0;
+    const other = counts.get("3M") ?? 0;
+    expect(newest / other).toBeGreaterThan(0.8);
+    expect(newest / other).toBeLessThan(1.25);
+  });
+});

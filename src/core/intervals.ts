@@ -246,15 +246,22 @@ export function pickDirection(
 }
 
 /**
+ * How much of its weight an interval that needs practice keeps when it was
+ * just asked: it can come again straight away, but less likely.
+ */
+export const REPEAT_WEIGHT = 0.5;
+
+/**
  * Picks a random interval of the scale group, or of the given intervals, and
  * builds the question for it, in the given direction and from the given
- * root. The interval asked just before (`previous`) isn't picked again
- * straight away, whichever direction it went, unless there are only two to
- * pick from: then they would simply take turns, and you could tell the
- * answer without listening.
+ * root. The interval asked just before (`previous`), whichever direction it
+ * went, isn't picked again straight away unless it needs practice (its
+ * weight is above 1; see REPEAT_WEIGHT), or there are only two to pick
+ * from.
  *
  * `random` must return a number in [0, 1), like Math.random; tests pass a
- * fixed function so the pick is predictable.
+ * fixed function so the pick is predictable. `weight` makes some intervals
+ * likelier than others (weighting.ts); by default all are equally likely.
  */
 export function createQuestion(
   random: () => number = Math.random,
@@ -263,13 +270,32 @@ export function createQuestion(
   root: string = ROOT,
   scale: Scale | readonly Interval[] = "major",
   plain = false,
+  weight: (name: IntervalName) => number = () => 1,
 ): IntervalQuestion {
-  const from = typeof scale === "string" ? SCALE_INTERVALS[scale] : scale;
-  const choices =
-    from.length > 2
-      ? from.filter((interval) => interval.name !== previous)
-      : from;
-  const picked = choices[Math.floor(draw(random) * choices.length)];
+  const choices = typeof scale === "string" ? SCALE_INTERVALS[scale] : scale;
+  // The interval just asked doesn't come again straight away, so questions
+  // vary, unless it needs practice (weighs more than 1): then it can, at
+  // REPEAT_WEIGHT of its weight. With only two to pick from, either can
+  // come next: never repeating would make them take turns, and you could
+  // answer without listening.
+  const again = (name: IntervalName) => {
+    if (name !== previous || choices.length <= 2) return 1;
+    return weight(name) > 1 ? REPEAT_WEIGHT : 0;
+  };
+  // Each interval takes a share of the draw as big as its weight. With
+  // equal weights, a draw picks the same interval as an even split would.
+  const weights = choices.map(
+    ({ name }) => Math.max(0, weight(name)) * again(name),
+  );
+  let left = draw(random) * weights.reduce((sum, w) => sum + w, 0);
+  let picked = choices[choices.length - 1];
+  for (const [i, interval] of choices.entries()) {
+    left -= weights[i] ?? 0;
+    if (left < 0) {
+      picked = interval;
+      break;
+    }
+  }
   if (!picked) throw new RangeError("no interval to pick");
   return intervalQuestion(root, picked.name, direction, plain);
 }
