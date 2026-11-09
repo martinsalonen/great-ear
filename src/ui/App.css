@@ -1040,7 +1040,19 @@ footer p {
   color: var(--on);
 }
 
-.install-tip p {
+.install-tip p,
+.install-tip ol {
   flex-basis: 100%;
   margin: 0;
+}
+
+.install-tip ol {
+  display: grid;
+  gap: 0.3rem;
+  padding-left: 1.4rem;
+}
+
+/* Like the Share button's own icon, to recognise it. */
+.share-icon {
+  vertical-align: -0.2em;
 }

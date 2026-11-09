@@ -57,13 +57,44 @@ export function InstallTip() {
       ) : (
         <>
           <p>
-            To keep your stats, add the app to your Home Screen: tap{" "}
-            <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
-            Practise there from then on: it keeps its own stats, apart from
-            Safari's.
+            <strong>Install Great Ear on this device</strong> to keep your
+            stats. This browser installs apps from its own menu:
+          </p>
+          <ol>
+            <li>
+              Tap <strong>Share</strong>{" "}
+              <svg
+                className="share-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                width="18"
+                height="18"
+              >
+                <path
+                  d="M12 3v12M7.5 7.5 12 3l4.5 4.5M7 10H5v11h14V10h-2"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              . In Safari it's in the toolbar; in Firefox or Chrome, open the
+              browser's menu first.
+            </li>
+            <li>
+              Choose <strong>Add to Home Screen</strong>.
+            </li>
+            <li>
+              Tap <strong>Add</strong>.
+            </li>
+          </ol>
+          <p>
+            Then practise in the installed app: it keeps its own stats, apart
+            from the browser's.
           </p>
           <button type="button" onClick={dismiss}>
-            Got it
+            Hide this tip
           </button>
         </>
       )}

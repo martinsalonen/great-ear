@@ -101,7 +101,9 @@ test.describe("on an iPhone", () => {
     await page.goto("/");
     const tip = page.getByRole("complementary", { name: "Install the app" });
     await expect(tip).toContainText("Add to Home Screen");
-    await tip.getByRole("button", { name: "Got it" }).click();
+    // The page can't install by itself here, and says so.
+    await expect(tip).toContainText("installs apps from its own menu");
+    await tip.getByRole("button", { name: "Hide this tip" }).click();
     await expect(tip).toBeHidden();
     await page.reload();
     await expect(
