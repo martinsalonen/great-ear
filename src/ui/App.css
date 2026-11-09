@@ -351,6 +351,14 @@ button.tonal:not(:disabled):active {
   opacity: 0.75;
 }
 
+/*
+ * Before answering there's no icon, but its room is kept: the icon's width
+ * plus the label's gap. So names don't move when the icons appear.
+ */
+.answer-label.before-answer {
+  padding-left: 1.25rem;
+}
+
 /* Feedback after an answer, as a tinted card. */
 .correct,
 .wrong {

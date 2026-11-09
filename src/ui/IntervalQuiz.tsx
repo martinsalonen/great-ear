@@ -1013,7 +1013,12 @@ export function IntervalQuiz() {
               aria-pressed={lastResult?.chosen === name}
               aria-keyshortcuts={keyLabel(name)}
             >
-              <span className="answer-label" data-key={keyLabel(name)}>
+              <span
+                className={
+                  lastResult ? "answer-label" : "answer-label before-answer"
+                }
+                data-key={keyLabel(name)}
+              >
                 {lastResult && <PlayIcon />}
                 {label}
               </span>

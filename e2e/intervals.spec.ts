@@ -1075,6 +1075,34 @@ test.describe("on a wide screen", () => {
   });
 });
 
+test("answer names stay put when the play icons appear", async ({ page }) => {
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  // Where each name's text starts, left to right on the page.
+  const starts = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".answer-label")].map((label) => {
+        const text = [...label.childNodes].find(
+          (node) => node.nodeType === Node.TEXT_NODE,
+        );
+        const range = document.createRange();
+        if (text) range.selectNodeContents(text);
+        return Math.round(range.getBoundingClientRect().left);
+      }),
+    );
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(answers.first()).toBeEnabled();
+  await expect(page.locator(".play-icon")).toHaveCount(0);
+  const before = await starts();
+
+  await answers.first().click();
+  await expect(page.locator(".play-icon")).toHaveCount(await answers.count());
+  expect(await starts()).toEqual(before);
+});
+
 test.describe("on a phone", () => {
   // A touch screen, as on a phone; the browser stays Chromium.
   const { viewport, deviceScaleFactor, isMobile, hasTouch } =
