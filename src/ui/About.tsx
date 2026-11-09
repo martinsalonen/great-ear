@@ -545,7 +545,9 @@ export function About() {
             <li>
               <strong>A locked-down server.</strong> The container runs without
               administrator rights, with a read-only filesystem and only what it
-              needs to serve files.
+              needs to serve files. Strict security headers tell the browser to
+              load nothing from elsewhere, never to show the app inside another
+              site, and to use HTTPS only.
             </li>
             <li>
               <strong>No secrets in code.</strong> Every change is scanned with

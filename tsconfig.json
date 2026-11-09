@@ -14,7 +14,10 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // vite.config.ts imports src/securityHeaders.ts by its full name, as
+    // Vite's config loader asks.
+    "allowImportingTsExtensions": true
   },
   "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts"]
 }
