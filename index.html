@@ -18,6 +18,13 @@
       media="(prefers-color-scheme: dark)"
     />
     <title>Ear Trainer</title>
+    <!-- Installable: Chrome's "Install app" and iOS's "Add to Home Screen"
+         open it as an app of its own (public/manifest.json). It's named
+         .json rather than .webmanifest, as nginx's file types know JSON. -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Ear Trainer" />
   </head>
   <body>
     <div id="root"></div>

@@ -544,8 +544,12 @@ export function About() {
               your device only, and never sent anywhere; you can reset them any
               time. Safari on iPhones and iPads clears a site's saved data after
               about a week of using Safari without visiting it, so they may
-              start over then. The server and Cloudflare keep ordinary access
-              logs for security; nothing is used to follow or profile you.
+              start over then. Adding the app to the Home Screen (Share, then
+              Add to Home Screen) runs it as an app of its own, which WebKit
+              says isn't cleared this way; on an iPhone it keeps its own stats,
+              apart from Safari's, so it starts afresh. The server and
+              Cloudflare keep ordinary access logs for security; nothing is used
+              to follow or profile you.
             </li>
             <li>
               <strong>A locked-down server.</strong> The container runs without

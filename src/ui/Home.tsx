@@ -1,3 +1,4 @@
+import { InstallTip } from "./InstallTip";
 import { ROUTE_HASHES } from "./route";
 
 interface Exercise {
@@ -35,6 +36,7 @@ const EXERCISES: Exercise[] = [
 export function Home() {
   return (
     <section aria-labelledby="exercises-heading">
+      <InstallTip />
       <h2 id="exercises-heading">Exercises</h2>
       <ul className="exercises">
         {EXERCISES.map(({ title, description, href }) => (

@@ -1025,3 +1025,22 @@ footer p {
   margin: 0;
   color: var(--on-var);
 }
+
+/* The tip to install the app, on the start page. */
+.install-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--on);
+}
+
+.install-tip p {
+  flex-basis: 100%;
+  margin: 0;
+}
