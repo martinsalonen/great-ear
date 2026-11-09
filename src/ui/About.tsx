@@ -278,11 +278,6 @@ function LoopDiagram() {
 }
 
 /**
- * How the app is made and the ideas behind it, in general terms. It's a
- * public page, so it describes the approach, not the infrastructure: no
- * hostnames, servers or network details.
- */
-/**
  * The "In numbers" card's contents, from /metrics.json. It's written when
  * the live site is built, so the dev server and tests without it say so.
  */
@@ -326,6 +321,11 @@ function InNumbers() {
   );
 }
 
+/**
+ * How the app is made and the ideas behind it, in general terms. It's a
+ * public page, so it describes the approach, not the infrastructure: no
+ * hostnames, servers or network details.
+ */
 export function About() {
   return (
     <section aria-labelledby="about-heading" className="prose">
@@ -596,13 +596,17 @@ export function About() {
                   the token first, and the token was revoked.
                 </li>
                 <li>
-                  A suggested firewall rule would have exposed the development
-                  server to the build machines. A second AI review caught it
+                  A risky firewall change was caught by a second AI review
                   before it was applied.
                 </li>
                 <li>
-                  A server accepted password logins from the build machines. It
-                  now accepts only single-purpose keys from there.
+                  A login setting on a server was more open than it needed to
+                  be. It was tightened.
+                </li>
+                <li>
+                  The What's new page nearly listed the names of internal
+                  machines. A check before the release caught it, and the filter
+                  now covers the whole class.
                 </li>
               </ul>
             </li>
