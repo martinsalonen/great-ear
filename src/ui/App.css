@@ -282,6 +282,20 @@ button.tonal:not(:disabled):active {
   font-weight: 700;
 }
 
+/* After an answer, a play icon before each interval: tapping plays it. */
+.answer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.play-icon {
+  flex: none;
+  width: 0.7rem;
+  height: 0.85rem;
+  opacity: 0.75;
+}
+
 /* Feedback after an answer, as a tinted card. */
 .correct,
 .wrong {

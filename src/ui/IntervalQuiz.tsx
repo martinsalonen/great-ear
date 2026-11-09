@@ -320,6 +320,23 @@ function ScaleControl({
 }
 
 /**
+ * A play triangle, drawn rather than typed: iPhones show the ▶ character as
+ * a colourful emoji.
+ */
+function PlayIcon() {
+  return (
+    <svg
+      className="play-icon"
+      viewBox="0 0 10 12"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M0 0v12l10-6z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
  * Plays the question and returns how long it lasts, in seconds. Returns
  * null without playing if `left` was aborted while the piano loaded.
  */
@@ -628,9 +645,10 @@ export function IntervalQuiz() {
 
       <div className="answers" role="group" aria-label="Answers">
         {asking.map(({ name, label }) => {
-          // Once answered, the answers play their interval instead. The
-          // marks are hidden from screen readers, which get the feedback
-          // below in words, and the buttons keep their names.
+          // Once answered, the answers play their interval instead, and a
+          // play icon shows it. The icon and marks are hidden from screen
+          // readers, which get the hint and feedback below in words, and the
+          // buttons keep their names.
           const mark =
             lastResult &&
             answerMark(name, question.interval, lastResult.chosen);
@@ -651,7 +669,10 @@ export function IntervalQuiz() {
               disabled={!heard}
               aria-pressed={lastResult?.chosen === name}
             >
-              {label}
+              <span className="answer-label">
+                {lastResult && <PlayIcon />}
+                {label}
+              </span>
               {mark && (
                 <span className="mark" aria-hidden="true">
                   {" "}

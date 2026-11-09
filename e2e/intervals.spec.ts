@@ -271,9 +271,20 @@ test("after an answer, plays the other intervals to compare", async ({
     .getByRole("button");
   const nowPlaying = page.getByText(/^Playing: /);
 
+  // No play icons before answering; one on every answer after.
+  const icons = page
+    .getByRole("group", { name: "Answers" })
+    .locator(".play-icon");
   await page.getByRole("button", { name: "Play" }).click();
+  await expect(icons).toHaveCount(0);
   await page.getByRole("button", { name: "Perfect 5th" }).click();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+  await expect(icons).toHaveCount(await answers.count());
+  for (const icon of await icons.all()) await expect(icon).toBeVisible();
+  // The icon doesn't change the buttons' names.
+  await expect(
+    page.getByRole("button", { name: "Perfect 5th", exact: true }),
+  ).toBeVisible();
   const root = await answeredRoot(page);
   await expect(
     page.getByText(`Tap an interval to hear it up from ${root}.`),
