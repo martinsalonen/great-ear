@@ -1,20 +1,21 @@
 import {
   ALL_INTERVALS,
   DEFAULT_KEY,
-  DIRECTIONS,
   OCTAVES,
   TONICS,
+  WAYS,
   createQuestion,
   pickDirection,
   pickOther,
   rootNote,
-  type Direction,
   type DirectionMode,
   type IntervalName,
   type IntervalQuestion,
   type Key,
   type Octave,
   type Scale,
+  type Sound,
+  type Way,
 } from "./intervals";
 import { accuracy } from "./stats";
 
@@ -27,8 +28,11 @@ export interface IntervalTally {
 /** The tally of every interval, in one direction. */
 export type IntervalTallies = Record<IntervalName, IntervalTally>;
 
-/** Ascending and descending are counted apart: one is often harder. */
-export type Tally = Record<Direction, IntervalTallies>;
+/**
+ * Ascending, descending and harmonic are counted apart: each is a different
+ * skill, and one is often harder.
+ */
+export type Tally = Record<Way, IntervalTallies>;
 
 /**
  * How often the root (or the octave) changes by itself: never ("manual"), or
@@ -56,7 +60,9 @@ export interface AnswerResult {
  * one it was given unchanged, so the UI can keep it in React state.
  */
 export interface QuizState {
-  /** Which directions new questions are asked in. */
+  /** Melodic (one note after the other) or harmonic (together). */
+  sound: Sound;
+  /** Which directions new melodic questions are asked in. */
   mode: DirectionMode;
   /** The root and octave new questions start from. */
   key: Key;
@@ -80,7 +86,7 @@ export interface QuizState {
 
 export function emptyTally(): Tally {
   const tally = {} as Tally;
-  for (const direction of DIRECTIONS) {
+  for (const direction of WAYS) {
     tally[direction] = {} as IntervalTallies;
     for (const { name } of ALL_INTERVALS) {
       tally[direction][name] = { answered: 0, correct: 0 };
@@ -89,15 +95,20 @@ export function emptyTally(): Tally {
   return tally;
 }
 
-/** The quiz has no key, so notes always get their plain names. */
+/**
+ * A harmonic question has no direction to pick. The quiz has no key, so
+ * notes always get their plain names.
+ */
 function newQuestion(
   mode: DirectionMode,
   key: Key,
   scale: Scale,
   random: () => number,
   previous?: IntervalName,
+  sound: Sound = "melodic",
 ): IntervalQuestion {
-  const direction = pickDirection(mode, random);
+  const direction: Way =
+    sound === "harmonic" ? "harmonic" : pickDirection(mode, random);
   return createQuestion(
     random,
     previous,
@@ -126,8 +137,10 @@ export function startQuiz(
   mode: DirectionMode = "ascending",
   key: Key = DEFAULT_KEY,
   scale: Scale = "major",
+  sound: Sound = "melodic",
 ): QuizState {
   return {
+    sound,
     mode,
     key,
     scale,
@@ -135,7 +148,7 @@ export function startQuiz(
     askedInRoot: 1,
     askedInOctave: 1,
     autoChange: null,
-    question: newQuestion(mode, key, scale, random),
+    question: newQuestion(mode, key, scale, random, undefined, sound),
     tally: emptyTally(),
     lastResult: null,
   };
@@ -212,6 +225,7 @@ export function nextQuestion(
       state.scale,
       random,
       state.question.interval,
+      state.sound,
     ),
     lastResult: null,
   };
@@ -228,7 +242,12 @@ export function changeMode(
   random: () => number = Math.random,
 ): QuizState {
   if (mode === state.mode) return state;
-  if (mode === "both" || mode === state.question.direction) {
+  // Harmonic questions have no direction: the mode is kept for later.
+  if (
+    state.sound === "harmonic" ||
+    mode === "both" ||
+    mode === state.question.direction
+  ) {
     return { ...state, mode };
   }
   return {
@@ -241,6 +260,33 @@ export function changeMode(
       state.scale,
       random,
       state.question.interval,
+    ),
+    lastResult: null,
+  };
+}
+
+/**
+ * Switches between melodic and harmonic. The current question is played the
+ * other way, so a new one replaces it. The tally is kept, and the direction
+ * mode is remembered for going back to melodic.
+ */
+export function changeSound(
+  state: QuizState,
+  sound: Sound,
+  random: () => number = Math.random,
+): QuizState {
+  if (sound === state.sound) return state;
+  return {
+    ...state,
+    sound,
+    autoChange: null,
+    question: newQuestion(
+      state.mode,
+      state.key,
+      state.scale,
+      random,
+      state.question.interval,
+      sound,
     ),
     lastResult: null,
   };
@@ -270,6 +316,7 @@ export function changeOctave(
       state.scale,
       random,
       state.question.interval,
+      state.sound,
     ),
     lastResult: null,
   };
@@ -296,6 +343,7 @@ export function changeScale(
       scale,
       random,
       state.question.interval,
+      state.sound,
     ),
     lastResult: null,
   };
@@ -325,11 +373,11 @@ export function changeRotation(
   };
 }
 
-/** Totals over all intervals, in both directions. */
+/** Totals over all intervals, played every way. */
 export function totals(tally: Tally): IntervalTally {
   let answered = 0;
   let correct = 0;
-  for (const direction of DIRECTIONS) {
+  for (const direction of WAYS) {
     for (const { name } of ALL_INTERVALS) {
       answered += tally[direction][name].answered;
       correct += tally[direction][name].correct;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ALL_INTERVALS,
-  DIRECTIONS,
+  WAYS,
   OCTAVES,
   SCALES,
   SCALE_INFO,
@@ -13,6 +13,8 @@ import {
   type IntervalQuestion,
   type Octave,
   type Scale,
+  type Sound,
+  type Way,
 } from "../core/intervals";
 import {
   answerQuestion,
@@ -20,6 +22,7 @@ import {
   changeOctave,
   changeRotation,
   changeScale,
+  changeSound,
   nextQuestion,
   randomKey,
   ROTATIONS,
@@ -30,11 +33,12 @@ import {
   type Rotation,
   type Rotations,
 } from "../core/quiz";
-import { melodicEvents } from "../core/schedule";
+import { questionEvents } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { audioModule } from "./audioModule";
 
-type Sound = "idle" | "loading" | "ready" | "error";
+/** Whether the piano's samples have loaded. */
+type PianoStatus = "idle" | "loading" | "ready" | "error";
 
 const MODES: { value: DirectionMode; label: string }[] = [
   { value: "ascending", label: "Ascending" },
@@ -115,8 +119,16 @@ function Segmented<T extends string>({
   );
 }
 
+const SOUND_OPTIONS: { value: Sound; label: string }[] = [
+  { value: "melodic", label: "Melodic" },
+  { value: "harmonic", label: "Harmonic" },
+];
+
 /** What to listen for. There's no key, so no note is named in advance. */
-function instructions(mode: DirectionMode): string {
+function instructions(mode: DirectionMode, sound: Sound): string {
+  if (sound === "harmonic") {
+    return "Listen to two notes played together, and name the interval.";
+  }
   switch (mode) {
     case "ascending":
       return "Listen to two notes, the second higher, and name the interval.";
@@ -133,7 +145,11 @@ const OCTAVE_LABELS: Record<Octave, string> = {
   4: "4 (high)",
 };
 
-const DIRECTION_LABELS = { ascending: "Ascending", descending: "Descending" };
+const DIRECTION_LABELS: Record<Way, string> = {
+  ascending: "Ascending",
+  descending: "Descending",
+  harmonic: "Harmonic",
+};
 
 /** "3 of 4 (75%)", or a dash before the first answer. */
 function tallyText({ answered, correct }: IntervalTally): string {
@@ -143,13 +159,18 @@ function tallyText({ answered, correct }: IntervalTally): string {
 
 /**
  * The notes in the order they're played, with their octaves, and an arrow
- * for the direction: "C4 ↑ E4" going up, "E4 ↓ C4" going down.
+ * for the direction: "C4 ↑ E4" going up, "E4 ↓ C4" going down, and
+ * "C4 + E4" together, lower first.
  */
 function notesText(question: IntervalQuestion): string {
-  const arrow = question.direction === "ascending" ? " ↑ " : " ↓ ";
-  return melodicEvents(question)
+  const joiner = {
+    ascending: " ↑ ",
+    descending: " ↓ ",
+    harmonic: " + ",
+  }[question.direction];
+  return questionEvents(question)
     .map((event) => displayNote(event.note))
-    .join(arrow);
+    .join(joiner);
 }
 
 /** The mark on an answer once it's answered: ✓ right, ✗ your wrong pick. */
@@ -260,7 +281,7 @@ async function playQuestion(
   const piano = await loadPiano();
   // The first load can take a while; by then the quiz may be gone.
   if (left.aborted) return null;
-  const events = melodicEvents(question);
+  const events = questionEvents(question);
   piano.play(events);
   return Math.max(...events.map((event) => event.time + event.duration));
 }
@@ -272,7 +293,7 @@ export function IntervalQuiz() {
   );
   // Answers stay disabled until the current question has been heard.
   const [heard, setHeard] = useState(false);
-  const [sound, setSound] = useState<Sound>("idle");
+  const [status, setStatus] = useState<PianoStatus>("idle");
   // What's sounding now, or null. The settings wait while something sounds.
   // Play, Replay, Next and the answers don't: the piano stops one playback
   // before it starts the next, so they never layer.
@@ -304,12 +325,12 @@ export function IntervalQuiz() {
   async function play(question: IntervalQuestion) {
     // An earlier playback's timer mustn't end this one while it loads.
     window.clearTimeout(playingTimer.current);
-    if (sound !== "ready") setSound("loading");
+    if (status !== "ready") setStatus("loading");
     setPlaying(question);
     try {
       const seconds = await playQuestion(question, left.current.signal);
       if (seconds === null) return;
-      setSound("ready");
+      setStatus("ready");
       setHeard(true);
       window.clearTimeout(playingTimer.current);
       playingTimer.current = window.setTimeout(
@@ -317,9 +338,15 @@ export function IntervalQuiz() {
         seconds * 1000,
       );
     } catch {
-      setSound("error");
+      setStatus("error");
       setPlaying(null);
     }
+  }
+
+  function changeSoundTo(sound: Sound) {
+    const state = changeSound(quiz, sound);
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
   }
 
   function changeDirection(mode: DirectionMode) {
@@ -362,9 +389,17 @@ export function IntervalQuiz() {
     void play(state.question);
   }
 
-  const { mode, key, scale, rotation, autoChange } = quiz;
+  const { sound, mode, key, scale, rotation, autoChange } = quiz;
   const asking = SCALE_INTERVALS[scale];
   const { question, tally, lastResult } = quiz;
+  // The stats show a column for each way of playing that's being practised
+  // or has answers. Melodic practice keeps both directions, as before;
+  // harmonic practice adds its own and drops unanswered melodic ones.
+  const columns = WAYS.filter(
+    (way) =>
+      (way === "harmonic" ? sound === "harmonic" : sound === "melodic") ||
+      ALL_INTERVALS.some(({ name }) => tally[way][name].answered),
+  );
   // A new root isn't named: that would give away part of the answer. When
   // it changes with every question, it isn't announced at all.
   const rootNews =
@@ -383,7 +418,7 @@ export function IntervalQuiz() {
   const statsRows = ALL_INTERVALS.filter(
     (interval) =>
       asking.includes(interval) ||
-      DIRECTIONS.some((direction) => tally[direction][interval.name].answered),
+      WAYS.some((direction) => tally[direction][interval.name].answered),
   );
   const total = totals(tally);
   // The arrow in the notes gives the direction, so it isn't spelled out.
@@ -404,17 +439,29 @@ export function IntervalQuiz() {
           Settings{" "}
           <span className="settings-summary">
             {SCALE_INFO[scale].label} · octave {key.octave} ·{" "}
-            {MODE_SUMMARY[mode]}
+            {sound === "harmonic" ? "harmonic" : MODE_SUMMARY[mode]}
           </span>
         </summary>
         <Segmented
-          legend="Direction"
-          name="direction"
-          options={MODES}
-          value={mode}
-          onChange={changeDirection}
+          legend="Sound"
+          name="sound"
+          options={SOUND_OPTIONS}
+          value={sound}
+          onChange={changeSoundTo}
           disabled={busy}
         />
+
+        {/* Notes played together don't go up or down. */}
+        {sound === "melodic" && (
+          <Segmented
+            legend="Direction"
+            name="direction"
+            options={MODES}
+            value={mode}
+            onChange={changeDirection}
+            disabled={busy}
+          />
+        )}
 
         <ScaleControl value={scale} onChange={changeScaleTo} disabled={busy} />
 
@@ -472,7 +519,7 @@ export function IntervalQuiz() {
         </div>
       </details>
 
-      <p>{instructions(mode)}</p>
+      <p>{instructions(mode, sound)}</p>
 
       {announcement && (
         <p role="status" className="announcement">
@@ -495,8 +542,8 @@ export function IntervalQuiz() {
         )}
       </div>
 
-      {sound === "loading" && <p role="status">Loading piano…</p>}
-      {sound === "error" && (
+      {status === "loading" && <p role="status">Loading piano…</p>}
+      {status === "error" && (
         <p role="alert">
           Couldn't load the piano sounds. Check your connection and try again.
         </p>
@@ -550,7 +597,14 @@ export function IntervalQuiz() {
         <>
           <p className="hint">
             Tap an interval to hear it{" "}
-            {question.direction === "ascending" ? "up from" : "down to"} {from}.
+            {
+              {
+                ascending: "up from",
+                descending: "down to",
+                harmonic: "with",
+              }[question.direction]
+            }{" "}
+            {from}.
           </p>
           {/* Always there, so the page doesn't jump as sounds start and end. */}
           <p role="status" className="now-playing">
@@ -569,7 +623,7 @@ export function IntervalQuiz() {
           <thead>
             <tr>
               <th scope="col">Interval</th>
-              {DIRECTIONS.map((direction) => (
+              {columns.map((direction) => (
                 <th key={direction} scope="col">
                   {DIRECTION_LABELS[direction]}
                 </th>
@@ -580,7 +634,7 @@ export function IntervalQuiz() {
             {statsRows.map(({ name, label }) => (
               <tr key={name}>
                 <th scope="row">{label}</th>
-                {DIRECTIONS.map((direction) => (
+                {columns.map((direction) => (
                   <td key={direction}>{tallyText(tally[direction][name])}</td>
                 ))}
               </tr>

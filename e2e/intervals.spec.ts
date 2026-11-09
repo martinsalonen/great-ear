@@ -388,6 +388,60 @@ test("asks the groups behind More: Chromatic, Blues, and back", async ({
   expect(errors).toEqual([]);
 });
 
+test("plays harmonic intervals, both notes together", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const direction = page.getByRole("radio", { name: "Ascending" });
+  await expect(page.getByRole("radio", { name: "Melodic" })).toBeChecked();
+  await expect(direction).toBeVisible();
+
+  await page.getByRole("radio", { name: "Harmonic" }).check();
+  // Notes together don't go up or down: the direction setting goes.
+  await expect(direction).toBeHidden();
+  await expect(page.getByText(/^Settings .* · harmonic$/)).toBeVisible();
+  await expect(
+    page.getByText(
+      "Listen to two notes played together, and name the interval.",
+    ),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Play" }).click();
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  await answers.first().click();
+  // The notes, lower first, joined with a +.
+  const feedback = page.getByText(/^(Correct|Not quite):.* \((\S+) \+ (\S+)\)/);
+  await expect(feedback).toBeVisible();
+  const root = /\((\S+) \+/.exec(await feedback.innerText())?.[1] ?? "";
+  await expect(
+    page.getByText(`Tap an interval to hear it with ${root}.`),
+  ).toBeVisible();
+  // One that wasn't asked: the one asked is named without its notes.
+  await answers.filter({ hasNotText: "✓" }).last().click();
+  await expect(page.getByText(/^Playing: .*\+/)).toBeVisible();
+
+  // Counted apart: harmonic practice shows only the Harmonic column.
+  const columns = page.getByRole("table").getByRole("columnheader");
+  await expect(columns).toHaveText(["Interval", "Harmonic"]);
+
+  // Back to melodic: the direction returns, and the stats show both
+  // directions next to the harmonic answer.
+  await page.getByRole("radio", { name: "Melodic" }).check();
+  await expect(direction).toBeVisible();
+  await expect(columns).toHaveText([
+    "Interval",
+    "Ascending",
+    "Descending",
+    "Harmonic",
+  ]);
+  await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
+
+  expect(errors).toEqual([]);
+});
+
 test.describe("on a phone-sized screen", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

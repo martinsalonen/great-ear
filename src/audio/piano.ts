@@ -101,10 +101,15 @@ async function createPiano(): Promise<Piano> {
       // A small lead time, so the first note isn't clipped while the
       // audio thread catches up.
       const start = Tone.now() + 0.05;
-      for (const { midi, time, duration } of events) {
+      for (const { midi, time, duration, velocity } of events) {
         // By MIDI number, so Tone never sees spellings like E#5 or Cb4.
         const note = Tone.Frequency(midi, "midi").toNote();
-        sampler.triggerAttackRelease(note, duration, start + time);
+        // The piano's default velocity unless the event sets one.
+        if (velocity === undefined) {
+          sampler.triggerAttackRelease(note, duration, start + time);
+        } else {
+          sampler.triggerAttackRelease(note, duration, start + time, velocity);
+        }
       }
     },
     stop,

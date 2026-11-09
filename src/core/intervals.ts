@@ -173,6 +173,19 @@ export const DIRECTIONS = ["ascending", "descending"] as const;
 
 export type Direction = (typeof DIRECTIONS)[number];
 
+/**
+ * Every way a question can be played: one note after the other, up or down,
+ * or both notes together ("harmonic"). Each is counted apart.
+ */
+export const WAYS = [...DIRECTIONS, "harmonic"] as const;
+
+export type Way = (typeof WAYS)[number];
+
+/** Whether the notes come one after the other, or together. */
+export const SOUNDS = ["melodic", "harmonic"] as const;
+
+export type Sound = (typeof SOUNDS)[number];
+
 /** What the quiz asks: one direction, or both mixed at random. */
 export type DirectionMode = Direction | "both";
 
@@ -182,8 +195,11 @@ export interface IntervalQuestion {
   /** The higher note, e.g. "E4". */
   top: string;
   interval: IntervalName;
-  /** Ascending plays `root` then `top`; descending plays `top` then `root`. */
-  direction: Direction;
+  /**
+   * Ascending plays `root` then `top`; descending plays `top` then `root`;
+   * harmonic plays both together.
+   */
+  direction: Way;
 }
 
 /** The human-readable label of an interval, e.g. "Major 3rd". */
@@ -241,7 +257,7 @@ export function pickDirection(
 export function createQuestion(
   random: () => number = Math.random,
   previous?: IntervalName,
-  direction: Direction = "ascending",
+  direction: Way = "ascending",
   root: string = ROOT,
   scale: Scale = "major",
   plain = false,
@@ -277,7 +293,7 @@ function awkward(note: string): boolean {
 export function intervalQuestion(
   root: string,
   interval: IntervalName,
-  direction: Direction,
+  direction: Way,
   plain = false,
 ): IntervalQuestion {
   const strict = Note.transpose(root, interval);

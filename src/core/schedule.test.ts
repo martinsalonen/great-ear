@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { NOTE_DURATION, NOTE_SPACING, melodicEvents } from "./schedule";
+import {
+  HARMONIC_DURATION,
+  HARMONIC_VELOCITY,
+  NOTE_DURATION,
+  NOTE_SPACING,
+  harmonicEvents,
+  melodicEvents,
+  questionEvents,
+} from "./schedule";
 
 describe("melodicEvents", () => {
   it("plays the root, then the top note one spacing later", () => {
@@ -66,5 +74,45 @@ describe("melodicEvents", () => {
   it("ends each note before the next one starts", () => {
     expect(NOTE_DURATION).toBeLessThan(NOTE_SPACING);
     expect(NOTE_DURATION).toBeGreaterThan(0);
+  });
+});
+
+describe("harmonicEvents", () => {
+  const fifth = {
+    root: "C4",
+    top: "G4",
+    interval: "5P",
+    direction: "harmonic",
+  } as const;
+
+  it("plays both notes together, lower first, longer and softer", () => {
+    expect(harmonicEvents(fifth)).toEqual([
+      {
+        note: "C4",
+        midi: 60,
+        time: 0,
+        duration: HARMONIC_DURATION,
+        velocity: HARMONIC_VELOCITY,
+      },
+      {
+        note: "G4",
+        midi: 67,
+        time: 0,
+        duration: HARMONIC_DURATION,
+        velocity: HARMONIC_VELOCITY,
+      },
+    ]);
+    expect(HARMONIC_DURATION).toBeGreaterThan(NOTE_DURATION);
+    expect(HARMONIC_VELOCITY).toBeLessThan(1);
+  });
+
+  it("is what questionEvents plays for a harmonic question", () => {
+    expect(questionEvents(fifth)).toEqual(harmonicEvents(fifth));
+    const up = { ...fifth, direction: "ascending" } as const;
+    expect(questionEvents(up)).toEqual(melodicEvents(up));
+    // Melodic notes keep the piano's own velocity.
+    expect(questionEvents(up).every((e) => e.velocity === undefined)).toBe(
+      true,
+    );
   });
 });

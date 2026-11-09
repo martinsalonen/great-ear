@@ -108,6 +108,20 @@ describe("play", () => {
     ]);
   });
 
+  it("strikes notes with the velocity an event gives", async () => {
+    const { loadPiano } = await pianoModule();
+    const piano = await loadPiano();
+    piano.play([
+      { note: "C4", midi: 60, time: 0, duration: 1.5, velocity: 0.7 },
+      { note: "G4", midi: 67, time: 0, duration: 1.5, velocity: 0.7 },
+    ]);
+    const [sampler] = tone.samplers;
+    expect(sampler?.triggerAttackRelease.mock.calls).toEqual([
+      ["midi 60", 1.5, 10.05, 0.7],
+      ["midi 67", 1.5, 10.05, 0.7],
+    ]);
+  });
+
   it("stops the previous playback first, on a new sampler", async () => {
     const { loadPiano, FADE_OUT } = await pianoModule();
     const piano = await loadPiano();

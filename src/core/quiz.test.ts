@@ -6,6 +6,7 @@ import {
   changeOctave,
   changeRotation,
   changeScale,
+  changeSound,
   emptyTally,
   intervalAccuracy,
   nextQuestion,
@@ -469,5 +470,73 @@ describe("roots and scale groups", () => {
     state = changeRotation(state, { root: 1 });
     // 0 → the first other root: D♭, never C♯.
     expect(advance(state, 1, fixed(0)).key.root).toBe("Db");
+  });
+});
+
+describe("harmonic intervals", () => {
+  it("are melodic unless asked for", () => {
+    expect(startQuiz(fixed(0)).sound).toBe("melodic");
+  });
+
+  it("play both notes together, with no direction to draw", () => {
+    // The only draw is the interval: 1/7 picks 3M.
+    const state = startQuiz(
+      sequence(1 / 7),
+      "ascending",
+      DEFAULT_KEY,
+      "major",
+      "harmonic",
+    );
+    expect(state.question).toEqual({
+      root: "C4",
+      top: "E4",
+      interval: "3M",
+      direction: "harmonic",
+    });
+    expect(nextQuestion(state, fixed(0)).question.direction).toBe("harmonic");
+  });
+
+  it("are counted apart from ascending and descending", () => {
+    const state = startQuiz(
+      fixed(1 / 7),
+      "both",
+      DEFAULT_KEY,
+      "major",
+      "harmonic",
+    );
+    const answered = answerQuestion(state, "3M");
+    expect(answered.tally.harmonic["3M"]).toEqual({ answered: 1, correct: 1 });
+    expect(answered.tally.ascending["3M"]).toEqual({ answered: 0, correct: 0 });
+    expect(answered.tally.descending["3M"]).toEqual({
+      answered: 0,
+      correct: 0,
+    });
+    expect(totals(answered.tally)).toEqual({ answered: 1, correct: 1 });
+  });
+
+  it("switch with changeSound, keeping the tally and the direction mode", () => {
+    const melodic = answerQuestion(startQuiz(fixed(0), "descending"), "2M");
+    const harmonic = changeSound(melodic, "harmonic", fixed(0));
+    expect(harmonic.sound).toBe("harmonic");
+    expect(harmonic.question.direction).toBe("harmonic");
+    expect(harmonic.lastResult).toBeNull();
+    expect(harmonic.tally).toBe(melodic.tally);
+    expect(harmonic.mode).toBe("descending");
+    const back = changeSound(harmonic, "melodic", fixed(0));
+    expect(back.question.direction).toBe("descending");
+    expect(changeSound(back, "melodic")).toBe(back);
+  });
+
+  it("keep the question when the direction mode changes", () => {
+    const harmonic = startQuiz(
+      fixed(0),
+      "ascending",
+      DEFAULT_KEY,
+      "major",
+      "harmonic",
+    );
+    const changed = changeMode(harmonic, "descending", fixed(0.5));
+    expect(changed.mode).toBe("descending");
+    expect(changed.question).toBe(harmonic.question);
   });
 });
