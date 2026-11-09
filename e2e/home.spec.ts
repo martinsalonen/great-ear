@@ -17,11 +17,11 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
   await expect(page).toHaveURL(/#\/intervals$/);
-  await expect(page).toHaveTitle("Intervals · Ear Trainer");
+  await expect(page).toHaveTitle("Intervals · Great Ear");
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   await page.getByRole("link", { name: "← All exercises" }).click();
-  await expect(page).toHaveTitle("Ear Trainer");
+  await expect(page).toHaveTitle("Great Ear");
   await expect(exercises).toHaveCount(4);
 
   // The browser's back button returns to the quiz.
@@ -76,7 +76,7 @@ test("explains how the app is built, from a link on every page", async ({
   const link = page.getByRole("link", { name: "How is this built?" });
   await link.click();
   await expect(page).toHaveURL(/#\/about$/);
-  await expect(page).toHaveTitle("How is this built? · Ear Trainer");
+  await expect(page).toHaveTitle("How is this built? · Great Ear");
   await expect(
     page.getByRole("heading", { name: "How is this built?" }),
   ).toBeVisible();
@@ -186,7 +186,7 @@ test("lists what's new, features first, everything on request", async ({
   await page.goto("/");
   await page.getByRole("link", { name: "What's new" }).click();
   await expect(page).toHaveURL(/#\/changes$/);
-  await expect(page).toHaveTitle("What's new · Ear Trainer");
+  await expect(page).toHaveTitle("What's new · Great Ear");
   // The page doesn't link to itself.
   await expect(page.getByRole("link", { name: "What's new" })).toBeHidden();
 

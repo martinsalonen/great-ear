@@ -1,6 +1,6 @@
 {
-  "name": "Ear Trainer",
-  "short_name": "Ear Trainer",
+  "name": "Great Ear",
+  "short_name": "Great Ear",
   "description": "Ear training with a sampled piano: name the interval between two notes.",
   "start_url": "/#/",
   "scope": "/",

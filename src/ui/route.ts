@@ -16,10 +16,10 @@ export const ROUTE_HASHES: Record<Route, string> = {
 
 /** The browser tab's title on each page. */
 export const ROUTE_TITLES: Record<Route, string> = {
-  home: "Ear Trainer",
-  intervals: "Intervals · Ear Trainer",
-  about: "How is this built? · Ear Trainer",
-  changes: "What's new · Ear Trainer",
+  home: "Great Ear",
+  intervals: "Intervals · Great Ear",
+  about: "How is this built? · Great Ear",
+  changes: "What's new · Great Ear",
 };
 
 /**

@@ -29,7 +29,7 @@ test("can be installed: a manifest, with icons that load", async ({
     icons: { src: string; sizes: string; type: string; purpose?: string }[];
   };
   expect(manifest).toMatchObject({
-    name: "Ear Trainer",
+    name: "Great Ear",
     start_url: "/#/",
     scope: "/",
     // Opens as an app of its own: on iPhones, that keeps Safari's 7-day

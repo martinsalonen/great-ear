@@ -54,7 +54,7 @@ export function App() {
     <>
       <main ref={main} tabIndex={-1} className={`page-${route}`}>
         <header className="app-title">
-          <h1>Ear Trainer</h1>
+          <h1>Great Ear</h1>
           {/* The whole line appears at once, when the build is known, so
               the link doesn't move as someone goes to tap it. */}
           {build && (

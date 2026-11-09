@@ -331,10 +331,10 @@ export function About() {
     <section aria-labelledby="about-heading" className="prose">
       <h2 id="about-heading">How is this built?</h2>
       <p>
-        Ear Trainer has two goals. One is to become the ultimate ear-training
-        app. The other is to learn and keep improving an agentic software
-        development lifecycle (SDLC): a way of building software where an AI
-        agent does much of the work and a person stays in charge.
+        Great Ear has two goals. One is to become the ultimate ear-training app.
+        The other is to learn and keep improving an agentic software development
+        lifecycle (SDLC): a way of building software where an AI agent does much
+        of the work and a person stays in charge.
       </p>
       <p>
         It's made by Martin together with Claude, an AI coding agent. Martin
