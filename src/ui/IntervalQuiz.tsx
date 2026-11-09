@@ -60,7 +60,16 @@ import {
 } from "../core/progress";
 import { audioModule } from "./audioModule";
 import { keyLabel, shortcutFor } from "./shortcuts";
-import { loadSaved, save } from "./storage";
+import {
+  hasSaved,
+  loadPreference,
+  loadSaved,
+  save,
+  savePreference,
+} from "./storage";
+
+/** Whether the settings were last left open, as a preference. */
+const SETTINGS_OPEN = "settings-open";
 
 /** Whether the piano's samples have loaded. */
 type PianoStatus = "idle" | "loading" | "ready" | "error";
@@ -116,7 +125,8 @@ function Segmented<T extends string>({
 }: {
   legend: string;
   name: string;
-  options: readonly { value: T; label: string }[];
+  /** `detail`, if given, explains the option in a smaller second line. */
+  options: readonly { value: T; label: string; detail?: string }[];
   value: T;
   onChange: (value: T) => void;
   disabled: boolean;
@@ -135,7 +145,14 @@ function Segmented<T extends string>({
               checked={value === option.value}
               onChange={() => onChange(option.value)}
             />
-            {option.label}
+            {option.detail ? (
+              <span className="segment-label">
+                {option.label}
+                <span className="segment-detail">{option.detail}</span>
+              </span>
+            ) : (
+              option.label
+            )}
           </label>
         ))}
       </div>
@@ -144,9 +161,9 @@ function Segmented<T extends string>({
   );
 }
 
-const SOUND_OPTIONS: { value: Sound; label: string }[] = [
-  { value: "melodic", label: "Melodic" },
-  { value: "harmonic", label: "Harmonic" },
+const SOUND_OPTIONS: { value: Sound; label: string; detail: string }[] = [
+  { value: "melodic", label: "Melodic", detail: "one after the other" },
+  { value: "harmonic", label: "Harmonic", detail: "at the same time" },
 ];
 
 const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
@@ -476,13 +493,21 @@ function clearTimers(timers: { current: number[] }) {
 
 export function IntervalQuiz() {
   // Carries on from the last visit's settings and stats on this device, or
-  // starts afresh. The app picks the first root; the core's own default is
-  // middle C.
-  const [quiz, setQuiz] = useState<QuizState>(
-    () =>
-      fromSaved(loadSaved(), Math.random, randomKey()) ??
-      startQuiz(Math.random, "ascending", randomKey()),
-  );
+  // starts afresh. A first visit, with nothing saved at all, starts in
+  // progressive practice: two intervals, more as they're learned (#122). A
+  // broken or foreign save starts afresh in free practice, as before. The
+  // app picks the first root; the core's own default is middle C.
+  const [start] = useState(() => {
+    const saved = fromSaved(loadSaved(), Math.random, randomKey());
+    if (saved) return { quiz: saved, firstVisit: false };
+    const fresh = startQuiz(Math.random, "ascending", randomKey());
+    const firstVisit = !hasSaved();
+    return {
+      quiz: firstVisit ? setProgressive(fresh, true) : fresh,
+      firstVisit,
+    };
+  });
+  const [quiz, setQuiz] = useState<QuizState>(start.quiz);
   // Remembered after every change: an answer, a setting, a reset.
   useEffect(() => save(toSaved(quiz)), [quiz]);
   // "Reset stats" asks first, so one stray tap can't lose them.
@@ -498,7 +523,14 @@ export function IntervalQuiz() {
   // When the "Playing" line changes: to the next interval of a comparison,
   // and to nothing at the end.
   const playingTimers = useRef<number[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState(wideScreen);
+  // The settings stay open or folded as they were left. Until then they
+  // start folded on a first visit, so a beginner sees the question first,
+  // and otherwise open on a wide screen.
+  const [settingsOpen, setSettingsOpen] = useState(() => {
+    const remembered = loadPreference(SETTINGS_OPEN);
+    if (typeof remembered === "boolean") return remembered;
+    return !start.firstVisit && wideScreen();
+  });
 
   // Aborted when the quiz leaves the screen. The effect below makes a new
   // one each time the quiz appears, as React's StrictMode (in development)
@@ -744,7 +776,11 @@ export function IntervalQuiz() {
       <details
         className="settings"
         open={settingsOpen}
-        onToggle={(event) => setSettingsOpen(event.currentTarget.open)}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setSettingsOpen(open);
+          savePreference(SETTINGS_OPEN, open);
+        }}
       >
         <summary>
           Settings{" "}
@@ -753,6 +789,20 @@ export function IntervalQuiz() {
             {sound === "harmonic" ? "harmonic" : MODE_SUMMARY[mode]}
           </span>
         </summary>
+        <Segmented
+          legend="Practice"
+          name="practice"
+          options={PRACTICE_OPTIONS}
+          value={quiz.progressive ? "progressive" : "free"}
+          onChange={changePractice}
+          disabled={busy}
+          hint={
+            quiz.progressive
+              ? `Starts with two of the group's intervals and adds the next when ${TO_MOVE_UP} of your last ${WINDOW} answers are right.`
+              : undefined
+          }
+        />
+
         <Segmented
           legend="Sound"
           name="sound"
@@ -773,20 +823,6 @@ export function IntervalQuiz() {
             disabled={busy}
           />
         )}
-
-        <Segmented
-          legend="Practice"
-          name="practice"
-          options={PRACTICE_OPTIONS}
-          value={quiz.progressive ? "progressive" : "free"}
-          onChange={changePractice}
-          disabled={busy}
-          hint={
-            quiz.progressive
-              ? `Starts with two of the group's intervals and adds the next when ${TO_MOVE_UP} of your last ${WINDOW} answers are right.`
-              : undefined
-          }
-        />
 
         <ScaleControl
           value={scale}

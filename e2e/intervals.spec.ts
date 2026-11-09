@@ -8,6 +8,74 @@ import {
 } from "@playwright/test";
 
 /**
+ * Most tests here are about free practice with the settings in view, as a
+ * returning user on a computer sees them, so each starts with a save that
+ * says so. A first visit starts in progressive practice with the settings
+ * folded (#122); tests tagged @first-visit see that instead. A test's own
+ * save, added after this one, replaces it.
+ */
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.tags.includes("@first-visit")) return;
+  await page.addInitScript(() => {
+    if (localStorage.getItem("ear-trainer:intervals") === null) {
+      localStorage.setItem(
+        "ear-trainer:intervals",
+        JSON.stringify({ version: 1, settings: { progressive: false } }),
+      );
+    }
+  });
+});
+
+test.describe("a first visit", () => {
+  test(
+    "starts in progressive practice, with the settings folded",
+    { tag: "@first-visit" },
+    async ({ page }) => {
+      await page.goto("/#/intervals");
+      const settings = page.locator("details.settings");
+      await expect(settings).not.toHaveAttribute("open");
+      await expect(page.locator(".step-line p")).toHaveText("Step 1 of 6");
+      await expect(
+        page.getByRole("group", { name: "Answers" }).getByRole("button"),
+      ).toHaveText(["Perfect 5th", "Octave"]);
+
+      // Practice is the first setting, on Progressive.
+      await page.locator("details.settings summary").click();
+      await expect(settings.locator("legend").first()).toHaveText("Practice");
+      await expect(
+        page.getByRole("radio", { name: "Progressive" }),
+      ).toBeChecked();
+
+      // Left open, the settings stay open after a reload; folded, folded.
+      // The browser reports the change a moment after the click, so wait
+      // for it to be saved before reloading.
+      const remembered = () =>
+        page.evaluate(() => localStorage.getItem("ear-trainer:settings-open"));
+      await expect.poll(remembered).toBe("true");
+      await page.reload();
+      await expect(settings).toHaveAttribute("open");
+      await page.locator("details.settings summary").click();
+      await expect(settings).not.toHaveAttribute("open");
+      await expect.poll(remembered).toBe("false");
+      await page.reload();
+      await expect(settings).not.toHaveAttribute("open");
+      // And it's no longer a first visit: still where it was.
+      await expect(page.locator(".step-line p")).toHaveText("Step 1 of 6");
+    },
+  );
+});
+
+test("explains melodic and harmonic in the Sound options", async ({ page }) => {
+  await page.goto("/#/intervals");
+  await expect(
+    page.getByRole("radio", { name: "Melodic one after the other" }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("radio", { name: "Harmonic at the same time" }),
+  ).not.toBeChecked();
+});
+
+/**
  * The root of the question just answered, read from the feedback: the app
  * picks it at random. Ascending, it's the first note: "(E3 ↑ B3)" is from
  * E3.

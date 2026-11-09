@@ -17,6 +17,18 @@ export function loadSaved(): unknown {
   }
 }
 
+/**
+ * Whether anything is stored under the save's key, usable or not: false
+ * only on a first visit (or with storage switched off).
+ */
+export function hasSaved(): boolean {
+  try {
+    return window.localStorage.getItem(KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Saves the data, or does nothing if the browser won't store it. */
 export function save(data: unknown): void {
   try {
