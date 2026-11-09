@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import { prefetchAudio } from "./audioModule";
-import { loadBuildLabel } from "./buildInfo";
+import { PRODUCTION_BRANDING, applyBranding, brandingFor } from "./branding";
+import { loadBuildLabel, loadEnvironment } from "./buildInfo";
 import { About } from "./About";
 import { Changes } from "./Changes";
 import { Home } from "./Home";
@@ -38,8 +39,27 @@ export function App() {
     };
   }, []);
 
+  // Staging gets its own name and icon, so an installed copy is told apart
+  // from production's (src/ui/branding.ts).
+  const [branding, setBranding] = useState(PRODUCTION_BRANDING);
   useEffect(() => {
-    document.title = ROUTE_TITLES[route];
+    let current = true;
+    void loadEnvironment().then((environment) => {
+      if (!current) return;
+      const chosen = brandingFor(environment);
+      applyBranding(chosen);
+      setBranding(chosen);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.title = branding.titlePrefix + ROUTE_TITLES[route];
+  }, [route, branding]);
+
+  useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;

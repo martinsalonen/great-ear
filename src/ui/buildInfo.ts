@@ -112,3 +112,12 @@ export async function loadRunningVersion(): Promise<string | undefined> {
   );
   return release && VERSION_PATTERN.test(release) ? release : undefined;
 }
+
+/**
+ * Where this server runs, from /release.json: "staging", "production", or
+ * undefined on the dev server and in tests.
+ */
+export async function loadEnvironment(): Promise<BuildInfo["environment"]> {
+  return parseBuildInfo(undefined, await fetchJson("/release.json"))
+    .environment;
+}
