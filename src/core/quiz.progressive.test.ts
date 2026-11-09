@@ -139,8 +139,8 @@ describe("changeStep", () => {
       recent: [],
       newest: 0,
     });
-    // Major's last place: complete, after its 6 steps and 4 stages.
-    expect(currentProgress(changeStep(state, 99, fixed(0))).step).toBe(11);
+    // Major's last place: complete, after its 6 steps and 3 stages.
+    expect(currentProgress(changeStep(state, 99, fixed(0))).step).toBe(10);
     expect(currentProgress(changeStep(state, 0, fixed(0))).step).toBe(1);
   });
 
@@ -221,18 +221,19 @@ describe("variety stages", () => {
     };
   }
 
-  it("keep the root and octave fixed at the interval steps", () => {
-    const free = changeRotation(startQuiz(fixed(0)), { root: 5, octave: 1 });
+  it("change the root every 5 questions at the interval steps", () => {
+    // Not a fixed root, whose notes you could learn instead (#125).
+    const free = changeRotation(startQuiz(fixed(0)), { octave: 1 });
     const on = setProgressive(free, true, fixed(0));
-    expect(on.rotation).toEqual({ root: "manual", octave: "manual" });
+    expect(on.rotation).toEqual({ root: 5, octave: "manual" });
   });
 
-  it("start changing the root after the top interval step", () => {
+  it("change the root with every question after the top interval step", () => {
     const before = oneFromStage1();
     const asked = before.question;
     const state = answerQuestion(before, asked.interval);
     expect(currentProgress(state).step).toBe(7);
-    expect(state.rotation).toEqual({ root: 10, octave: "manual" });
+    expect(state.rotation).toEqual({ root: 1, octave: "manual" });
     expect(state.askedInRoot).toBe(1);
     expect(state.reachedStage).toBe(1);
     expect(state.introduced).toBeNull();
@@ -246,30 +247,30 @@ describe("variety stages", () => {
   });
 
   it("follow ‹ and › with the rotation", () => {
-    let state = changeStep(progressive(), 10, fixed(0));
+    let state = changeStep(progressive(), 9, fixed(0));
     expect(state.rotation).toEqual({ root: 1, octave: 1 });
-    state = changeStep(state, 9, fixed(0));
+    state = changeStep(state, 8, fixed(0));
     expect(state.rotation).toEqual({ root: 1, octave: 10 });
     state = changeStep(state, 6, fixed(0));
-    expect(state.rotation).toEqual({ root: "manual", octave: "manual" });
+    expect(state.rotation).toEqual({ root: 5, octave: "manual" });
   });
 
   it("are kept for each group", () => {
     const stage2 = changeStep(progressive(), 8, fixed(0));
     const minor = changeScale(stage2, "minor", fixed(0));
-    expect(minor.rotation).toEqual({ root: "manual", octave: "manual" });
+    expect(minor.rotation).toEqual({ root: 5, octave: "manual" });
     const major = changeScale(minor, "major", fixed(0));
-    expect(major.rotation).toEqual({ root: 1, octave: "manual" });
+    expect(major.rotation).toEqual({ root: 1, octave: 10 });
   });
 
   it("switch to free practice when the rotation is changed by hand", () => {
     const stage1 = changeStep(progressive(), 7, fixed(0));
     const changed = changeRotation(stage1, { octave: 5 });
     expect(changed.progressive).toBe(false);
-    expect(changed.rotation).toEqual({ root: 10, octave: 5 });
+    expect(changed.rotation).toEqual({ root: 1, octave: 5 });
     // Back on, it carries on from stage 1.
     expect(setProgressive(changed, true, fixed(0)).rotation).toEqual({
-      root: 10,
+      root: 1,
       octave: "manual",
     });
   });

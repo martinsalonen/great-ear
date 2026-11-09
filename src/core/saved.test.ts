@@ -181,7 +181,7 @@ describe("progressive practice in the save", () => {
 
   it("restores a stage's root and octave changes", () => {
     let state = setProgressive(startQuiz(fixed(0)), true, fixed(0));
-    state = changeStep(state, 9, fixed(0));
+    state = changeStep(state, 8, fixed(0));
     const restored = fromSaved(
       JSON.parse(JSON.stringify(toSaved(state))),
       fixed(0),
@@ -226,7 +226,7 @@ describe("progressive practice in the save", () => {
       major: {
         ascending: {
           // Clamped to Major's last place: complete, after the stages.
-          step: 11,
+          step: 10,
           newest: 3,
           recent: [{ interval: "3M", correct: true }],
         },

@@ -111,27 +111,30 @@ export function lastStep(scale: Scale): number {
   return ladder(scale).length - 1;
 }
 
-/** How often the root and the octave change by themselves at a stage. */
+/** How often the root and the octave change by themselves on the ladder. */
 export interface StageRotation {
-  root: "manual" | 1 | 10;
+  root: 1 | 5;
   octave: "manual" | 1 | 10;
 }
 
 /**
+ * At the interval steps, the root changes every 5 questions (#125): too
+ * often to learn the notes and answer by how high the second one is, but a
+ * few questions in a row to settle into each interval's sound. The octave
+ * stays put.
+ */
+const AT_STEPS: StageRotation = { root: 5, octave: "manual" };
+
+/**
  * After the top interval step, the practice gets more varied in stages,
- * each passed like a step: first the root changes, then the octave too,
- * each every 10 questions before every question (#119). Hearing intervals
- * from other notes stops you leaning on one key.
+ * each passed like a step (#119): the root changes with every question,
+ * then the octave too, every 10 questions before every question.
  */
 export const STAGES: readonly StageRotation[] = [
-  { root: 10, octave: "manual" },
   { root: 1, octave: "manual" },
   { root: 1, octave: 10 },
   { root: 1, octave: 1 },
 ];
-
-/** At the interval steps, neither changes by itself. */
-const FIXED: StageRotation = { root: "manual", octave: "manual" };
 
 /**
  * The last place on a group's ladder: complete, after its last stage. The
@@ -141,7 +144,10 @@ export function finalStep(scale: Scale): number {
   return lastStep(scale) + STAGES.length + 1;
 }
 
-/** 0 at an interval step, 1 to 4 at a stage, 5 once the group is complete. */
+/**
+ * 0 at an interval step, 1 to STAGES.length at a stage, one more once the
+ * group is complete.
+ */
 export function stageOf(scale: Scale, step: number): number {
   return Math.max(0, clampStep(scale, step) - lastStep(scale));
 }
@@ -149,7 +155,7 @@ export function stageOf(scale: Scale, step: number): number {
 /** How often the root and octave change at a step: as its stage says. */
 export function rotationAt(scale: Scale, step: number): StageRotation {
   const stage = Math.min(stageOf(scale, step), STAGES.length);
-  return STAGES[stage - 1] ?? FIXED;
+  return STAGES[stage - 1] ?? AT_STEPS;
 }
 
 /**

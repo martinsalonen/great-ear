@@ -92,8 +92,8 @@ describe("steps", () => {
   it("stay within the ladder", () => {
     expect(stepIntervals("major", 0)).toEqual(stepIntervals("major", 1));
     expect(stepIntervals("major", 99)).toEqual(ladder("major"));
-    // Past Major's 6 interval steps come its 4 stages, then complete: 11.
-    expect(goToStep("major", 99)).toEqual({ step: 11, recent: [], newest: 0 });
+    // Past Major's 6 interval steps come its 3 stages, then complete: 10.
+    expect(goToStep("major", 99)).toEqual({ step: 10, recent: [], newest: 0 });
     expect(goToStep("major", -3)).toEqual({ step: 1, recent: [], newest: 0 });
   });
 });
@@ -225,18 +225,17 @@ describe("variety stages", () => {
   it("follow a group's interval steps, then the group is complete", () => {
     expect(finalStep("major")).toBe(6 + STAGES.length + 1);
     expect(finalStep("chromatic")).toBe(11 + STAGES.length + 1);
-    expect([1, 6, 7, 10, 11].map((step) => stageOf("major", step))).toEqual([
-      0, 0, 1, 4, 5,
+    expect([1, 6, 7, 9, 10].map((step) => stageOf("major", step))).toEqual([
+      0, 0, 1, 3, 4,
     ]);
   });
 
-  it("change the root first, then the octave too, slowly then always", () => {
-    expect(rotationAt("major", 6)).toEqual({
-      root: "manual",
-      octave: "manual",
-    });
-    expect([7, 8, 9, 10, 11].map((step) => rotationAt("major", step))).toEqual([
-      { root: 10, octave: "manual" },
+  it("change the root every 5 questions at the steps, then every question, then the octave too", () => {
+    // At every interval step (#125): no fixed root to learn the notes from.
+    for (const step of [1, 6]) {
+      expect(rotationAt("major", step)).toEqual({ root: 5, octave: "manual" });
+    }
+    expect([7, 8, 9, 10].map((step) => rotationAt("major", step))).toEqual([
       { root: 1, octave: "manual" },
       { root: 1, octave: 10 },
       { root: 1, octave: 1 },
@@ -246,7 +245,7 @@ describe("variety stages", () => {
   });
 
   it("ask the whole group, and add no interval", () => {
-    for (const step of [7, 9, 11]) {
+    for (const step of [7, 9, 10]) {
       expect(stepIntervals("major", step)).toEqual(ladder("major"));
       expect(newestInterval("major", step)).toBeNull();
     }
@@ -255,7 +254,7 @@ describe("variety stages", () => {
   it(`are passed with ${TO_MOVE_UP} of the last ${WINDOW} right`, () => {
     // From the top interval step into the first stage, and from the last
     // stage to complete. No newest interval to wait for.
-    for (const step of [6, 10]) {
+    for (const step of [6, 9]) {
       const ready: StepProgress = {
         step,
         recent: answers(ladder("major"), WINDOW - 1),

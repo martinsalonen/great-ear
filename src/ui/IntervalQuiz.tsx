@@ -173,7 +173,6 @@ const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
 
 /** What each variety stage after the interval steps changes (#119). */
 const STAGE_TEXT = [
-  "roots change every 10 questions",
   "roots change every question",
   "roots change every question, octaves every 10",
   "roots and octaves change every question",

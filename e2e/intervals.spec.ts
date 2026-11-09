@@ -753,22 +753,23 @@ test("after the last step, changes the root and then the octave", async ({
   await expect(stepLine).toHaveText(
     "Step 6 of 6, all of them · 20 of the last 20 right",
   );
-  await expect(rootChanges).toHaveValue("manual");
+  // At the interval steps the root changes every 5 questions (#125).
+  await expect(rootChanges).toHaveValue("5");
+  await expect(octaveChanges).toHaveValue("manual");
 
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
   await expect(
-    page.getByText("New: roots change every 10 questions"),
+    page.getByText("New: roots change every question"),
   ).toBeVisible();
   await expect(stepLine).toHaveText(
-    "All intervals · roots change every 10 questions",
+    "All intervals · roots change every question",
   );
-  await expect(rootChanges).toHaveValue("10");
+  await expect(rootChanges).toHaveValue("1");
   await expect(answers).toHaveCount(7);
 
   // › goes on through the stages to complete, setting the changes.
   const stepUp = page.getByRole("button", { name: "Step up" });
-  await stepUp.click();
   await stepUp.click();
   await expect(stepLine).toHaveText(
     "All intervals · roots change every question, octaves every 10",
@@ -780,19 +781,20 @@ test("after the last step, changes the root and then the octave", async ({
   await expect(stepLine).toHaveText("Major complete");
   await expect(stepUp).toBeDisabled();
 
-  // ‹ back to the interval steps fixes the root and octave again.
-  for (let i = 0; i < 5; i++) {
+  // ‹ back to the interval steps: the root every 5 questions again, the
+  // octave fixed.
+  for (let i = 0; i < 4; i++) {
     await page.getByRole("button", { name: "Step down" }).click();
   }
   await expect(stepLine).toHaveText("Step 6 of 6, all of them");
-  await expect(rootChanges).toHaveValue("manual");
+  await expect(rootChanges).toHaveValue("5");
   await expect(octaveChanges).toHaveValue("manual");
 
   // Changing them by hand switches to free practice, keeping the setting.
-  await rootChanges.selectOption({ label: "Every 5 questions" });
+  await rootChanges.selectOption({ label: "Every 10 questions" });
   await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
   await expect(stepLine).toBeHidden();
-  await expect(rootChanges).toHaveValue("5");
+  await expect(rootChanges).toHaveValue("10");
 
   expect(errors).toEqual([]);
 });
@@ -823,10 +825,10 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   );
   await page.goto("/#/intervals");
 
-  // 6 interval steps and 4 stages; how full each one is, from 0 to 1. The
+  // 6 interval steps and 3 stages; how full each one is, from 0 to 1. The
   // fill's width is set from script, which the security headers allow.
   const segments = page.getByTestId("ladder-bar").locator(".segment");
-  await expect(segments).toHaveCount(10);
+  await expect(segments).toHaveCount(9);
   const fills = await segments.evaluateAll((all) =>
     all.map((segment) => {
       const fill = segment.querySelector(".fill");
@@ -836,11 +838,11 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   );
   expect(fills[0]).toBe(1);
   expect(fills[1]).toBeCloseTo(0.5, 1);
-  expect(fills.slice(2)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(fills.slice(2)).toEqual([0, 0, 0, 0, 0, 0, 0]);
   await expect(segments.nth(1)).toHaveClass(/current/);
 
   // Complete: every segment full.
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 8; i++) {
     await page.getByRole("button", { name: "Step up" }).click();
   }
   await expect(page.locator(".step-line p")).toHaveText("Major complete");
