@@ -278,6 +278,15 @@ button.tonal:not(:disabled):active {
   background: color-mix(in srgb, var(--bad-container), var(--on) 8%);
 }
 
+/* The interval sounding after an answer, outlined in the accent colour. */
+.answer.sounding {
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+.answer.sounding .play-icon {
+  opacity: 1;
+}
+
 .mark {
   font-weight: 700;
 }

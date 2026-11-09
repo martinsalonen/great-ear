@@ -1,5 +1,9 @@
 import { Note } from "tonal";
-import type { IntervalQuestion } from "./intervals";
+import {
+  intervalQuestion,
+  type IntervalName,
+  type IntervalQuestion,
+} from "./intervals";
 
 /** One note for the audio layer to play. Times are in seconds. */
 export interface NoteEvent {
@@ -69,6 +73,53 @@ export function questionEvents(question: IntervalQuestion): NoteEvent[] {
   return question.direction === "harmonic"
     ? harmonicEvents(question)
     : melodicEvents(question);
+}
+
+/** The silence between two intervals played one after the other. */
+export const COMPARE_PAUSE = 0.8;
+
+/** One interval within a longer playback, and when it sounds. */
+export interface Part {
+  question: IntervalQuestion;
+  /** When its first note starts. */
+  start: number;
+  /** When its last note has ended. */
+  end: number;
+}
+
+/**
+ * Several intervals one after another, each played as a question would be,
+ * with a pause between the end of one and the start of the next. Returns
+ * the notes, and when each interval starts and ends, so the app can say
+ * which one is sounding.
+ */
+export function sequenceEvents(
+  questions: readonly IntervalQuestion[],
+  pause = COMPARE_PAUSE,
+): { events: NoteEvent[]; parts: Part[] } {
+  const events: NoteEvent[] = [];
+  const parts: Part[] = [];
+  let start = 0;
+  for (const question of questions) {
+    const own = questionEvents(question);
+    const length = Math.max(...own.map((e) => e.time + e.duration));
+    events.push(...own.map((e) => ({ ...e, time: start + e.time })));
+    parts.push({ question, start, end: start + length });
+    start += length + pause;
+  }
+  return { events, parts };
+}
+
+/**
+ * After a wrong answer: the interval chosen, from the same root and in the
+ * same direction as the one asked, then the one asked, so the comparison
+ * ends on the right answer.
+ */
+export function comparison(
+  asked: IntervalQuestion,
+  chosen: IntervalName,
+): IntervalQuestion[] {
+  return [intervalQuestion(asked.root, chosen, asked.direction, true), asked];
 }
 
 function midi(note: string): number {

@@ -338,6 +338,91 @@ test("after an answer, plays the other intervals to compare", async ({
   expect(errors).toEqual([]);
 });
 
+test("after a wrong answer, compares your choice with the right one", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const compare = page.getByRole("button", { name: "Compare" });
+  const nowPlaying = page.getByText(/^Playing: /);
+  const sounding = page
+    .getByRole("group", { name: "Answers" })
+    .locator(".sounding");
+
+  // Only the 4th and 5th, so always answering the 5th is right about half
+  // the time and wrong the rest: the 4th was asked.
+  for (const name of [
+    "Major 2nd",
+    "Major 3rd",
+    "Major 6th",
+    "Major 7th",
+    "Octave",
+  ]) {
+    await page
+      .getByRole("group", { name: "Practise" })
+      .getByRole("checkbox", { name, exact: true })
+      .uncheck();
+  }
+  await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
+
+  await page.getByRole("button", { name: "Play" }).click();
+  let seenRight = false;
+  let answered = 0;
+  for (;;) {
+    // Nothing is outlined before answering: that would give it away.
+    await expect(sounding).toHaveCount(0);
+    await page.getByRole("button", { name: "Perfect 5th" }).click();
+    answered += 1;
+    await expect(page.getByTestId("totals")).toHaveText(
+      new RegExp(`^${answered} answered,`),
+    );
+    if (await page.getByText(/^Correct:/).isVisible()) {
+      // No Compare after a right answer.
+      seenRight = true;
+      await expect(compare).toBeHidden();
+    } else if (seenRight) {
+      break;
+    }
+    // 2⁻³⁰ that a run never sees both; the test fails rather than hangs.
+    expect(answered).toBeLessThan(30);
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(answers.first()).toBeEnabled();
+  }
+
+  // Wrong: the 4th was asked. Compare plays the 5th, then the 4th.
+  await expect(page.getByText(/^Not quite:/)).toBeVisible();
+  const root = await answeredRoot(page);
+  await compare.click();
+  await expect(nowPlaying).toHaveText(
+    new RegExp(`^Playing: Perfect 5th \\(${root} ↑ \\S+\\), your choice$`),
+  );
+  await expect(sounding).toHaveText(/^Perfect 5th/);
+  // The pause and the 5th take under three seconds.
+  await expect(nowPlaying).toHaveText("Playing: Perfect 4th, the one asked", {
+    timeout: 5_000,
+  });
+  await expect(sounding).toHaveText(/^Perfect 4th/);
+  await expect(nowPlaying).toBeHidden({ timeout: 5_000 });
+  await expect(sounding).toHaveCount(0);
+  // Nothing more counted.
+  await expect(page.getByTestId("totals")).toHaveText(
+    new RegExp(`^${answered} answered,`),
+  );
+
+  // Next stops the comparison: no Compare, nothing outlined.
+  await compare.click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(compare).toBeHidden();
+  await expect(sounding).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
 test("asks the groups behind More: Chromatic, Blues, and back", async ({
   page,
 }) => {

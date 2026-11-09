@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  COMPARE_PAUSE,
   HARMONIC_DURATION,
   HARMONIC_VELOCITY,
   NOTE_DURATION,
   NOTE_SPACING,
+  comparison,
   harmonicEvents,
   melodicEvents,
   questionEvents,
+  sequenceEvents,
 } from "./schedule";
 
 describe("melodicEvents", () => {
@@ -114,5 +117,115 @@ describe("harmonicEvents", () => {
     expect(questionEvents(up).every((e) => e.velocity === undefined)).toBe(
       true,
     );
+  });
+});
+
+describe("sequenceEvents", () => {
+  const third = {
+    root: "C4",
+    top: "E4",
+    interval: "3M",
+    direction: "ascending",
+  } as const;
+  const fourth = { ...third, top: "F4", interval: "4P" } as const;
+  // A melodic interval ends when its second note does.
+  const melodicLength = NOTE_SPACING + NOTE_DURATION;
+
+  it("plays one interval just as questionEvents does", () => {
+    expect(sequenceEvents([third])).toEqual({
+      events: questionEvents(third),
+      parts: [{ question: third, start: 0, end: melodicLength }],
+    });
+  });
+
+  it("plays the next interval a pause after the last one ends", () => {
+    const { events, parts } = sequenceEvents([third, fourth]);
+    const second = melodicLength + COMPARE_PAUSE;
+    expect(events).toEqual([
+      { note: "C4", midi: 60, time: 0, duration: NOTE_DURATION },
+      { note: "E4", midi: 64, time: NOTE_SPACING, duration: NOTE_DURATION },
+      { note: "C4", midi: 60, time: second, duration: NOTE_DURATION },
+      {
+        note: "F4",
+        midi: 65,
+        time: second + NOTE_SPACING,
+        duration: NOTE_DURATION,
+      },
+    ]);
+    expect(parts).toEqual([
+      { question: third, start: 0, end: melodicLength },
+      { question: fourth, start: second, end: second + melodicLength },
+    ]);
+    // Nothing sounds during the pause.
+    const first = parts[0];
+    if (!first) throw new Error("expected a first part");
+    expect(
+      events.filter((e) => e.time + e.duration > first.end && e.time < second),
+    ).toEqual([]);
+  });
+
+  it("times harmonic intervals by how long they're held", () => {
+    const together = { ...third, direction: "harmonic" } as const;
+    const { events, parts } = sequenceEvents([together, together], 0.5);
+    expect(events.map((e) => e.time)).toEqual([
+      0,
+      0,
+      HARMONIC_DURATION + 0.5,
+      HARMONIC_DURATION + 0.5,
+    ]);
+    expect(events.every((e) => e.velocity === HARMONIC_VELOCITY)).toBe(true);
+    expect(parts.map((p) => [p.start, p.end])).toEqual([
+      [0, HARMONIC_DURATION],
+      [HARMONIC_DURATION + 0.5, 2 * HARMONIC_DURATION + 0.5],
+    ]);
+  });
+
+  it("plays nothing for no intervals", () => {
+    expect(sequenceEvents([])).toEqual({ events: [], parts: [] });
+  });
+});
+
+describe("comparison", () => {
+  it("plays the interval chosen, then the one asked, from the same root", () => {
+    const asked = {
+      root: "D4",
+      top: "A4",
+      interval: "5P",
+      direction: "ascending",
+    } as const;
+    expect(comparison(asked, "4P")).toEqual([
+      { root: "D4", top: "G4", interval: "4P", direction: "ascending" },
+      asked,
+    ]);
+  });
+
+  it("keeps the direction asked, harmonic included", () => {
+    for (const direction of ["descending", "harmonic"] as const) {
+      const asked = {
+        root: "C4",
+        top: "E4",
+        interval: "3M",
+        direction,
+      } as const;
+      const [chosen, last] = comparison(asked, "3m");
+      expect(chosen).toEqual({
+        root: "C4",
+        top: "Eb4",
+        interval: "3m",
+        direction,
+      });
+      expect(last).toBe(asked);
+    }
+  });
+
+  it("spells the chosen interval's top note plainly", () => {
+    // A major 3rd from B#3 is D##4; the app writes it as E4.
+    const asked = {
+      root: "B#3",
+      top: "E#4",
+      interval: "4P",
+      direction: "ascending",
+    } as const;
+    expect(comparison(asked, "3M")[0]?.top).toBe("E4");
   });
 });

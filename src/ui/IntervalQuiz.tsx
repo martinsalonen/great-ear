@@ -38,7 +38,12 @@ import {
   type Rotation,
   type Rotations,
 } from "../core/quiz";
-import { questionEvents } from "../core/schedule";
+import {
+  comparison,
+  questionEvents,
+  sequenceEvents,
+  type Part,
+} from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { fromSaved, toSaved } from "../core/saved";
 import { audioModule } from "./audioModule";
@@ -194,15 +199,17 @@ function answerMark(
 /**
  * What the "Playing" line says: the interval and its notes, or for the
  * interval asked just "the one asked", as the feedback already shows its
- * notes.
+ * notes. A wrong answer is marked as your choice.
  */
 function playingText(
   playing: IntervalQuestion,
   question: IntervalQuestion,
+  chosen: IntervalName,
 ): string {
   const label = intervalLabel(playing.interval);
   if (playing.interval === question.interval) return `${label}, the one asked`;
-  return `${label} (${notesText(playing)})`;
+  const yours = playing.interval === chosen ? ", your choice" : "";
+  return `${label} (${notesText(playing)})${yours}`;
 }
 
 /** The groups behind "More ▾": all but major and minor, chromatic first. */
@@ -337,20 +344,27 @@ function PlayIcon() {
 }
 
 /**
- * Plays the question and returns how long it lasts, in seconds. Returns
- * null without playing if `left` was aborted while the piano loaded.
+ * Plays the intervals one after another and returns when each starts and
+ * ends, in seconds. Returns null without playing if `left` was aborted
+ * while the piano loaded.
  */
-async function playQuestion(
-  question: IntervalQuestion,
+async function playIntervals(
+  questions: readonly IntervalQuestion[],
   left: AbortSignal,
-): Promise<number | null> {
+): Promise<Part[] | null> {
   const { loadPiano } = await audioModule();
   const piano = await loadPiano();
   // The first load can take a while; by then the quiz may be gone.
   if (left.aborted) return null;
-  const events = questionEvents(question);
+  const { events, parts } = sequenceEvents(questions);
   piano.play(events);
-  return Math.max(...events.map((event) => event.time + event.duration));
+  return parts;
+}
+
+/** Cancels the timers and empties the list. */
+function clearTimers(timers: { current: number[] }) {
+  for (const timer of timers.current) window.clearTimeout(timer);
+  timers.current = [];
 }
 
 export function IntervalQuiz() {
@@ -374,7 +388,9 @@ export function IntervalQuiz() {
   // before it starts the next, so they never layer.
   const [playing, setPlaying] = useState<IntervalQuestion | null>(null);
   const busy = playing !== null;
-  const playingTimer = useRef<number | undefined>(undefined);
+  // When the "Playing" line changes: to the next interval of a comparison,
+  // and to nothing at the end.
+  const playingTimers = useRef<number[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(wideScreen);
 
   // Aborted when the quiz leaves the screen. The effect below makes a new
@@ -388,7 +404,7 @@ export function IntervalQuiz() {
     left.current = controller;
     return () => {
       controller.abort();
-      window.clearTimeout(playingTimer.current);
+      clearTimers(playingTimers);
       // Errors loading the audio module show up on the next Play.
       void audioModule().then(
         ({ stopPiano }) => stopPiano(),
@@ -397,21 +413,28 @@ export function IntervalQuiz() {
     };
   }, []);
 
-  async function play(question: IntervalQuestion) {
-    // An earlier playback's timer mustn't end this one while it loads.
-    window.clearTimeout(playingTimer.current);
+  /** Plays one interval, or several one after another. */
+  async function play(...questions: [IntervalQuestion, ...IntervalQuestion[]]) {
+    // An earlier playback's timers mustn't change this one while it loads.
+    clearTimers(playingTimers);
     if (status !== "ready") setStatus("loading");
-    setPlaying(question);
+    setPlaying(questions[0]);
     try {
-      const seconds = await playQuestion(question, left.current.signal);
-      if (seconds === null) return;
+      const parts = await playIntervals(questions, left.current.signal);
+      if (parts === null) return;
       setStatus("ready");
       setHeard(true);
-      window.clearTimeout(playingTimer.current);
-      playingTimer.current = window.setTimeout(
-        () => setPlaying(null),
-        seconds * 1000,
-      );
+      clearTimers(playingTimers);
+      const later = parts
+        .slice(1)
+        .map((part) =>
+          window.setTimeout(() => setPlaying(part.question), part.start * 1000),
+        );
+      const end = Math.max(...parts.map((part) => part.end));
+      playingTimers.current = [
+        ...later,
+        window.setTimeout(() => setPlaying(null), end * 1000),
+      ];
     } catch {
       setStatus("error");
       setPlaying(null);
@@ -467,6 +490,15 @@ export function IntervalQuiz() {
     void play(
       intervalQuestion(question.root, interval, question.direction, true),
     );
+  }
+
+  /**
+   * After a wrong answer: plays the interval chosen, then the one asked,
+   * both from the same note.
+   */
+  function compare(chosen: IntervalName) {
+    const [yours, asked] = comparison(question, chosen);
+    if (yours && asked) void play(yours, asked);
   }
 
   function next() {
@@ -629,6 +661,15 @@ export function IntervalQuiz() {
         >
           {heard ? "Replay" : "Play"}
         </button>
+        {lastResult && !lastResult.correct && (
+          <button
+            type="button"
+            className="tonal"
+            onClick={() => compare(lastResult.chosen)}
+          >
+            Compare
+          </button>
+        )}
         {lastResult && (
           <button type="button" className="filled" onClick={next}>
             Next
@@ -652,17 +693,21 @@ export function IntervalQuiz() {
           const mark =
             lastResult &&
             answerMark(name, question.interval, lastResult.chosen);
+          // After an answer, the interval sounding is outlined. Never
+          // before: that would give the answer away.
+          const sounding = lastResult && playing?.interval === name;
+          const className = [
+            "answer",
+            mark === "✓" ? "right" : mark === "✗" ? "picked" : null,
+            sounding ? "sounding" : null,
+          ]
+            .filter(Boolean)
+            .join(" ");
           return (
             <button
               key={name}
               type="button"
-              className={
-                mark === "✓"
-                  ? "answer right"
-                  : mark === "✗"
-                    ? "answer picked"
-                    : "answer"
-              }
+              className={className}
               onClick={() =>
                 lastResult ? hear(name) : setQuiz(answerQuestion(quiz, name))
               }
@@ -706,7 +751,8 @@ export function IntervalQuiz() {
           </p>
           {/* Always there, so the page doesn't jump as sounds start and end. */}
           <p role="status" className="now-playing">
-            {playing && `Playing: ${playingText(playing, question)}`}
+            {playing &&
+              `Playing: ${playingText(playing, question, lastResult.chosen)}`}
           </p>
         </>
       )}
