@@ -1,0 +1,82 @@
+import { ALL_INTERVALS, type IntervalName } from "../core/intervals";
+
+/**
+ * Keyboard shortcuts for the quiz, by a key's place on the keyboard
+ * (`KeyboardEvent.code`) rather than the letter it types, so they sit in
+ * the same place on any layout.
+ *
+ * The number row gives an interval's number: 3 is a major 3rd, 5 a perfect
+ * 5th, 8 the octave. The letter just below a number flattens it: E, under
+ * 3, is a minor 3rd. T, under 5, is the flattened 5th, which is the
+ * tritone. The number pad gives the major and perfect ones too.
+ */
+const INTERVAL_KEYS: Record<IntervalName, { codes: string[]; label: string }> =
+  {
+    "2m": { codes: ["KeyW"], label: "W" },
+    "2M": { codes: ["Digit2", "Numpad2"], label: "2" },
+    "3m": { codes: ["KeyE"], label: "E" },
+    "3M": { codes: ["Digit3", "Numpad3"], label: "3" },
+    "4P": { codes: ["Digit4", "Numpad4"], label: "4" },
+    "4A": { codes: ["KeyT"], label: "T" },
+    "5P": { codes: ["Digit5", "Numpad5"], label: "5" },
+    "6m": { codes: ["KeyY"], label: "Y" },
+    "6M": { codes: ["Digit6", "Numpad6"], label: "6" },
+    "7m": { codes: ["KeyU"], label: "U" },
+    "7M": { codes: ["Digit7", "Numpad7"], label: "7" },
+    "8P": { codes: ["Digit8", "Numpad8"], label: "8" },
+  };
+
+/** Each interval key's code, and the interval it gives. */
+const BY_CODE = new Map<string, IntervalName>(
+  ALL_INTERVALS.flatMap(({ name }) =>
+    INTERVAL_KEYS[name].codes.map((code) => [code, name] as const),
+  ),
+);
+
+/** What a key asks the quiz to do. */
+export type Shortcut =
+  | { kind: "interval"; interval: IntervalName }
+  | { kind: "play" }
+  | { kind: "next" }
+  | { kind: "compare" };
+
+/** The parts of a key press the shortcuts look at. */
+export interface KeyPress {
+  code: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  /** True when the key is held down and repeating. */
+  repeat: boolean;
+}
+
+const OTHER_KEYS: Record<string, Shortcut> = {
+  KeyA: { kind: "play" },
+  Space: { kind: "next" },
+  Enter: { kind: "next" },
+  NumpadEnter: { kind: "next" },
+  KeyC: { kind: "compare" },
+};
+
+/**
+ * The shortcut for a key press, or null. With Ctrl, Cmd or Alt held, the
+ * key belongs to the browser or the system (Cmd+1 switches tabs), and a
+ * held-down key doesn't repeat the shortcut. Shift is allowed: some
+ * layouts need it for the number row.
+ */
+export function shortcutFor(press: KeyPress): Shortcut | null {
+  if (press.ctrlKey || press.metaKey || press.altKey || press.repeat) {
+    return null;
+  }
+  const interval = BY_CODE.get(press.code);
+  if (interval) return { kind: "interval", interval };
+  return OTHER_KEYS[press.code] ?? null;
+}
+
+/**
+ * The key shown on an interval's answer: "3", or "E" for a minor 3rd. It's
+ * also the button's `aria-keyshortcuts`, which tells screen readers.
+ */
+export function keyLabel(interval: IntervalName): string {
+  return INTERVAL_KEYS[interval].label;
+}

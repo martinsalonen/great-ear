@@ -1,4 +1,11 @@
-import { expect, test, type Page, type Response } from "@playwright/test";
+import {
+  devices,
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Response,
+} from "@playwright/test";
 
 /**
  * The root of the question just answered, read from the feedback: the app
@@ -421,6 +428,128 @@ test("after a wrong answer, compares your choice with the right one", async ({
   await expect(sounding).toHaveCount(0);
 
   expect(errors).toEqual([]);
+});
+
+/** The keycap after an answer's name, as CSS draws it, or "none". */
+async function keycap(answer: Locator): Promise<string> {
+  return answer
+    .locator(".answer-label")
+    .evaluate((label) => getComputedStyle(label, "::after").content);
+}
+
+test("answers, plays and goes on with the keyboard", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const totals = page.getByTestId("totals");
+  const nowPlaying = page.getByText(/^Playing: /);
+  const fifth = page.getByRole("button", { name: "Perfect 5th" });
+
+  // Each answer shows its key, and tells screen readers about it, without
+  // changing its name. Minor intervals use the letter under the number.
+  await expect(fifth).toHaveAttribute("aria-keyshortcuts", "5");
+  expect(await keycap(fifth)).toContain('"5"');
+  await expect(
+    page.getByRole("button", { name: "Perfect 5th", exact: true }),
+  ).toBeVisible();
+
+  // Nothing to answer before the question has been heard.
+  await page.keyboard.press("Digit5");
+  await expect(totals).toHaveText(/^0 answered,/);
+
+  // A plays it.
+  await page.keyboard.press("KeyA");
+  await expect(page.getByRole("button", { name: "Replay" })).toBeVisible();
+  await expect(answers.first()).toBeEnabled();
+
+  // E is a minor 3rd, which the Major group doesn't ask: nothing happens.
+  await page.keyboard.press("KeyE");
+  await expect(totals).toHaveText(/^0 answered,/);
+
+  await page.keyboard.press("Digit5");
+  await expect(totals).toHaveText(/^1 answered,/);
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+
+  // After answering, the keys play their interval, and A replays.
+  await page.keyboard.press("Digit3");
+  await expect(nowPlaying).toHaveText(/^Playing: Major 3rd/);
+  await page.keyboard.press("KeyA");
+  await expect(nowPlaying).toHaveText(/, the one asked$/);
+  await expect(totals).toHaveText(/^1 answered,/);
+
+  // C compares after a wrong answer, and does nothing after a right one.
+  await page.keyboard.press("KeyC");
+  if (await page.getByText(/^Not quite:/).isVisible()) {
+    await expect(nowPlaying).toHaveText(
+      /^Playing: Perfect 5th \(.*\), your choice$/,
+    );
+  } else {
+    await expect(nowPlaying).not.toHaveText(/your choice/);
+  }
+
+  // Enter goes on to the next question, which plays by itself. (Space
+  // does too; see below.)
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeHidden();
+  await expect(answers.first()).toBeEnabled();
+
+  // In the settings, keys keep their usual jobs: Space ticks a checkbox,
+  // and a number doesn't answer.
+  const chip = page
+    .getByRole("group", { name: "Practise" })
+    .getByRole("checkbox", { name: "Major 3rd", exact: true });
+  await expect(chip).toBeEnabled({ timeout: 5_000 });
+  await chip.focus();
+  await page.keyboard.press("Space");
+  await expect(chip).not.toBeChecked();
+  await page.keyboard.press("Digit5");
+  await expect(totals).toHaveText(/^1 answered,/);
+  // If the Major 3rd was being asked, unticking it replaced the question,
+  // which has to be heard before it can be answered.
+  await page.getByRole("button", { name: /^(Play|Replay)$/ }).click();
+  await expect(answers.first()).toBeEnabled();
+
+  await page.getByRole("button", { name: "Perfect 4th" }).click();
+  await expect(totals).toHaveText(/^2 answered,/);
+
+  // An answer reached with Tab is pressed by Space, as usual: it plays
+  // that interval rather than going on.
+  const other = answers.filter({ hasNotText: "✓" }).first();
+  const name = (await other.innerText()).replace("✗", "").trim();
+  await other.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(other).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(nowPlaying).toHaveText(new RegExp(`^Playing: ${name} \\(`));
+  await expect(totals).toHaveText(/^2 answered,/);
+
+  // A clicked button keeps focus, but Space still goes on to the next
+  // question rather than pressing it.
+  await page.getByRole("button", { name: "Replay" }).click();
+  await page.keyboard.press("Space");
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeHidden();
+  await expect(answers.filter({ hasText: /[✓✗]/ })).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  // A touch screen, as on a phone; the browser stays Chromium.
+  const { viewport, deviceScaleFactor, isMobile, hasTouch } =
+    devices["Pixel 7"];
+  test.use({ viewport, deviceScaleFactor, isMobile, hasTouch });
+
+  test("shows no keys, as there's no keyboard", async ({ page }) => {
+    await page.goto("/#/intervals");
+    const fifth = page.getByRole("button", { name: "Perfect 5th" });
+    await expect(fifth).toBeVisible();
+    expect(await keycap(fifth)).toBe("none");
+  });
 });
 
 test("asks the groups behind More: Chromatic, Blues, and back", async ({

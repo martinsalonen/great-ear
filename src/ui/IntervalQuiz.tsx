@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   ALL_INTERVALS,
   WAYS,
@@ -47,6 +47,7 @@ import {
 import { accuracy } from "../core/stats";
 import { fromSaved, toSaved } from "../core/saved";
 import { audioModule } from "./audioModule";
+import { keyLabel, shortcutFor } from "./shortcuts";
 import { loadSaved, save } from "./storage";
 
 /** Whether the piano's samples have loaded. */
@@ -511,6 +512,67 @@ export function IntervalQuiz() {
   const { sound, mode, key, scale, chosen, rotation, autoChange } = quiz;
   const asking = askedIntervals(scale, chosen);
   const { question, tally, lastResult } = quiz;
+
+  // Keyboard shortcuts (shortcuts.ts), with the same rules as the buttons.
+  // Space and Enter go to the next question, but still press a button
+  // reached with Tab, as usual; a button that's focused only because it was
+  // clicked doesn't count.
+  const tabbed = useRef(false);
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === "Tab") tabbed.current = true;
+    if (event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    // In the settings, keys keep their usual jobs: in a menu, typing picks
+    // an option.
+    if (target?.closest(".settings, input, select, textarea")) return;
+    const shortcut = shortcutFor(event);
+    if (!shortcut) return;
+    if (
+      shortcut.kind === "next" &&
+      tabbed.current &&
+      target?.closest("button, a")
+    ) {
+      return;
+    }
+    switch (shortcut.kind) {
+      case "interval": {
+        const { interval } = shortcut;
+        // As the answers: only once the question has been heard, and only
+        // the intervals on offer.
+        if (!heard || !asking.some(({ name }) => name === interval)) return;
+        if (lastResult) hear(interval);
+        else setQuiz(answerQuestion(quiz, interval));
+        break;
+      }
+      case "play":
+        void play(question);
+        break;
+      case "next":
+        // Before an answer there's no next question; the key still does
+        // nothing else, such as pressing the button last clicked.
+        if (lastResult) next();
+        break;
+      case "compare":
+        if (!lastResult || lastResult.correct) return;
+        compare(lastResult.chosen);
+        break;
+    }
+    // Space would also scroll the page, and both would press a clicked
+    // button.
+    event.preventDefault();
+  });
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => onKey(event);
+    const pointerdown = () => {
+      tabbed.current = false;
+    };
+    document.addEventListener("keydown", keydown);
+    document.addEventListener("pointerdown", pointerdown);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("pointerdown", pointerdown);
+    };
+  }, []);
   // The stats show a column for each way of playing that's being practised
   // or has answers. Melodic practice keeps both directions, as before;
   // harmonic practice adds its own and drops unanswered melodic ones.
@@ -658,6 +720,8 @@ export function IntervalQuiz() {
           type="button"
           className={heard ? "tonal" : "filled"}
           onClick={() => void play(question)}
+          data-key="A"
+          aria-keyshortcuts="A"
         >
           {heard ? "Replay" : "Play"}
         </button>
@@ -666,12 +730,20 @@ export function IntervalQuiz() {
             type="button"
             className="tonal"
             onClick={() => compare(lastResult.chosen)}
+            data-key="C"
+            aria-keyshortcuts="C"
           >
             Compare
           </button>
         )}
         {lastResult && (
-          <button type="button" className="filled" onClick={next}>
+          <button
+            type="button"
+            className="filled"
+            onClick={next}
+            data-key="Space"
+            aria-keyshortcuts="Space Enter"
+          >
             Next
           </button>
         )}
@@ -713,8 +785,9 @@ export function IntervalQuiz() {
               }
               disabled={!heard}
               aria-pressed={lastResult?.chosen === name}
+              aria-keyshortcuts={keyLabel(name)}
             >
-              <span className="answer-label">
+              <span className="answer-label" data-key={keyLabel(name)}>
                 {lastResult && <PlayIcon />}
                 {label}
               </span>

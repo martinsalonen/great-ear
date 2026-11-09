@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { ALL_INTERVALS } from "../core/intervals";
+import { keyLabel, shortcutFor, type KeyPress } from "./shortcuts";
+
+function press(code: string, extra: Partial<KeyPress> = {}): KeyPress {
+  return {
+    code,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    repeat: false,
+    ...extra,
+  };
+}
+
+const interval = (code: string) => {
+  const shortcut = shortcutFor(press(code));
+  return shortcut?.kind === "interval" ? shortcut.interval : null;
+};
+
+describe("shortcutFor", () => {
+  it("gives the major and perfect intervals on the number row", () => {
+    expect(
+      [
+        "Digit2",
+        "Digit3",
+        "Digit4",
+        "Digit5",
+        "Digit6",
+        "Digit7",
+        "Digit8",
+      ].map(interval),
+    ).toEqual(["2M", "3M", "4P", "5P", "6M", "7M", "8P"]);
+  });
+
+  it("flattens them with the letter under the number", () => {
+    expect(["KeyW", "KeyE", "KeyT", "KeyY", "KeyU"].map(interval)).toEqual([
+      "2m",
+      "3m",
+      "4A", // the tritone, a flattened 5th
+      "6m",
+      "7m",
+    ]);
+  });
+
+  it("gives the same intervals on the number pad", () => {
+    for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+      expect(interval(`Numpad${n}`)).toBe(interval(`Digit${n}`));
+    }
+  });
+
+  it("has a key for every interval, and no two share one", () => {
+    const labels = ALL_INTERVALS.map(({ name }) => keyLabel(name));
+    expect(new Set(labels).size).toBe(ALL_INTERVALS.length);
+    expect(labels).toEqual([
+      "W",
+      "2",
+      "E",
+      "3",
+      "4",
+      "T",
+      "5",
+      "Y",
+      "6",
+      "U",
+      "7",
+      "8",
+    ]);
+  });
+
+  it("plays with A, goes on with Space or Enter, compares with C", () => {
+    expect(shortcutFor(press("KeyA"))).toEqual({ kind: "play" });
+    expect(shortcutFor(press("Space"))).toEqual({ kind: "next" });
+    expect(shortcutFor(press("Enter"))).toEqual({ kind: "next" });
+    expect(shortcutFor(press("NumpadEnter"))).toEqual({ kind: "next" });
+    expect(shortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
+  });
+
+  it("ignores keys without a shortcut", () => {
+    for (const code of ["KeyQ", "KeyR", "KeyI", "Digit1", "Digit9", "Tab"]) {
+      expect(shortcutFor(press(code))).toBeNull();
+    }
+  });
+
+  it("leaves keys with Ctrl, Cmd or Alt to the browser", () => {
+    for (const modifier of ["ctrlKey", "metaKey", "altKey"] as const) {
+      expect(shortcutFor(press("Digit3", { [modifier]: true }))).toBeNull();
+      expect(shortcutFor(press("Space", { [modifier]: true }))).toBeNull();
+    }
+  });
+
+  it("doesn't repeat while a key is held down", () => {
+    expect(shortcutFor(press("Space", { repeat: true }))).toBeNull();
+    expect(shortcutFor(press("Digit3", { repeat: true }))).toBeNull();
+  });
+});

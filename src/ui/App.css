@@ -298,6 +298,31 @@ button.tonal:not(:disabled):active {
   gap: 0.55rem;
 }
 
+/*
+ * A button's keyboard shortcut after its name, on computers only: a phone
+ * or tablet has no keys to press. The ' / ""' leaves the key out of the
+ * button's name for screen readers, which get aria-keyshortcuts instead.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .controls button[data-key]::after,
+  .answer-label[data-key]::after {
+    content: attr(data-key) / "";
+    margin-left: 0.5rem;
+    padding: 0 0.35rem;
+    border: 1px solid currentColor;
+    border-radius: 0.3rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.5;
+    opacity: 0.55;
+  }
+
+  /* The label already spaces its parts. */
+  .answer-label[data-key]::after {
+    margin-left: 0;
+  }
+}
+
 .play-icon {
   flex: none;
   width: 0.7rem;
