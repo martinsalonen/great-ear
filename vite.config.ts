@@ -6,7 +6,8 @@ import { SECURITY_HEADERS } from "./src/securityHeaders.ts";
 // to localhost and IP addresses), a guard against DNS rebinding. ".local"
 // names come from mDNS on the local network, e.g. the dev VM as
 // devbox.local, and can't be registered on the internet.
-const allowedHosts = [".local"];
+// The dev VM's own names, which only point at it on Martin's network.
+const allowedHosts = [".local", "devbox.marsal.io", "test.marsal.io"];
 
 export default defineConfig({
   plugins: [react()],
