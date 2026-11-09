@@ -641,18 +641,13 @@ export function IntervalQuiz() {
       ALL_INTERVALS.some(({ name }) => tally[way][name].answered),
   );
   // A new root isn't named: that would give away part of the answer. When
-  // it changes with every question, it isn't announced at all.
-  const rootNews =
-    (autoChange === "root" || autoChange === "both") && rotation.root !== 1;
-  const octaveNews = autoChange === "octave" || autoChange === "both";
+  // it changes with every question, it isn't announced at all. A new octave
+  // isn't announced either: it's easy to hear, and the settings summary
+  // shows it.
   const announcement =
-    rootNews && octaveNews
-      ? `New root and octave: ${key.octave}.`
-      : rootNews
-        ? "New root."
-        : octaveNews
-          ? `New octave: ${key.octave}.`
-          : null;
+    (autoChange === "root" || autoChange === "both") && rotation.root !== 1
+      ? "New root."
+      : null;
   // The stats show the current group's intervals, including any turned off,
   // and any other interval answered earlier.
   const statsRows = ALL_INTERVALS.filter(

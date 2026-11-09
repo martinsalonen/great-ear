@@ -209,16 +209,17 @@ test("changes the root and octave by itself when asked to", async ({
   const octaveIn = async () =>
     /octave (\d)/.exec((await summary.innerText()) ?? "")?.[1];
 
-  // Each Next moves to another root and octave. A root changing with every
-  // question isn't announced (nor named); the octave is.
+  // Each Next moves to another root and octave. Neither is announced: a
+  // root changing with every question isn't, nor named, and an octave
+  // never is; the summary line shows it.
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
   let root = await answeredRoot(page);
   for (let i = 0; i < 2; i++) {
     const before = await octaveIn();
     await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByText(/^New octave: /)).toBeVisible();
-    expect(await octaveIn()).not.toBe(before);
+    await expect.poll(octaveIn).not.toBe(before);
+    await expect(page.locator(".announcement")).toHaveCount(0);
     await answers.first().click();
     const next = await answeredRoot(page);
     expect(next).not.toBe(root);
@@ -230,6 +231,39 @@ test("changes the root and octave by itself when asked to", async ({
   const picked = await octaveIn();
   await octaveChanges.selectOption({ label: "Never" });
   await expect(octave).toHaveValue(picked ?? "");
+
+  expect(errors).toEqual([]);
+});
+
+test("announces a new root, but not a new octave", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const announcements = page.locator(".announcement");
+  await page
+    .getByRole("combobox", { name: "Root changes" })
+    .selectOption({ label: "Every 5 questions" });
+  await page
+    .getByRole("combobox", { name: "Octave changes" })
+    .selectOption({ label: "Every question" });
+
+  await page.getByRole("button", { name: "Play" }).click();
+  // The octave changes with each of the first four Nexts, unannounced.
+  for (let i = 1; i <= 4; i++) {
+    await answers.first().click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(answers.first()).toBeEnabled();
+    await expect(announcements).toHaveCount(0);
+  }
+  // The fifth also brings a new root, which is announced, without the
+  // octave.
+  await answers.first().click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(announcements).toHaveText(["New root."]);
 
   expect(errors).toEqual([]);
 });
