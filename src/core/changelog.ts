@@ -29,9 +29,15 @@ export const EARLY_FIXES_SHOWN: ReadonlySet<string> = new Set([
   "Stop the note when leaving the quiz page",
 ]);
 
-/** Words that mark a title as internal: never public, in any release. */
+/**
+ * Words that mark a title as internal: never public, in any release. Any
+ * host under marsal.io other than the site's own, ear.marsal.io (hosts
+ * under that one included, such as test.ear.marsal.io), and any .local
+ * name, count as internal (a title naming test.marsal.io got through
+ * an earlier, narrower list; docs/security-incidents.md, 2026-11-09).
+ */
 export const INTERNAL =
-  /app-stg|\b10\.\d+\.\d+|\bnas\b|vlan|\bproxy\b|\bssh\b|runner|credential|secret|token|password|firewall/i;
+  /app-stg|\b(?!ear\.marsal\.io\b)[a-z0-9-]+\.marsal\.io|[a-z0-9-]\.ear\.marsal\.io|\.local\b|\b10\.\d+\.\d+|\bnas\b|vlan|\bproxy\b|\bssh\b|runner|credential|secret|token|password|firewall/i;
 
 /**
  * Whether a list can be built safely from these release tags. Without the
