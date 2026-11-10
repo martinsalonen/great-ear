@@ -1009,6 +1009,40 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   expect(errors).toEqual([]);
 });
 
+test("draws the steps as bars and the stages after them as dots", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("seeded")) {
+      localStorage.setItem(
+        "ear-trainer:intervals",
+        JSON.stringify({ version: 1, settings: { progressive: true } }),
+      );
+      sessionStorage.setItem("seeded", "1");
+    }
+  });
+  await page.goto("/#/intervals");
+
+  // Width and height of each, in order: 6 interval steps, then 3 stages.
+  const sizes = await page
+    .getByTestId("ladder-bar")
+    .locator(".segment")
+    .evaluateAll((all) =>
+      all.map((segment) => {
+        const box = segment.getBoundingClientRect();
+        return { width: box.width, height: box.height };
+      }),
+    );
+  expect(sizes).toHaveLength(9);
+  for (const step of sizes.slice(0, 6)) {
+    expect(step.width).toBeGreaterThan(step.height * 3);
+  }
+  for (const stage of sizes.slice(6)) {
+    expect(stage.height).toBeGreaterThan(0);
+    expect(stage.width).toBeCloseTo(stage.height, 0);
+  }
+});
+
 /** The keycap after an answer's name, as CSS draws it, or "none". */
 async function keycap(answer: Locator): Promise<string> {
   return answer

@@ -427,9 +427,11 @@ button.tonal:not(:disabled):active {
   background: var(--container);
 }
 
-/* The stages, after the interval steps, set a little apart. */
-.ladder-bar .first-stage {
-  margin-left: 0.5rem;
+/* The stages, after the interval steps: round dots, as wide as the bar is
+   tall, so they don't look like steps that are missing. */
+.ladder-bar .stage {
+  flex: 0 0 0.4rem;
+  margin-left: 0.2rem;
 }
 
 .ladder-bar .current {

@@ -261,8 +261,9 @@ function toMoveUpText(progress: StepProgress, scale: Scale): string | null {
 }
 
 /**
- * The group's ladder as a bar: a segment per interval step, a gap, then a
- * segment per variety stage. Passed ones are full; the current one fills
+ * The group's ladder as a bar: a segment per interval step, then a round
+ * dot per variety stage, so the stages read as their own part rather than
+ * as missing steps. Passed ones are full; the current one fills
  * with the right answers towards moving up. The step line says the same in
  * words, so screen readers skip the bar.
  */
@@ -290,12 +291,7 @@ function LadderBar({
         return (
           <span
             key={place}
-            className={[
-              "segment",
-              kind,
-              place === steps + 1 ? "first-stage" : null,
-              place === step ? "current" : null,
-            ]
+            className={["segment", kind, place === step ? "current" : null]
               .filter(Boolean)
               .join(" ")}
           >
