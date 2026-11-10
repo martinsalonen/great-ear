@@ -717,6 +717,98 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("counts down to the next step, even when the count of right ones stays put", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // 16 right, then 4 wrong (#129): a right answer only pushes out an older
+  // right one, so "16 of the last 20" doesn't move, but what's needed does.
+  const recent = Array.from({ length: 20 }, (_, i) => ({
+    interval: i % 2 ? "8P" : "5P",
+    correct: i < 16,
+  }));
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: { step: 1, newest: 5, recent } } },
+    }),
+  );
+
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const stepLine = page.locator(".step-line p");
+  await expect(stepLine).toHaveText(
+    "Step 1 of 6 · 16 of the last 20 right · 18 more right to move up",
+  );
+  await expect(
+    page.getByText(/A mistake counts until 20 newer answers/),
+  ).toBeVisible();
+
+  // Always the 5th: a wrong answer pushes out a right one, and 18 more are
+  // still needed; the first right one counts down to 17, with the count of
+  // right ones where it was.
+  await page.getByRole("button", { name: "Play" }).click();
+  let right = 16;
+  for (let answered = 1; ; answered++) {
+    await page.getByRole("button", { name: "Perfect 5th" }).click();
+    await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+    if (await page.getByText(/^Correct:/).isVisible()) {
+      await expect(stepLine).toHaveText(
+        `Step 1 of 6 · ${right} of the last 20 right · 17 more right to move up`,
+      );
+      break;
+    }
+    right -= 1;
+    await expect(stepLine).toHaveText(
+      `Step 1 of 6 · ${right} of the last 20 right · 18 more right to move up`,
+    );
+    // Under 1 in 10,000 that a run sees 16 wrong, even with the octave asked
+    // more after each; the test fails rather than hangs.
+    expect(answered).toBeLessThan(16);
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(answers.first()).toBeEnabled();
+  }
+
+  expect(errors).toEqual([]);
+});
+
+test("says when the newest interval needs more answers", async ({ page }) => {
+  // 20 right of 20, but only 3 on step 1's newest, the octave.
+  const recent = Array.from({ length: 20 }, () => ({
+    interval: "5P",
+    correct: true,
+  }));
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: { step: 1, newest: 3, recent } } },
+    }),
+  );
+
+  await page.goto("/#/intervals");
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Step 1 of 6 · 20 of the last 20 right · 2 more Octaves to move up",
+  );
+});
+
 test("after the last step, changes the root and then the octave", async ({
   page,
 }) => {

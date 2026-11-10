@@ -17,10 +17,12 @@ import {
   ladder,
   lastStep,
   newestInterval,
+  newestToMoveUp,
   progressFor,
   readyToMoveUp,
   recentRight,
   recordAnswer,
+  rightToMoveUp,
   rotationAt,
   stageOf,
   stepIntervals,
@@ -224,6 +226,90 @@ describe("moving up", () => {
     expect(
       recordAnswer(full, "major", { interval: "8P", correct: false }).added,
     ).toBe("4P");
+  });
+});
+
+describe("what's still needed to move up (#129)", () => {
+  const step2Intervals = stepIntervals("major", 2);
+  const step2 = (
+    recent: RecentAnswer[],
+    newest = NEWEST_ANSWERS,
+  ): StepProgress => ({ step: 2, recent, newest });
+  /** 16 right, then 4 wrong: "16 of the last 20 right". */
+  const lateMistakes = [
+    ...answers(step2Intervals, 16),
+    ...answers(step2Intervals, 4, 4),
+  ];
+
+  it("waits for late mistakes to drop off", () => {
+    // Each right answer pushes out an older right one until the 16 have
+    // gone; the 17th and 18th push out wrong ones.
+    expect(recentRight(step2(lateMistakes))).toBe(16);
+    expect(rightToMoveUp(step2(lateMistakes), "major")).toBe(18);
+  });
+
+  it("needs only a few after early mistakes", () => {
+    // 4 wrong, then 16 right: two more push out two wrong ones.
+    const early = step2(answers(step2Intervals, WINDOW, 4));
+    expect(rightToMoveUp(early, "major")).toBe(2);
+  });
+
+  it(`needs ${WINDOW} at a fresh step, and fills the window first`, () => {
+    expect(rightToMoveUp(goToStep("major", 2), "major")).toBe(WINDOW);
+    // 15 of 17 right so far: 3 more make 18 of 20.
+    expect(rightToMoveUp(step2(answers(step2Intervals, 17, 2)), "major")).toBe(
+      3,
+    );
+    expect(rightToMoveUp(step2(answers(step2Intervals, 10)), "major")).toBe(10);
+  });
+
+  it("counts down by one with every right answer, then moves up", () => {
+    let progress = step2(lateMistakes);
+    for (let more = 18; more > 1; more--) {
+      expect(rightToMoveUp(progress, "major")).toBe(more);
+      const result = recordAnswer(progress, "major", {
+        interval: "5P",
+        correct: true,
+      });
+      expect(result.added).toBeNull();
+      progress = result.progress;
+    }
+    expect(recentRight(progress)).toBe(17);
+    expect(rightToMoveUp(progress, "major")).toBe(1);
+    expect(
+      recordAnswer(progress, "major", { interval: "5P", correct: true }).added,
+    ).toBe("4P");
+  });
+
+  it(`counts the newest interval's answers up to ${NEWEST_ANSWERS}`, () => {
+    const allRight = answers(step2Intervals, WINDOW);
+    expect(newestToMoveUp(step2(allRight, 3), "major")).toBe(2);
+    expect(rightToMoveUp(step2(allRight, 3), "major")).toBe(0);
+    expect(newestToMoveUp(step2(allRight, NEWEST_ANSWERS), "major")).toBe(0);
+    expect(newestToMoveUp(step2(allRight, NEWEST_ANSWERS + 4), "major")).toBe(
+      0,
+    );
+    expect(newestToMoveUp(goToStep("major", 2), "major")).toBe(NEWEST_ANSWERS);
+  });
+
+  it("asks nothing of a newest interval at a stage", () => {
+    const stage: StepProgress = {
+      step: lastStep("major") + 1,
+      recent: [],
+      newest: 0,
+    };
+    expect(newestToMoveUp(stage, "major")).toBe(0);
+    expect(rightToMoveUp(stage, "major")).toBe(WINDOW);
+  });
+
+  it("needs nothing once the group is complete", () => {
+    const complete: StepProgress = {
+      step: finalStep("major"),
+      recent: lateMistakes,
+      newest: 0,
+    };
+    expect(rightToMoveUp(complete, "major")).toBe(0);
+    expect(newestToMoveUp(complete, "major")).toBe(0);
   });
 });
 

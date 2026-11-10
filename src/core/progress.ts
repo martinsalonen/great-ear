@@ -245,6 +245,35 @@ export function readyToMoveUp(progress: StepProgress, scale: Scale): boolean {
 }
 
 /**
+ * How many more right answers in a row would make TO_MOVE_UP of the last
+ * WINDOW right (#129). Each right answer counts it down by one, even while
+ * the count of right ones stays put: after a late mistake, a right answer
+ * only pushes an older right one out, until the mistake itself drops off.
+ * 0 once the group is complete.
+ */
+export function rightToMoveUp(progress: StepProgress, scale: Scale): number {
+  if (progress.step >= finalStep(scale)) return 0;
+  const correct = progress.recent.map((answer) => answer.correct);
+  for (let more = 0; more < WINDOW; more++) {
+    // The answers still counted after `more` right ones, which are too.
+    const kept = correct.slice(Math.max(0, correct.length + more - WINDOW));
+    const right = kept.filter(Boolean).length + more;
+    if (kept.length + more >= WINDOW && right >= TO_MOVE_UP) return more;
+  }
+  return WINDOW;
+}
+
+/**
+ * How many more answers the step's newest interval needs to move up: 0 at a
+ * stage, which has no newest, and once the group is complete.
+ */
+export function newestToMoveUp(progress: StepProgress, scale: Scale): number {
+  if (progress.step >= finalStep(scale)) return 0;
+  if (stepNewest(progress, scale) === null) return 0;
+  return Math.max(0, NEWEST_ANSWERS - progress.newest);
+}
+
+/**
  * Adds an answer, keeping the last WINDOW. If that earns the next step, the
  * result is the next step with no answers yet, and `added` names the
  * interval it brings in, if it brings one (a stage doesn't).

@@ -59,7 +59,11 @@ import {
   WINDOW,
   finalStep,
   lastStep,
+  newestToMoveUp,
+  rightToMoveUp,
   stageOf,
+  stepNewest,
+  type StepProgress,
 } from "../core/progress";
 import { audioModule } from "./audioModule";
 import { keyLabel, shortcutFor } from "./shortcuts";
@@ -205,13 +209,14 @@ function completeText(scale: Scale): string {
  * Where progressive practice is: "Step 2 of 6 · 7 of 9 right so far", a
  * stage ("All intervals · roots change every question · …"), or "Major
  * complete", then "… · 17 of the last 20 right" once there are enough
- * answers to count.
+ * answers to count, with what's still needed to move up after it.
  */
 function stepText(
   scale: Scale,
   step: number,
   right: number,
   answered: number,
+  toMoveUp: string | null,
 ): string {
   const last = lastStep(scale);
   const stage = stageOf(scale, step);
@@ -224,9 +229,35 @@ function stepText(
           ? `Step ${step} of ${last}, all of them`
           : `Step ${step} of ${last}`;
   if (answered === 0) return where;
-  return answered < WINDOW
-    ? `${where} · ${right} of ${answered} right so far`
-    : `${where} · ${right} of the last ${WINDOW} right`;
+  if (answered < WINDOW) {
+    return `${where} · ${right} of ${answered} right so far`;
+  }
+  const counted = `${where} · ${right} of the last ${WINDOW} right`;
+  return toMoveUp ? `${counted} · ${toMoveUp}` : counted;
+}
+
+/**
+ * What's still needed to move up (#129): "18 more right to move up", "2
+ * more Major 3rds to move up", or both. Only once the window is full: until
+ * then, every right answer raises the count anyway. Once it's full, a right
+ * answer can push out an older right one and leave the count where it was,
+ * and this still counts down. Null when nothing more is needed.
+ */
+function toMoveUpText(progress: StepProgress, scale: Scale): string | null {
+  if (progress.recent.length < WINDOW) return null;
+  const right = rightToMoveUp(progress, scale);
+  const newest = newestToMoveUp(progress, scale);
+  const name = stepNewest(progress, scale);
+  const newestText =
+    name === null
+      ? ""
+      : `${newest} more ${intervalLabel(name)}${newest === 1 ? "" : "s"}`;
+  if (right > 0 && newest > 0) {
+    return `${right} more right, and ${newestText}`;
+  }
+  if (right > 0) return `${right} more right to move up`;
+  if (newest > 0) return `${newestText} to move up`;
+  return null;
 }
 
 /**
@@ -815,7 +846,7 @@ export function IntervalQuiz() {
           disabled={busy}
           hint={
             quiz.progressive
-              ? `Starts with two of the group's intervals and adds the next when ${TO_MOVE_UP} of your last ${WINDOW} answers are right.`
+              ? `Starts with two of the group's intervals and adds the next when ${TO_MOVE_UP} of your last ${WINDOW} answers are right. A mistake counts until ${WINDOW} newer answers have pushed it out.`
               : undefined
           }
         />
@@ -923,6 +954,7 @@ export function IntervalQuiz() {
               progress.step,
               progress.recent.filter((answer) => answer.correct).length,
               progress.recent.length,
+              toMoveUpText(progress, scale),
             )}
           </p>
           <button
