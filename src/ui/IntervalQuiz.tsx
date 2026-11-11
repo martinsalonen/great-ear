@@ -260,12 +260,18 @@ function toMoveUpText(progress: StepProgress, scale: Scale): string | null {
   return null;
 }
 
+/** How long the progress bar takes to fold, as in App.css. */
+const FOLD_MS = 500;
+
 /**
- * The group's ladder as a bar: a segment per interval step, then a round
- * dot per variety stage, so the stages read as their own part rather than
- * as missing steps. Passed ones are full; the current one fills
- * with the right answers towards moving up. The step line says the same in
- * words, so screen readers skip the bar.
+ * The group's ladder as a bar: a segment per interval step. Once the steps
+ * are passed, it folds like an accordion (#135): the steps shrink to round
+ * dots on the left and a segment per variety stage grows in after them, so
+ * the part being practised always has the room. CSS animates both ways:
+ * going back to a step, the stages shrink away for FOLD_MS before they're
+ * removed. Passed ones are full; the current one fills with the right
+ * answers towards moving up. The step line says the same in words, so
+ * screen readers skip the bar.
  */
 function LadderBar({
   scale,
@@ -277,7 +283,22 @@ function LadderBar({
   right: number;
 }) {
   const steps = lastStep(scale);
-  const places = Array.from({ length: steps + STAGES.length }, (_, i) => i + 1);
+  const atStages = step > steps;
+  // Leaving the stages, they stay a moment to shrink away. Set while
+  // rendering, not in an effect, so they're never removed and drawn again.
+  const [wasAtStages, setWasAtStages] = useState(atStages);
+  const [leaving, setLeaving] = useState(false);
+  if (atStages !== wasAtStages) {
+    setWasAtStages(atStages);
+    setLeaving(!atStages);
+  }
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => setLeaving(false), FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  const shown = atStages || leaving ? steps + STAGES.length : steps;
+  const places = Array.from({ length: shown }, (_, i) => i + 1);
   return (
     <div className="ladder-bar" aria-hidden="true" data-testid="ladder-bar">
       {places.map((place) => {
@@ -288,10 +309,23 @@ function LadderBar({
               ? Math.min(right / TO_MOVE_UP, 1)
               : 0;
         const kind = place > steps ? "stage" : "step";
+        const shape =
+          place > steps
+            ? atStages
+              ? "bar"
+              : "leaving"
+            : atStages
+              ? "dot"
+              : "bar";
         return (
           <span
             key={place}
-            className={["segment", kind, place === step ? "current" : null]
+            className={[
+              "segment",
+              kind,
+              shape,
+              place === step ? "current" : null,
+            ]
               .filter(Boolean)
               .join(" ")}
           >

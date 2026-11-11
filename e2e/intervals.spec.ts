@@ -974,10 +974,11 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   );
   await page.goto("/#/intervals");
 
-  // 6 interval steps and 3 stages; how full each one is, from 0 to 1. The
-  // fill's width is set from script, which the security headers allow.
+  // The 6 interval steps, while they're practised; how full each one is,
+  // from 0 to 1. The fill's width is set from script, which the security
+  // headers allow.
   const segments = page.getByTestId("ladder-bar").locator(".segment");
-  await expect(segments).toHaveCount(9);
+  await expect(segments).toHaveCount(6);
   const fills = await segments.evaluateAll((all) =>
     all.map((segment) => {
       const fill = segment.querySelector(".fill");
@@ -987,14 +988,15 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   );
   expect(fills[0]).toBe(1);
   expect(fills[1]).toBeCloseTo(0.5, 1);
-  expect(fills.slice(2)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  expect(fills.slice(2)).toEqual([0, 0, 0, 0]);
   await expect(segments.nth(1)).toHaveClass(/current/);
 
-  // Complete: every segment full.
+  // Complete: every segment full, the 6 steps and the 3 stages.
   for (let i = 0; i < 8; i++) {
     await page.getByRole("button", { name: "Step up" }).click();
   }
   await expect(page.locator(".step-line p")).toHaveText("Major complete");
+  await expect(segments).toHaveCount(9);
   const full = await segments.evaluateAll((all) =>
     all.map((segment) => {
       const fill = segment.querySelector(".fill");
@@ -1009,7 +1011,7 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   expect(errors).toEqual([]);
 });
 
-test("draws the steps as bars and the stages after them as dots", async ({
+test("draws only the steps, as bars, while they're practised", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -1023,7 +1025,7 @@ test("draws the steps as bars and the stages after them as dots", async ({
   });
   await page.goto("/#/intervals");
 
-  // Width and height of each, in order: 6 interval steps, then 3 stages.
+  // Width and height of each: the 6 interval steps, and no stages yet.
   const sizes = await page
     .getByTestId("ladder-bar")
     .locator(".segment")
@@ -1033,14 +1035,121 @@ test("draws the steps as bars and the stages after them as dots", async ({
         return { width: box.width, height: box.height };
       }),
     );
-  expect(sizes).toHaveLength(9);
-  for (const step of sizes.slice(0, 6)) {
+  expect(sizes).toHaveLength(6);
+  for (const step of sizes) {
+    expect(step.height).toBeGreaterThan(0);
     expect(step.width).toBeGreaterThan(step.height * 3);
   }
-  for (const stage of sizes.slice(6)) {
-    expect(stage.height).toBeGreaterThan(0);
-    expect(stage.width).toBeCloseTo(stage.height, 0);
+});
+
+test("folds the passed steps into dots once the stages begin", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // Major's first stage, with 9 of 10 answers right: half of the 18 needed.
+  const recent = Array.from({ length: 10 }, (_, i) => ({
+    interval: "5P",
+    correct: i > 0,
+  }));
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: { step: 7, newest: 0, recent } } },
+    }),
+  );
+  // A fake clock, so the stages shrinking away can be held still below.
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00") });
+  await page.goto("/#/intervals");
+
+  const segments = page.getByTestId("ladder-bar").locator(".segment");
+  await expect(segments).toHaveCount(9);
+  // Width, height and fill (0 to 1) of each, in order: 6 steps, 3 stages.
+  // The fold is animated, so it waits for the animations to finish first.
+  const measure = async () => {
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((done) => done.finished)),
+    );
+    return segments.evaluateAll((all) =>
+      all.map((segment) => {
+        const box = segment.getBoundingClientRect();
+        const fill = segment.querySelector(".fill");
+        return {
+          width: box.width,
+          height: box.height,
+          fill: fill ? fill.getBoundingClientRect().width / box.width : -1,
+        };
+      }),
+    );
+  };
+
+  // The passed steps are full dots on the left; the stages are bars, the
+  // first of them current and half full.
+  const folded = await measure();
+  for (const step of folded.slice(0, 6)) {
+    expect(step.height).toBeGreaterThan(0);
+    expect(step.width).toBeCloseTo(step.height, 0);
+    expect(step.fill).toBe(1);
   }
+  for (const stage of folded.slice(6)) {
+    expect(stage.width).toBeGreaterThan(stage.height * 3);
+  }
+  expect(folded[6]?.fill).toBeCloseTo(0.5, 1);
+  expect(folded.slice(7).map((stage) => stage.fill)).toEqual([0, 0]);
+  await expect(segments.nth(6)).toHaveClass(/current/);
+
+  // Back at the last step, it unfolds. With the clock stopped, the stages
+  // are still there, shrinking away; half a second later they're gone and
+  // the steps are bars again.
+  await page.clock.pauseAt(new Date("2026-01-01T01:00:00"));
+  await page.getByRole("button", { name: "Step down" }).click();
+  await expect(segments.nth(5)).toHaveClass(/current/);
+  await expect(segments).toHaveCount(9);
+  for (const place of [6, 7, 8]) {
+    await expect(segments.nth(place)).toHaveClass(/leaving/);
+  }
+  await page.clock.runFor(500);
+  await expect(segments).toHaveCount(6);
+  const unfolded = await measure();
+  for (const step of unfolded) {
+    expect(step.width).toBeGreaterThan(step.height * 3);
+  }
+
+  // Moving up to the first stage again folds it with an animation: the
+  // steps' widths change with a transition, and the stages grow in. This
+  // reads the styles that animate, so it doesn't depend on timing.
+  await page.getByRole("button", { name: "Step up" }).click();
+  await expect(segments).toHaveCount(9);
+  const motion = await segments.evaluateAll((all) =>
+    all.map((segment) => {
+      const style = getComputedStyle(segment);
+      return {
+        transition: style.transitionProperty,
+        animation: style.animationName,
+      };
+    }),
+  );
+  for (const step of motion.slice(0, 6)) {
+    expect(step.transition).toContain("flex-grow");
+  }
+  for (const stage of motion.slice(6)) {
+    expect(stage.animation).toBe("grow-in");
+  }
+  const refolded = await measure();
+  expect(refolded.slice(0, 6).map((step) => step.fill)).toEqual([
+    1, 1, 1, 1, 1, 1,
+  ]);
+  expect(refolded[0]?.width).toBeCloseTo(refolded[0]?.height ?? 0, 0);
+
+  expect(errors).toEqual([]);
 });
 
 /** The keycap after an answer's name, as CSS draws it, or "none". */

@@ -421,17 +421,50 @@ button.tonal:not(:disabled):active {
 }
 
 .ladder-bar .segment {
-  flex: 1;
+  flex: 1 1 0;
   overflow: hidden;
   border-radius: 999px;
   background: var(--container);
+  transition:
+    flex-grow 0.5s ease,
+    flex-basis 0.5s ease,
+    margin 0.5s ease;
 }
 
-/* The stages, after the interval steps: round dots, as wide as the bar is
-   tall, so they don't look like steps that are missing. */
-.ladder-bar .stage {
+/* Once the steps are passed, they fold into round dots on the left, as wide
+   as the bar is tall, and the stages grow in after them as bars (#135). */
+.ladder-bar .dot {
   flex: 0 0 0.4rem;
+}
+
+/* A little more room between the dots, and between the dots and the bars. */
+.ladder-bar .dot:not(:first-child),
+.ladder-bar .dot + .bar {
   margin-left: 0.2rem;
+}
+
+.ladder-bar .stage {
+  animation: grow-in 0.5s ease;
+}
+
+/* Going back to a step, the stages shrink away before they're removed. The
+   negative margin takes back the gap before each one. */
+.ladder-bar .leaving {
+  flex: 0 0 0;
+  margin-left: -3px;
+}
+
+@keyframes grow-in {
+  from {
+    flex-grow: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ladder-bar .segment {
+    transition: none;
+    animation: none;
+  }
 }
 
 .ladder-bar .current {
