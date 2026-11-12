@@ -29,6 +29,7 @@ const tone = vi.hoisted(() => {
     FakeBuffers,
     FakeSampler,
     start: vi.fn(() => Promise.resolve()),
+    draw: { schedule: vi.fn(), cancel: vi.fn() },
   };
 });
 
@@ -40,6 +41,7 @@ vi.mock("tone", () => ({
   Frequency: (midi: number) => ({ toNote: () => `midi ${midi}` }),
   ToneAudioBuffers: tone.FakeBuffers,
   Sampler: tone.FakeSampler,
+  getDraw: () => tone.draw,
 }));
 
 const events: NoteEvent[] = [
@@ -59,6 +61,8 @@ beforeEach(() => {
   tone.buffers.length = 0;
   tone.samplers.length = 0;
   tone.start.mockClear();
+  tone.draw.schedule.mockClear();
+  tone.draw.cancel.mockClear();
 });
 
 afterEach(() => {
@@ -137,6 +141,33 @@ describe("play", () => {
     );
     expect(second?.volume.linearRampTo).not.toHaveBeenCalled();
     expect(second?.triggerAttackRelease).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("cues", () => {
+  it("runs each cue at its note's moment on the audio clock", async () => {
+    const { loadPiano } = await pianoModule();
+    const piano = await loadPiano();
+    const first = vi.fn();
+    const second = vi.fn();
+    piano.play(events, [
+      { time: 0, run: first },
+      { time: 1, run: second },
+    ]);
+    // From Tone.now() (10), after the same 0.05 s lead time as the notes.
+    expect(tone.draw.schedule.mock.calls).toEqual([
+      [first, 10.05],
+      [second, 11.05],
+    ]);
+  });
+
+  it("cancels the cues still to come when the playback stops", async () => {
+    const { loadPiano } = await pianoModule();
+    const piano = await loadPiano();
+    piano.play(events, [{ time: 1, run: vi.fn() }]);
+    tone.draw.cancel.mockClear();
+    piano.stop();
+    expect(tone.draw.cancel).toHaveBeenCalledWith(0);
   });
 });
 

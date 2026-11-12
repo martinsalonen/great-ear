@@ -442,8 +442,10 @@ export function About() {
             </li>
             <li>
               <strong>Music theory from a library:</strong> Tonal works out the
-              intervals of each scale and the note names, using the simpler name
-              where strict theory gets awkward: F rather than E♯.
+              intervals of each scale, the chords and the note names. The
+              interval exercise uses the simpler name where strict theory gets
+              awkward, F rather than E♯; the scale-degree exercise spells each
+              note as its key does, so F♯ major's 7th is E♯.
             </li>
             <li>
               <strong>Logic kept apart from the screen.</strong> Questions,

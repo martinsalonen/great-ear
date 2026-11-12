@@ -29,6 +29,7 @@ const EXERCISES: Exercise[] = [
     title: "Functional ear training",
     description:
       "Hear a cadence that sets the key, then a note, and name its scale degree.",
+    href: ROUTE_HASHES.degrees,
   },
 ];
 

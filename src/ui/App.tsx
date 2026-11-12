@@ -5,6 +5,7 @@ import { PRODUCTION_BRANDING, applyBranding, brandingFor } from "./branding";
 import { loadBuildLabel, loadEnvironment } from "./buildInfo";
 import { About } from "./About";
 import { Changes } from "./Changes";
+import { DegreeQuiz } from "./DegreeQuiz";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
@@ -105,6 +106,8 @@ export function App() {
             </nav>
             {route === "intervals" ? (
               <IntervalQuiz />
+            ) : route === "degrees" ? (
+              <DegreeQuiz />
             ) : route === "changes" ? (
               <Changes />
             ) : (

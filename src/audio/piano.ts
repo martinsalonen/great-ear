@@ -25,12 +25,26 @@ export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(
 );
 
 /**
+ * Something to do on screen at a moment of a playback, such as lighting up
+ * a key as its note sounds. `time` is in seconds from the playback's start,
+ * as the events' times are.
+ */
+export interface Cue {
+  time: number;
+  run: () => void;
+}
+
+/**
  * A sampled piano: Tone.js plays the bundled Salamander samples and
  * repitches them for the notes in between.
  */
 export interface Piano {
-  /** Stops any earlier playback, then plays the events, timed from now. */
-  play(events: NoteEvent[]): void;
+  /**
+   * Stops any earlier playback, then plays the events, timed from now. Each
+   * cue runs on the screen's next frame once the audio reaches its time, so
+   * what's shown keeps in step with what's heard.
+   */
+  play(events: NoteEvent[], cues?: readonly Cue[]): void;
   /** Fades out the note that's sounding and cancels the ones still to come. */
   stop(): void;
 }
@@ -80,6 +94,8 @@ async function createPiano(): Promise<Piano> {
   let current: Tone.Sampler | null = null;
 
   function stop() {
+    // Cues of the playback being stopped mustn't run later.
+    Tone.getDraw().cancel(0);
     const sampler = current;
     if (!sampler) return;
     current = null;
@@ -91,7 +107,7 @@ async function createPiano(): Promise<Piano> {
   }
 
   return {
-    play(events) {
+    play(events, cues = []) {
       stop();
       const sampler = new Tone.Sampler({
         urls: samples,
@@ -111,6 +127,10 @@ async function createPiano(): Promise<Piano> {
           sampler.triggerAttackRelease(note, duration, start + time, velocity);
         }
       }
+      // Tone.js's Draw runs each on the animation frame nearest its moment
+      // on the audio clock, the clock the notes are scheduled on.
+      const draw = Tone.getDraw();
+      for (const { time, run } of cues) draw.schedule(run, start + time);
     },
     stop,
   };

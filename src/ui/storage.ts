@@ -7,10 +7,13 @@
  */
 const KEY = "ear-trainer:intervals";
 
+/** The scale-degree exercise's save (src/core/degreeQuiz.ts), kept apart. */
+export const DEGREES_KEY = "ear-trainer:degrees";
+
 /** What was saved, as stored, or undefined if nothing usable was. */
-export function loadSaved(): unknown {
+export function loadSaved(key = KEY): unknown {
   try {
-    const text = window.localStorage.getItem(KEY);
+    const text = window.localStorage.getItem(key);
     return text === null ? undefined : (JSON.parse(text) as unknown);
   } catch {
     return undefined;
@@ -30,9 +33,9 @@ export function hasSaved(): boolean {
 }
 
 /** Saves the data, or does nothing if the browser won't store it. */
-export function save(data: unknown): void {
+export function save(data: unknown, key = KEY): void {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(data));
+    window.localStorage.setItem(key, JSON.stringify(data));
   } catch {
     // Not remembering is better than failing.
   }

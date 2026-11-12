@@ -1,0 +1,186 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * The scale-degree exercise (#153). Each test gives the page the same
+ * "random" numbers on every load, from a fixed seed, so a reload asks the
+ * same question in the same key.
+ */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    let seed = 153;
+    Math.random = () => {
+      seed = (seed * 1664525 + 1013904223) % 2 ** 32;
+      return seed / 2 ** 32;
+    };
+  });
+});
+
+const answers = (page: Page) =>
+  page.getByRole("group", { name: "Answers" }).getByRole("button");
+
+/**
+ * The degree asked, learnt by answering once and reading the feedback,
+ * then loading afresh: with the fixed seed and nothing saved, the same
+ * question comes back, unanswered. Returns its label, such as "5 so".
+ */
+async function learnAsked(page: Page): Promise<string> {
+  await page.goto("/#/degrees");
+  await page.getByRole("button", { name: "Play question" }).click();
+  await answers(page).first().click();
+  const text = await page.locator("p.correct, p.wrong").textContent();
+  const asked = /^(?:Correct: |Not quite: it was )(\d \w+) \(/.exec(
+    text ?? "",
+  )?.[1];
+  expect(asked).toBeTruthy();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  return asked ?? "";
+}
+
+test("asks a degree after the chords, then shows its path to do", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const asked = await learnAsked(page);
+
+  // A first session asks do, mi and so, once the question has been heard.
+  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so"]);
+  for (const answer of await answers(page).all()) {
+    await expect(answer).toBeDisabled();
+  }
+  await page.getByRole("button", { name: "Play question" }).click();
+  await expect(answers(page).first()).toBeEnabled();
+
+  // The note alone can be heard again, without the chords, and lights
+  // nothing.
+  await page.getByRole("button", { name: "Hear the note" }).click();
+
+  // Nothing on the keyboard before an answer.
+  const keyboard = page.locator(".keyboard");
+  await expect(keyboard.locator(".lit")).toHaveCount(0);
+  await expect(keyboard.locator(".mark")).toHaveCount(0);
+
+  await answers(page).getByText(asked, { exact: true }).click();
+  // The result says the path to do in words, announced once with it.
+  const path = {
+    do: "Already home.",
+    mi: "Path to do: mi → re → do.",
+    so: "Path to do: so → la → ti → do.",
+  }[asked.split(" ")[1] ?? "do"];
+  await expect(page.locator("p.correct")).toHaveText(
+    new RegExp(`^Correct: ${asked} \\(.+ in .+ major\\)\\. `),
+  );
+  await expect(page.locator("p.correct")).toContainText(path ?? "");
+
+  // The keys light up step by step with their names, ending on do, and
+  // every do gets a dot.
+  await expect(keyboard.locator(".lit text")).toHaveText("do");
+  await expect(keyboard.locator(".mark")).toHaveCount(3);
+
+  // Path to do plays it again.
+  await page.getByRole("button", { name: "Path to do" }).click();
+  await expect(keyboard.locator(".lit text")).toHaveText(
+    asked.split(" ")[1] ?? "",
+  );
+  await expect(keyboard.locator(".lit text")).toHaveText("do");
+
+  await expect(page.getByTestId("totals")).toHaveText(
+    "1 answered, 1 correct (100%)",
+  );
+  expect(errors).toEqual([]);
+});
+
+test("compares a wrong answer with the right one", async ({ page }) => {
+  const asked = await learnAsked(page);
+  await page.getByRole("button", { name: "Play question" }).click();
+  const wrong = asked === "1 do" ? "3 mi" : "1 do";
+  await answers(page).getByText(wrong, { exact: true }).click();
+  await expect(page.locator("p.wrong")).toContainText(
+    `Not quite: it was ${asked}`,
+  );
+  // A wrong answer plays nothing by itself: the keyboard stays dark.
+  await page.waitForTimeout(800);
+  await expect(page.locator(".keyboard .lit")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Compare" }).click();
+  // Your choice's path, then the path of the note heard, each lit by name.
+  const playing = page.locator(".now-playing");
+  await expect(playing).toHaveText(`You chose: ${wrong}`, {
+    timeout: 8000,
+  });
+  await expect(page.locator(".keyboard .lit text")).toHaveText(
+    wrong.split(" ")[1] ?? "",
+  );
+  // The answer whose path is playing is outlined.
+  await expect(page.locator(".answer.sounding")).toHaveText(
+    new RegExp(`^${wrong}`),
+  );
+  await expect(playing).toHaveText(`You heard: ${asked}`, {
+    timeout: 8000,
+  });
+  await expect(page.locator(".keyboard .lit text")).toHaveText(
+    asked.split(" ")[1] ?? "",
+  );
+  await expect(page.locator(".answer.sounding")).toHaveText(
+    new RegExp(`^${asked}`),
+  );
+  // And none once it's over.
+  await expect(page.locator(".answer.sounding")).toHaveCount(0, {
+    timeout: 8000,
+  });
+});
+
+test("keeps settings and stats in their own save", async ({ page }) => {
+  await page.goto("/#/degrees");
+  // Open on a wide screen already; folded on a phone.
+  const settings = page.locator("details.settings");
+  if ((await settings.getAttribute("open")) === null) {
+    await settings.locator("summary").click();
+  }
+  await page.getByRole("checkbox", { name: "7 ti" }).check();
+  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "7 ti"]);
+
+  // At least two stay on.
+  await page.getByRole("checkbox", { name: "7 ti" }).uncheck();
+  await page.getByRole("checkbox", { name: "5 so" }).uncheck();
+  await expect(page.getByRole("checkbox", { name: "1 do" })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "3 mi" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Play question" }).click();
+  await answers(page).first().click();
+  await expect(page.getByTestId("totals")).toContainText("1 answered");
+
+  await page.reload();
+  await expect(answers(page)).toHaveText(["1 do", "3 mi"]);
+  await expect(page.getByTestId("totals")).toContainText("1 answered");
+  // The interval exercise's save is untouched.
+  expect(
+    await page.evaluate(() => localStorage.getItem("ear-trainer:intervals")),
+  ).toBeNull();
+});
+
+for (const width of [360, 320]) {
+  test(`fits a ${width} px screen, and the keyboard never moves the page`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/#/degrees");
+    const keyboard = page.locator(".keyboard");
+    const before = await keyboard.boundingBox();
+
+    await page.getByRole("button", { name: "Play question" }).click();
+    await answers(page).first().click();
+    await page.getByRole("button", { name: "Path to do" }).click();
+    await expect(page.locator(".keyboard .lit")).toHaveCount(1);
+    const after = await keyboard.boundingBox();
+    // Following the key after an answer, it keeps its size.
+    expect(after?.width).toBe(before?.width);
+    expect(after?.height).toBe(before?.height);
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}

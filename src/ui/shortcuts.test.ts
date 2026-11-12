@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ALL_INTERVALS } from "../core/intervals";
-import { keyLabel, shortcutFor, type KeyPress } from "./shortcuts";
+import {
+  degreeShortcutFor,
+  keyLabel,
+  shortcutFor,
+  type KeyPress,
+} from "./shortcuts";
 
 function press(code: string, extra: Partial<KeyPress> = {}): KeyPress {
   return {
@@ -92,5 +97,38 @@ describe("shortcutFor", () => {
   it("doesn't repeat while a key is held down", () => {
     expect(shortcutFor(press("Space", { repeat: true }))).toBeNull();
     expect(shortcutFor(press("Digit3", { repeat: true }))).toBeNull();
+  });
+});
+
+describe("degreeShortcutFor", () => {
+  it("gives degrees 1 to 7 on the number row and the number pad", () => {
+    for (const degree of [1, 2, 3, 4, 5, 6, 7]) {
+      expect(degreeShortcutFor(press(`Digit${degree}`))).toEqual({
+        kind: "degree",
+        degree,
+      });
+      expect(degreeShortcutFor(press(`Numpad${degree}`))).toEqual({
+        kind: "degree",
+        degree,
+      });
+    }
+    expect(degreeShortcutFor(press("Digit8"))).toBeNull();
+    expect(degreeShortcutFor(press("Digit0"))).toBeNull();
+  });
+
+  it("plays with A, the note with N, compares with C, goes on with Space", () => {
+    expect(degreeShortcutFor(press("KeyA"))).toEqual({ kind: "play" });
+    expect(degreeShortcutFor(press("KeyK"))).toBeNull();
+    expect(degreeShortcutFor(press("KeyP"))).toEqual({ kind: "path" });
+    expect(degreeShortcutFor(press("KeyN"))).toEqual({ kind: "note" });
+    expect(degreeShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
+    expect(degreeShortcutFor(press("Space"))).toEqual({ kind: "next" });
+    expect(degreeShortcutFor(press("Enter"))).toEqual({ kind: "next" });
+    expect(degreeShortcutFor(press("KeyE"))).toBeNull();
+  });
+
+  it("leaves modified and repeating keys alone", () => {
+    expect(degreeShortcutFor(press("Digit1", { metaKey: true }))).toBeNull();
+    expect(degreeShortcutFor(press("Digit1", { repeat: true }))).toBeNull();
   });
 });

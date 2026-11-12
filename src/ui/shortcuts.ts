@@ -1,3 +1,4 @@
+import { DEGREES, type Degree } from "../core/degrees";
 import { ALL_INTERVALS, type IntervalName } from "../core/intervals";
 
 /**
@@ -79,4 +80,39 @@ export function shortcutFor(press: KeyPress): Shortcut | null {
  */
 export function keyLabel(interval: IntervalName): string {
   return INTERVAL_KEYS[interval].label;
+}
+
+/** What a key asks the scale-degree exercise to do. */
+export type DegreeShortcut =
+  | { kind: "degree"; degree: Degree }
+  | { kind: "play" }
+  | { kind: "note" }
+  | { kind: "path" }
+  | { kind: "next" }
+  | { kind: "compare" };
+
+const DEGREE_OTHER_KEYS: Record<string, DegreeShortcut> = {
+  KeyA: { kind: "play" },
+  KeyN: { kind: "note" },
+  KeyP: { kind: "path" },
+  Space: { kind: "next" },
+  Enter: { kind: "next" },
+  NumpadEnter: { kind: "next" },
+  KeyC: { kind: "compare" },
+};
+
+/**
+ * The scale-degree exercise's shortcut for a key press, or null: the
+ * number row or pad gives the degree (1 to 7), the other keys as in the
+ * interval exercise, N plays the note alone and P the path to do. The same
+ * keys are left to the browser and don't repeat, as there.
+ */
+export function degreeShortcutFor(press: KeyPress): DegreeShortcut | null {
+  if (press.ctrlKey || press.metaKey || press.altKey || press.repeat) {
+    return null;
+  }
+  const digit = /^(?:Digit|Numpad)([1-7])$/.exec(press.code)?.[1];
+  const degree = DEGREES.find((d) => String(d) === digit);
+  if (degree !== undefined) return { kind: "degree", degree };
+  return DEGREE_OTHER_KEYS[press.code] ?? null;
 }

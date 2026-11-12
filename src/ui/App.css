@@ -383,6 +383,63 @@ button.tonal:not(:disabled):active {
   color: var(--on-var);
 }
 
+/* The scale-degree exercise's keyboard (#153): a picture of what sounds.
+   A lit key is filled and carries its degree's name, so it doesn't rely on
+   colour alone. Its height is fixed by its width, so lighting keys never
+   moves anything. */
+.keyboard {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+  margin: 1rem auto 0;
+}
+
+.keyboard .white rect {
+  fill: var(--surface);
+  stroke: var(--outline-var);
+  stroke-width: 1;
+}
+
+.keyboard .black rect {
+  fill: var(--on);
+}
+
+.keyboard .lit rect {
+  fill: var(--primary);
+  stroke: var(--primary);
+}
+
+.keyboard text {
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--on-primary);
+}
+
+.keyboard .black text {
+  font-size: 7px;
+}
+
+.keyboard .mark {
+  fill: var(--primary);
+}
+
+.keyboard .black .mark {
+  fill: var(--surface);
+}
+
+.keyboard .lit .mark {
+  fill: var(--on-primary);
+}
+
+/* A checkbox with its label beside it, in a settings group. */
+.key-picker label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .now-playing {
   /* Always there, so the page doesn't jump as sounds start and end. */
   min-height: 1.45em;
