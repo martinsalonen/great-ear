@@ -26,6 +26,7 @@ import {
   goToStep,
   finalStep,
   masteredGroups,
+  NEWEST_SHARE,
   nextLevel,
   placeOf,
   previousLevel,
@@ -214,15 +215,29 @@ function newQuestion(
 }
 
 /**
- * How likely each interval is to be asked next (weighting.ts), and in
- * progressive practice double for the step's newest interval, through all
- * of the step's drills (#137): it's the one being learned.
+ * How likely each interval is to be asked next (weighting.ts). In
+ * progressive practice the step's newest interval, the one being learned,
+ * counts double through all of the step's drills (#137), and on a big step
+ * more (`newestBoost`). Its own mistakes still add to that, as anyone's do.
  */
 function weights(state: QuizState): (name: IntervalName, way: Way) => number {
   const progress = currentProgress(state);
   const boosted = state.progressive ? stepNewest(progress, state.scale) : null;
+  const boost = newestBoost(askedIntervals(state.scale, state.chosen).length);
   return (name, way) =>
-    weightOf(state.history, way, name) * (name === boosted ? 2 : 1);
+    weightOf(state.history, way, name) * (name === boosted ? boost : 1);
+}
+
+/**
+ * How many times the weight of the others the newest of `count` intervals
+ * gets: double, or on a big step enough to be NEWEST_SHARE of the questions
+ * when none have recent mistakes. At a fixed double, the newest of 12 came
+ * up only 1 in 7 times, and its drills mostly waited for its
+ * NEWEST_ANSWERS.
+ */
+export function newestBoost(count: number): number {
+  const others = Math.max(0, count - 1);
+  return Math.max(2, (others * NEWEST_SHARE) / (1 - NEWEST_SHARE));
 }
 
 /**

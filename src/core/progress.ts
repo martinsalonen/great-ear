@@ -46,6 +46,12 @@ export const WRONG_POINTS = 4;
  * on a big step the newest comes up only a few times in 12 answers.
  */
 export const NEWEST_ANSWERS = 5;
+/**
+ * The least share of a step's questions its newest interval gets: at least
+ * double the weight of the others, and on a big step more, so the newest of
+ * 12 is asked as often as the newest of 5 is.
+ */
+export const NEWEST_SHARE = 1 / 3;
 
 /**
  * Progress is kept apart for each way of practising: ascending,

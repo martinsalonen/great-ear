@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { IntervalName } from "./intervals";
-import { NEWEST_ANSWERS, goToStep, withProgress } from "./progress";
+import {
+  NEWEST_ANSWERS,
+  NEWEST_SHARE,
+  goToStep,
+  lastStep,
+  withProgress,
+} from "./progress";
 import {
   answerQuestion,
+  changeScale,
   changeStep,
+  newestBoost,
   nextQuestion,
   resetTally,
   setProgressive,
@@ -184,6 +192,39 @@ describe("in progressive practice", () => {
     }
   });
 
+  it("keeps the newest a third of the questions on a bigger step", () => {
+    // Major at step 5: the 2nd, 3rd, 4th, 5th, 6th and octave; the 6th is
+    // newest. Double would be 2 in 7; it gets 2.5 against 5, 1 in 3.
+    const counts = asked(changeStep(step3(), 5, fixed(0)), 6000);
+    const share = (counts.get("6M") ?? 0) / 6000;
+    expect(share).toBeGreaterThan(0.3);
+    expect(share).toBeLessThan(0.37);
+  });
+
+  it("keeps the newest of 12 a third of the questions too", () => {
+    // Chromatic's top step: double would be 2 in 13; 5.5 against 11 is 1 in 3.
+    const chromatic = changeScale(step3(), "chromatic", fixed(0));
+    const top = changeStep(chromatic, lastStep("chromatic"), fixed(0));
+    const counts = asked(top, 12000);
+    const share = (counts.get("4A") ?? 0) / 12000;
+    expect(share).toBeGreaterThan(0.3);
+    expect(share).toBeLessThan(0.37);
+  });
+
+  it("still asks the newest more after mistakes on it, on a big step", () => {
+    const chromatic = changeScale(step3(), "chromatic", fixed(0));
+    const top = changeStep(chromatic, lastStep("chromatic"), fixed(0));
+    let history: History = {};
+    for (let i = 0; i < 2; i++) {
+      history = recordInHistory(history, "ascending", "4A", "5P");
+    }
+    const counts = asked({ ...top, history }, 12000);
+    const share = (counts.get("4A") ?? 0) / 12000;
+    // 3 × 5.5 = 16.5 against 11 + 0.5 × 2 for the 5th picked twice, held
+    // back a little by not repeating a question: well over a third.
+    expect(share).toBeGreaterThan(0.42);
+  });
+
   it("asks every interval alike once the group is complete", () => {
     const complete = changeStep(
       setProgressive(startQuiz(fixed(0)), true, fixed(0)),
@@ -195,5 +236,19 @@ describe("in progressive practice", () => {
     const other = counts.get("3M") ?? 0;
     expect(top / other).toBeGreaterThan(0.8);
     expect(top / other).toBeLessThan(1.25);
+  });
+});
+
+describe("newestBoost", () => {
+  it("is double up to 5 intervals, where double is already a third", () => {
+    for (const count of [2, 3, 4, 5]) expect(newestBoost(count)).toBe(2);
+  });
+
+  it(`grows to keep the newest ${NEWEST_SHARE.toFixed(2)} of the questions`, () => {
+    for (const count of [6, 8, 12]) {
+      const boost = newestBoost(count);
+      expect(boost).toBeGreaterThan(2);
+      expect(boost / (boost + count - 1)).toBeCloseTo(NEWEST_SHARE);
+    }
   });
 });
