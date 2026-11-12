@@ -600,6 +600,48 @@ test("a right answer plays the note it lands on, a wrong one doesn't", async ({
   expect(errors).toEqual([]);
 });
 
+/**
+ * Gives the page the same "random" numbers on every load, from a fixed
+ * seed, so with the same save it asks the same questions.
+ */
+async function fixRandom(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let seed = 137;
+    Math.random = () => {
+      seed = (seed * 1664525 + 1013904223) % 2 ** 32;
+      return seed / 2 ** 32;
+    };
+  });
+}
+
+/**
+ * Answers the first question after loading, right. With `fixRandom` and
+ * the same save it's the same question on every load, so a first look
+ * answers it to learn what it is (the answer note names it), then the save
+ * is put back by loading afresh, and it's answered right. A wrong answer
+ * costs points (#137), so a test that needs one right can't just guess.
+ */
+async function answerFirstRight(page: Page): Promise<void> {
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.first().click();
+  const note = await page.getByText(/^(Correct|Not quite):/).textContent();
+  const asked = /^(?:Correct: |Not quite: it was )(.+?) \(/.exec(
+    note ?? "",
+  )?.[1];
+  expect(asked).toBeTruthy();
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Play" }).click();
+  await answers.getByText(asked ?? "", { exact: true }).click();
+  await expect(page.getByText(/^Correct:/)).toBeVisible();
+}
+
 test("practises progressively: two intervals first, more step by step", async ({
   page,
 }) => {
@@ -616,7 +658,7 @@ test("practises progressively: two intervals first, more step by step", async ({
   await expect(stepLine).toBeHidden();
   await progressive.check();
   await expect(
-    page.getByText(/adds the next when 18 of your last 20/),
+    page.getByText(/adds the next as you earn points/),
   ).toBeVisible();
   // Major starts with the 5th and the octave; the chips follow.
   await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
@@ -628,27 +670,40 @@ test("practises progressively: two intervals first, more step by step", async ({
   await expect(chip("Perfect 5th")).toBeChecked();
   await expect(chip("Major 3rd")).not.toBeChecked();
 
-  // Step up adds the major 3rd; an answer counts towards the step.
-  await page.getByRole("button", { name: "Step up" }).click();
+  // Step up goes through the step's octave drills (#137), then adds the
+  // major 3rd; an answer counts towards the step.
+  const stepUp = page.getByRole("button", { name: "Step up" });
+  const stepDown = page.getByRole("button", { name: "Step down" });
+  await stepUp.click();
+  await expect(stepLine).toHaveText("Step 1 of 6 · low octave");
+  await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
+  for (let i = 0; i < 3; i++) await stepUp.click();
   await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
-  await expect(stepLine).toHaveText(/^Step 2 of 6 · [01] of 1 right so far$/);
+  await expect(stepLine).toHaveText(
+    /^Step 2 of 6( · 1 of 12 points( · Major 3rds: 1 of 5)?)?$/,
+  );
 
   // Remembered after a reload.
   await page.reload();
   await expect(progressive).toBeChecked();
-  await expect(stepLine).toHaveText(/^Step 2 of 6 · [01] of 1 right so far$/);
+  await expect(stepLine).toHaveText(
+    /^Step 2 of 6( · 1 of 12 points( · Major 3rds: 1 of 5)?)?$/,
+  );
   await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
 
-  // Step down goes back, from no answers.
-  await page.getByRole("button", { name: "Step down" }).click();
+  // Step down goes back, from no answers: to step 1's last drill, then
+  // its first.
+  await stepDown.click();
   await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
+  await expect(stepLine).toHaveText("Step 1 of 6 · every octave");
+  for (let i = 0; i < 3; i++) await stepDown.click();
   await expect(stepLine).toHaveText("Step 1 of 6");
-  await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
+  await expect(stepDown).toBeDisabled();
 
   // Each direction has its own step.
-  await page.getByRole("button", { name: "Step up" }).click();
+  for (let i = 0; i < 4; i++) await stepUp.click();
   await page.getByRole("radio", { name: "Descending" }).check();
   await expect(stepLine).toHaveText("Step 1 of 6");
   await page.getByRole("radio", { name: "Ascending" }).check();
@@ -672,9 +727,10 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // A save one answer from moving up: 20 right of 20, five on the octave,
-  // step 1's newest. Any answer leaves at least 19 of the last 20 right.
-  const recent = Array.from({ length: 20 }, (_, i) => ({
+  // A save one right answer from moving up: step 1's last octave drill
+  // (#137), with 12 points from its last answers, and five on the octave,
+  // step 1's newest.
+  const recent = Array.from({ length: 12 }, (_, i) => ({
     interval: i % 2 ? "8P" : "5P",
     correct: true,
   }));
@@ -688,20 +744,24 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
     JSON.stringify({
       version: 1,
       settings: { progressive: true },
-      progress: { major: { ascending: { step: 1, newest: 5, recent } } },
+      progress: {
+        major: { ascending: { step: 1, drill: 3, newest: 5, recent } },
+      },
     }),
   );
 
+  await fixRandom(page);
   await page.goto("/#/intervals");
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
   const stepLine = page.locator(".step-line p");
   const news = page.getByText("New: Major 3rd");
-  await expect(stepLine).toHaveText("Step 1 of 6 · 20 of the last 20 right");
+  await expect(stepLine).toHaveText(
+    "Step 1 of 6 · every octave · 12 of 12 points",
+  );
 
-  await page.getByRole("button", { name: "Play" }).click();
-  await answers.first().click();
+  await answerFirstRight(page);
   await expect(news).toBeVisible();
   await expect(stepLine).toHaveText("Step 2 of 6");
   // Answered, so each may carry its ✓ or ✗.
@@ -717,75 +777,37 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("counts down to the next step, even when the count of right ones stays put", async ({
+test("counts points up for a right answer and down 4 for a wrong one (#137)", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // 16 right, then 4 wrong (#129): a right answer only pushes out an older
-  // right one, so "16 of the last 20" doesn't move, but what's needed does.
-  const recent = Array.from({ length: 20 }, (_, i) => ({
-    interval: i % 2 ? "8P" : "5P",
-    correct: i < 16,
-  }));
-  await page.addInitScript(
-    (saved) => {
-      if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
-        sessionStorage.setItem("seeded", "1");
-      }
-    },
-    JSON.stringify({
-      version: 1,
-      settings: { progressive: true },
-      progress: { major: { ascending: { step: 1, newest: 5, recent } } },
-    }),
-  );
-
+  // 9 points, with the octave's 5 right answers: only points are needed.
+  await seedProgress(page, { step: 1, drill: 0, points: 9, newest: 5 });
   await page.goto("/#/intervals");
-  const answers = page
-    .getByRole("group", { name: "Answers" })
-    .getByRole("button");
   const stepLine = page.locator(".step-line p");
-  await expect(stepLine).toHaveText(
-    "Step 1 of 6 · 16 of the last 20 right · 18 more right to move up",
-  );
+  await expect(stepLine).toHaveText("Step 1 of 6 · 9 of 12 points");
   await expect(
-    page.getByText(/A mistake counts until 20 newer answers/),
+    page.getByText(/1 for each right answer, minus 4 for each wrong one/),
   ).toBeVisible();
 
-  // Always the 5th: a wrong answer pushes out a right one, and 18 more are
-  // still needed; the first right one counts down to 17, with the count of
-  // right ones where it was.
+  // Always the 5th: right is one more, wrong is 4 fewer.
   await page.getByRole("button", { name: "Play" }).click();
-  let right = 16;
-  for (let answered = 1; ; answered++) {
-    await page.getByRole("button", { name: "Perfect 5th" }).click();
-    await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
-    if (await page.getByText(/^Correct:/).isVisible()) {
-      await expect(stepLine).toHaveText(
-        `Step 1 of 6 · ${right} of the last 20 right · 17 more right to move up`,
-      );
-      break;
-    }
-    right -= 1;
-    await expect(stepLine).toHaveText(
-      `Step 1 of 6 · ${right} of the last 20 right · 18 more right to move up`,
-    );
-    // Under 1 in 10,000 that a run sees 16 wrong, even with the octave asked
-    // more after each; the test fails rather than hangs.
-    expect(answered).toBeLessThan(16);
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(answers.first()).toBeEnabled();
-  }
+  await page.getByRole("button", { name: "Perfect 5th" }).click();
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+  await expect(stepLine).toHaveText(
+    (await page.getByText(/^Correct:/).isVisible())
+      ? "Step 1 of 6 · 10 of 12 points"
+      : "Step 1 of 6 · 5 of 12 points",
+  );
 
   expect(errors).toEqual([]);
 });
 
 test("says when the newest interval needs more answers", async ({ page }) => {
-  // 20 right of 20, but only 3 on step 1's newest, the octave.
-  const recent = Array.from({ length: 20 }, () => ({
+  // 12 points, but only 3 right on step 1's newest, the octave.
+  const recent = Array.from({ length: 12 }, () => ({
     interval: "5P",
     correct: true,
   }));
@@ -804,8 +826,21 @@ test("says when the newest interval needs more answers", async ({ page }) => {
   );
 
   await page.goto("/#/intervals");
-  await expect(page.locator(".step-line p")).toHaveText(
-    "Step 1 of 6 · 20 of the last 20 right · 2 more Octaves to move up",
+  const stepLine = page.locator(".step-line p");
+  // Counted up, so a right one shows (#137).
+  await expect(stepLine).toHaveText(
+    "Step 1 of 6 · 12 of 12 points · Octaves: 3 of 5",
+  );
+
+  // Answering the octave: if it was, the count goes up; if it was the 5th,
+  // it stays, and the mistake takes 4 points away (#137).
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.getByRole("button", { name: "Octave" }).click();
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+  await expect(stepLine).toHaveText(
+    (await page.getByText(/^Correct:/).isVisible())
+      ? "Step 1 of 6 · 12 of 12 points · Octaves: 4 of 5"
+      : "Step 1 of 6 · 8 of 12 points · Octaves: 3 of 5",
   );
 });
 
@@ -815,9 +850,8 @@ test("after the last step, changes the root and then the octave", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // A save at Major's top step, one answer from its first stage: any
-  // answer leaves at least 19 of the last 20 right.
-  const recent = Array.from({ length: 20 }, () => ({
+  // A save at Major's top step, one right answer from its next drill.
+  const recent = Array.from({ length: 12 }, () => ({
     interval: "7M",
     correct: true,
   }));
@@ -835,6 +869,7 @@ test("after the last step, changes the root and then the octave", async ({
     }),
   );
 
+  await fixRandom(page);
   await page.goto("/#/intervals");
   const answers = page
     .getByRole("group", { name: "Answers" })
@@ -843,35 +878,39 @@ test("after the last step, changes the root and then the octave", async ({
   const rootChanges = page.getByRole("combobox", { name: "Root changes" });
   const octaveChanges = page.getByRole("combobox", { name: "Octave changes" });
   await expect(stepLine).toHaveText(
-    "Step 6 of 6, all of them · 20 of the last 20 right",
+    "Step 6 of 6, all of them · 12 of 12 points",
   );
   // At the interval steps the root changes every 5 questions (#125).
   await expect(rootChanges).toHaveValue("5");
   await expect(octaveChanges).toHaveValue("manual");
 
-  await page.getByRole("button", { name: "Play" }).click();
-  await answers.first().click();
+  // The steps are in the middle octave (#137).
+  const octave = page.getByRole("combobox", { name: "Octave", exact: true });
+  await expect(octave).toHaveValue("3");
+
+  await answerFirstRight(page);
   await expect(
-    page.getByText("New: roots change every question"),
+    page.getByText("New: low octave, roots change every question"),
   ).toBeVisible();
-  await expect(stepLine).toHaveText(
-    "All intervals · roots change every question",
-  );
+  await expect(stepLine).toHaveText("Step 6 of 6, all of them · low octave");
   await expect(rootChanges).toHaveValue("1");
+  await expect(octave).toHaveValue("2");
   await expect(answers).toHaveCount(7);
 
   // › goes on through the stages to complete, setting the changes.
   const stepUp = page.getByRole("button", { name: "Step up" });
   await stepUp.click();
-  await expect(stepLine).toHaveText(
-    "All intervals · roots change every question, octaves every 10",
-  );
+  await expect(stepLine).toHaveText("Step 6 of 6, all of them · high octave");
   await expect(rootChanges).toHaveValue("1");
-  await expect(octaveChanges).toHaveValue("10");
+  await expect(octaveChanges).toHaveValue("manual");
+  await expect(octave).toHaveValue("4");
   await stepUp.click();
+  await expect(stepLine).toHaveText("Step 6 of 6, all of them · every octave");
+  await expect(octaveChanges).toHaveValue("1");
   await stepUp.click();
-  await expect(stepLine).toHaveText("Major complete");
-  await expect(stepUp).toBeDisabled();
+  await expect(stepLine).toHaveText("Major ascending complete");
+  // From complete, › would move on to the next level (#137).
+  await expect(stepUp).toBeEnabled();
 
   // ‹ back to the interval steps: the root every 5 questions again, the
   // octave fixed.
@@ -881,6 +920,7 @@ test("after the last step, changes the root and then the octave", async ({
   await expect(stepLine).toHaveText("Step 6 of 6, all of them");
   await expect(rootChanges).toHaveValue("5");
   await expect(octaveChanges).toHaveValue("manual");
+  await expect(octave).toHaveValue("3");
 
   // Changing them by hand switches to free practice, keeping the setting.
   await rootChanges.selectOption({ label: "Every 10 questions" });
@@ -895,11 +935,13 @@ test("after completing a group, moves on to the next", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // Major's last stage, one answer from complete.
+  // Major's last stage, both directions mixed, one answer from complete:
+  // the course's third level, after Major ascending and descending.
   const recent = Array.from({ length: 20 }, () => ({
     interval: "5P",
     correct: true,
   }));
+  const done = { step: 10, newest: 0, recent: [] };
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
@@ -909,31 +951,47 @@ test("after completing a group, moves on to the next", async ({ page }) => {
     },
     JSON.stringify({
       version: 1,
-      settings: { progressive: true },
-      progress: { major: { ascending: { step: 9, newest: 0, recent } } },
+      settings: { progressive: true, mode: "both" },
+      progress: {
+        major: {
+          ascending: done,
+          descending: done,
+          // From before the drills: the top step's last (#137), which
+          // needs the newest interval's answers too.
+          both: { step: 9, newest: 5, recent },
+        },
+      },
     }),
   );
 
+  await fixRandom(page);
   await page.goto("/#/intervals");
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
   const stepLine = page.locator(".step-line p");
-  await page.getByRole("button", { name: "Play" }).click();
-  await answers.first().click();
-  await expect(page.getByText("Major complete! Next: Minor.")).toBeVisible();
-  await expect(stepLine).toHaveText("Major complete");
+  const levelLine = page.locator(".level-line");
+  await expect(levelLine).toHaveText("Level 3 of 9 · Major both ways");
+  await answerFirstRight(page);
+  await expect(
+    page.getByText(
+      "Level up! Major both ways complete. Next: Minor ascending.",
+    ),
+  ).toBeVisible();
+  await expect(stepLine).toHaveText("Major both ways complete");
 
   // The move waits for the next question, even after a reload.
   await page.reload();
-  await expect(stepLine).toHaveText("Major complete");
+  await expect(stepLine).toHaveText("Major both ways complete");
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
   await page.getByRole("button", { name: "Next" }).click();
 
   await expect(
-    page.getByText("New group: Minor (adds m3, m6, m7)"),
+    page.getByText("Level 4 of 9: Minor ascending (adds m3, m6, m7)"),
   ).toBeVisible();
+  await expect(levelLine).toHaveText("Level 4 of 9 · Minor ascending");
+  await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
   // Minor starts at step 4: only its minor 3rd is new.
   await expect(stepLine).toHaveText("Step 4 of 6");
   await expect(answers).toHaveText([
@@ -948,206 +1006,294 @@ test("after completing a group, moves on to the next", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("levels up from ascending to descending (#137)", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // Major ascending's top step's last drill, one answer from complete.
+  const recent = Array.from({ length: 20 }, () => ({
+    interval: "7M",
+    correct: true,
+  }));
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: {
+        major: { ascending: { step: 6, drill: 3, newest: 5, recent } },
+      },
+    }),
+  );
+
+  await fixRandom(page);
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const stepLine = page.locator(".step-line p");
+  const levelLine = page.locator(".level-line");
+  const octave = page.getByRole("combobox", { name: "Octave", exact: true });
+  const steps = page.getByTestId("ladder-bar").locator(".step");
+  await expect(levelLine).toHaveText("Level 1 of 9 · Major ascending");
+
+  await answerFirstRight(page);
+  await expect(
+    page.getByText(
+      "Level up! Major ascending complete. Next: Major descending.",
+    ),
+  ).toBeVisible();
+  await expect(stepLine).toHaveText("Major ascending complete");
+  // Complete: every step open, every drill full.
+  await expect(steps).toHaveCount(6);
+  await expect(page.getByTestId("ladder-bar").locator(".dot")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Level 2 of 9: Major descending")).toBeVisible();
+  await expect(levelLine).toHaveText("Level 2 of 9 · Major descending");
+  await expect(page.getByRole("radio", { name: "Descending" })).toBeChecked();
+  // Going down is new: the ladder again from step 1, in the middle octave.
+  await expect(stepLine).toHaveText("Step 1 of 6");
+  await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
+  await expect(octave).toHaveValue("3");
+
+  expect(errors).toEqual([]);
+});
+
+test("› at a completed level moves on to the next (#137)", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  // Major ascending, complete, with no move waiting: as after reaching it
+  // by ›, which doesn't move on by itself.
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: { step: 10, newest: 0, recent: [] } } },
+    }),
+  );
+
+  await page.goto("/#/intervals");
+  const stepLine = page.locator(".step-line p");
+  const stepUp = page.getByRole("button", { name: "Step up" });
+  await expect(stepLine).toHaveText("Major ascending complete");
+  await expect(stepUp).toBeEnabled();
+
+  await stepUp.click();
+  await expect(page.getByText("Level 2 of 9: Major descending")).toBeVisible();
+  await expect(page.locator(".level-line")).toHaveText(
+    "Level 2 of 9 · Major descending",
+  );
+  await expect(page.getByRole("radio", { name: "Descending" })).toBeChecked();
+  await expect(stepLine).toHaveText("Step 1 of 6");
+
+  // ‹ at step 1 goes back to the level before, where it was left.
+  await page.getByRole("button", { name: "Step down" }).click();
+  await expect(page.locator(".level-line")).toHaveText(
+    "Level 1 of 9 · Major ascending",
+  );
+  await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
+  await expect(stepLine).toHaveText("Major ascending complete");
+  // The first level has nothing before it: 6 steps of 4 drills back.
+  for (let i = 0; i < 24; i++) {
+    await page.getByRole("button", { name: "Step down" }).click();
+  }
+  await expect(stepLine).toHaveText("Step 1 of 6");
+  await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
+
+  expect(errors).toEqual([]);
+});
+
+/** Seeds a progressive save of Major ascending at this progress. */
+async function seedProgress(page: Page, progress: object): Promise<void> {
+  await page.addInitScript(
+    (saved) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem("ear-trainer:intervals", saved);
+        sessionStorage.setItem("seeded", "1");
+      }
+    },
+    JSON.stringify({
+      version: 1,
+      settings: { progressive: true },
+      progress: { major: { ascending: progress } },
+    }),
+  );
+}
+
+/**
+ * Each step of the ladder bar, in order: whether it's open, its width and
+ * height, and how full each of its drills is, from 0 to 1. It waits for the
+ * fold's animations to finish first. The fill's width is set from script,
+ * which the security headers allow.
+ */
+async function ladderSteps(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((done) => done.finished)),
+  );
+  return page
+    .getByTestId("ladder-bar")
+    .locator(".step")
+    .evaluateAll((all) =>
+      all.map((step) => {
+        const box = step.getBoundingClientRect();
+        return {
+          open: step.classList.contains("open"),
+          width: box.width,
+          height: box.height,
+          fills: Array.from(step.querySelectorAll(".drill")).map((drill) => {
+            const fill = drill.querySelector(".fill");
+            const whole = drill.getBoundingClientRect().width;
+            return fill && whole > 0
+              ? fill.getBoundingClientRect().width / whole
+              : -1;
+          }),
+        };
+      }),
+    );
+}
+
 test("shows the ladder as a bar, filling towards the next step", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // Major's step 2, with 9 of 10 answers right: half of the 18 needed.
-  const recent = Array.from({ length: 10 }, (_, i) => ({
-    interval: "5P",
-    correct: i > 0,
-  }));
-  await page.addInitScript(
-    (saved) => {
-      if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
-        sessionStorage.setItem("seeded", "1");
-      }
-    },
-    JSON.stringify({
-      version: 1,
-      settings: { progressive: true },
-      progress: { major: { ascending: { step: 2, newest: 2, recent } } },
-    }),
-  );
+  // Major's step 2, first drill, with 6 of the 12 points needed.
+  await seedProgress(page, { step: 2, drill: 0, points: 6, newest: 2 });
   await page.goto("/#/intervals");
 
-  // The 6 interval steps, while they're practised; how full each one is,
-  // from 0 to 1. The fill's width is set from script, which the security
-  // headers allow.
-  const segments = page.getByTestId("ladder-bar").locator(".segment");
-  await expect(segments).toHaveCount(6);
-  const fills = await segments.evaluateAll((all) =>
-    all.map((segment) => {
-      const fill = segment.querySelector(".fill");
-      const whole = segment.getBoundingClientRect().width;
-      return fill ? fill.getBoundingClientRect().width / whole : -1;
-    }),
-  );
-  expect(fills[0]).toBe(1);
-  expect(fills[1]).toBeCloseTo(0.5, 1);
-  expect(fills.slice(2)).toEqual([0, 0, 0, 0]);
-  await expect(segments.nth(1)).toHaveClass(/current/);
-
-  // Complete: every segment full, the 6 steps and the 3 stages.
-  for (let i = 0; i < 8; i++) {
-    await page.getByRole("button", { name: "Step up" }).click();
+  // 6 steps: step 1 a full dot, step 2 open into its 4 octave drills, the
+  // rest empty dots.
+  const steps = await ladderSteps(page);
+  expect(steps.map((step) => step.open)).toEqual([
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
+  expect(steps[0]?.fills).toEqual([1, 1, 1, 1]);
+  expect(steps[1]?.fills[0]).toBeCloseTo(0.5, 2);
+  expect(steps[1]?.fills.slice(1)).toEqual([0, 0, 0]);
+  for (const later of steps.slice(2)) {
+    expect(later.fills).toEqual([0, 0, 0, 0]);
   }
-  await expect(page.locator(".step-line p")).toHaveText("Major complete");
-  await expect(segments).toHaveCount(9);
-  const full = await segments.evaluateAll((all) =>
-    all.map((segment) => {
-      const fill = segment.querySelector(".fill");
-      return fill
-        ? fill.getBoundingClientRect().width /
-            segment.getBoundingClientRect().width
-        : -1;
-    }),
+  await expect(
+    page
+      .getByTestId("ladder-bar")
+      .locator(".step")
+      .nth(1)
+      .locator(".drill")
+      .first(),
+  ).toHaveClass(/current/);
+
+  // Complete: every step open and full.
+  const stepUp = page.getByRole("button", { name: "Step up" });
+  for (let i = 0; i < 20; i++) await stepUp.click();
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Major ascending complete",
   );
-  expect(full.every((part) => part === 1)).toBe(true);
+  const full = await ladderSteps(page);
+  expect(full.every((step) => step.open)).toBe(true);
+  expect(full.flatMap((step) => step.fills).every((fill) => fill === 1)).toBe(
+    true,
+  );
 
   expect(errors).toEqual([]);
 });
 
-test("draws only the steps, as bars, while they're practised", async ({
+test("draws passed and later steps as dots, and the current one as its drills", async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    if (!sessionStorage.getItem("seeded")) {
-      localStorage.setItem(
-        "ear-trainer:intervals",
-        JSON.stringify({ version: 1, settings: { progressive: true } }),
-      );
-      sessionStorage.setItem("seeded", "1");
-    }
-  });
+  await seedProgress(page, { step: 3, drill: 1, newest: 0, recent: [] });
   await page.goto("/#/intervals");
 
-  // Width and height of each: the 6 interval steps, and no stages yet.
-  const sizes = await page
-    .getByTestId("ladder-bar")
-    .locator(".segment")
-    .evaluateAll((all) =>
-      all.map((segment) => {
-        const box = segment.getBoundingClientRect();
-        return { width: box.width, height: box.height };
-      }),
-    );
-  expect(sizes).toHaveLength(6);
-  for (const step of sizes) {
+  const steps = await ladderSteps(page);
+  expect(steps).toHaveLength(6);
+  for (const [i, step] of steps.entries()) {
     expect(step.height).toBeGreaterThan(0);
-    expect(step.width).toBeGreaterThan(step.height * 3);
+    if (i === 2) {
+      // Open: much wider than the dots, and its drills too.
+      expect(step.width).toBeGreaterThan(step.height * 8);
+    } else {
+      expect(step.width).toBeCloseTo(step.height, 0);
+    }
   }
+  // Step 3's first drill passed, the low octave's current and empty.
+  expect(steps[2]?.fills).toEqual([1, 0, 0, 0]);
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Step 3 of 6 · low octave",
+  );
 });
 
-test("folds the passed steps into dots once the stages begin", async ({
+test("folds one step shut and opens the next when it moves on", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // Major's first stage, with 9 of 10 answers right: half of the 18 needed.
-  const recent = Array.from({ length: 10 }, (_, i) => ({
-    interval: "5P",
-    correct: i > 0,
-  }));
-  await page.addInitScript(
-    (saved) => {
-      if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
-        sessionStorage.setItem("seeded", "1");
-      }
-    },
-    JSON.stringify({
-      version: 1,
-      settings: { progressive: true },
-      progress: { major: { ascending: { step: 7, newest: 0, recent } } },
-    }),
-  );
-  // A fake clock, so the stages shrinking away can be held still below.
-  await page.clock.install({ time: new Date("2026-01-01T00:00:00") });
+  await seedProgress(page, { step: 1, drill: 3, newest: 0, recent: [] });
   await page.goto("/#/intervals");
+  const step = page.getByTestId("ladder-bar").locator(".step");
 
-  const segments = page.getByTestId("ladder-bar").locator(".segment");
-  await expect(segments).toHaveCount(9);
-  // Width, height and fill (0 to 1) of each, in order: 6 steps, 3 stages.
-  // The fold is animated, so it waits for the animations to finish first.
-  const measure = async () => {
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((done) => done.finished)),
-    );
-    return segments.evaluateAll((all) =>
-      all.map((segment) => {
-        const box = segment.getBoundingClientRect();
-        const fill = segment.querySelector(".fill");
-        return {
-          width: box.width,
-          height: box.height,
-          fill: fill ? fill.getBoundingClientRect().width / box.width : -1,
-        };
-      }),
-    );
-  };
-
-  // The passed steps are full dots on the left; the stages are bars, the
-  // first of them current and half full.
-  const folded = await measure();
-  for (const step of folded.slice(0, 6)) {
-    expect(step.height).toBeGreaterThan(0);
-    expect(step.width).toBeCloseTo(step.height, 0);
-    expect(step.fill).toBe(1);
-  }
-  for (const stage of folded.slice(6)) {
-    expect(stage.width).toBeGreaterThan(stage.height * 3);
-  }
-  expect(folded[6]?.fill).toBeCloseTo(0.5, 1);
-  expect(folded.slice(7).map((stage) => stage.fill)).toEqual([0, 0]);
-  await expect(segments.nth(6)).toHaveClass(/current/);
-
-  // Back at the last step, it unfolds. With the clock stopped, the stages
-  // are still there, shrinking away; half a second later they're gone and
-  // the steps are bars again.
-  await page.clock.pauseAt(new Date("2026-01-01T01:00:00"));
-  await page.getByRole("button", { name: "Step down" }).click();
-  await expect(segments.nth(5)).toHaveClass(/current/);
-  await expect(segments).toHaveCount(9);
-  for (const place of [6, 7, 8]) {
-    await expect(segments.nth(place)).toHaveClass(/leaving/);
-  }
-  await page.clock.runFor(500);
-  await expect(segments).toHaveCount(6);
-  const unfolded = await measure();
-  for (const step of unfolded) {
-    expect(step.width).toBeGreaterThan(step.height * 3);
-  }
-
-  // Moving up to the first stage again folds it with an animation: the
-  // steps' widths change with a transition, and the stages grow in. This
-  // reads the styles that animate, so it doesn't depend on timing.
-  await page.getByRole("button", { name: "Step up" }).click();
-  await expect(segments).toHaveCount(9);
-  const motion = await segments.evaluateAll((all) =>
-    all.map((segment) => {
-      const style = getComputedStyle(segment);
-      return {
-        transition: style.transitionProperty,
-        animation: style.animationName,
-      };
-    }),
-  );
-  for (const step of motion.slice(0, 6)) {
-    expect(step.transition).toContain("flex-grow");
-  }
-  for (const stage of motion.slice(6)) {
-    expect(stage.animation).toBe("grow-in");
-  }
-  const refolded = await measure();
-  expect(refolded.slice(0, 6).map((step) => step.fill)).toEqual([
-    1, 1, 1, 1, 1, 1,
+  expect((await ladderSteps(page)).map((s) => s.open)).toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
   ]);
-  expect(refolded[0]?.width).toBeCloseTo(refolded[0]?.height ?? 0, 0);
+  // The width changes with a transition, both ways.
+  const transition = await step
+    .first()
+    .evaluate((el) => getComputedStyle(el).transitionProperty);
+  expect(transition).toContain("flex-grow");
+
+  // › to step 2: step 1 shuts into a full dot, step 2 opens.
+  await page.getByRole("button", { name: "Step up" }).click();
+  await expect(page.locator(".step-line p")).toHaveText("Step 2 of 6");
+  const moved = await ladderSteps(page);
+  expect(moved.map((s) => s.open)).toEqual([
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
+  expect(moved[0]?.width).toBeCloseTo(moved[0]?.height ?? 0, 0);
+  expect(moved[0]?.fills).toEqual([1, 1, 1, 1]);
+
+  // ‹ back: step 1 opens again at its last drill.
+  await page.getByRole("button", { name: "Step down" }).click();
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Step 1 of 6 · every octave",
+  );
+  const back = await ladderSteps(page);
+  expect(back.map((s) => s.open)).toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+  ]);
+  expect(back[0]?.fills).toEqual([1, 1, 1, 0]);
 
   expect(errors).toEqual([]);
 });

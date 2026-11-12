@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { WINDOW, goToStep, withProgress } from "./progress";
+import { DEFAULT_KEY } from "./intervals";
+import {
+  TO_MOVE_UP,
+  goToStep,
+  progressFor,
+  trackOf,
+  withProgress,
+} from "./progress";
 import {
   answerQuestion,
   askedIntervals,
   changeRotation,
   changeIntervals,
   changeMode,
+  changeOctave,
   changeScale,
   changeSound,
   changeStep,
@@ -13,6 +21,7 @@ import {
   nextQuestion,
   resetTally,
   setProgressive,
+  stepBy,
   startQuiz,
   toggleInterval,
   type QuizState,
@@ -34,6 +43,34 @@ function answerRight(state: QuizState): QuizState {
 /** Progressive Major, ascending, at step 1. */
 const progressive = () => setProgressive(startQuiz(fixed(0)), true, fixed(0));
 
+/** Progressive Major, both directions mixed, at step 1. */
+const progressiveBoth = () =>
+  setProgressive(startQuiz(fixed(0), "both"), true, fixed(0));
+
+/** Moved by › to a step's octave drill (#137), as the app would. */
+function atDrill(state: QuizState, step: number, drill: number): QuizState {
+  let at = changeStep(state, step, fixed(0));
+  for (let i = 0; i < drill; i++) at = stepBy(at, 1, fixed(0));
+  return at;
+}
+
+/** The state with its current progress at these points (#137). */
+function withPoints(
+  state: QuizState,
+  points: number,
+  newest: number,
+): QuizState {
+  return {
+    ...state,
+    progress: withProgress(
+      state.progress,
+      state.scale,
+      trackOf(state.sound, state.mode),
+      { ...currentProgress(state), points, newest },
+    ),
+  };
+}
+
 describe("setProgressive", () => {
   it("starts a group at its ladder's first two intervals", () => {
     const state = progressive();
@@ -43,10 +80,20 @@ describe("setProgressive", () => {
   });
 
   it("keeps the current question if it's on the step", () => {
-    // fixed(0.5) asks the Perfect 5th from Major.
-    const free = startQuiz(fixed(0.5));
+    // fixed(0.5) asks the Perfect 5th from Major, here in the steps' middle
+    // octave (#137).
+    const free = startQuiz(fixed(0.5), "ascending", { root: "C", octave: 3 });
     expect(free.question.interval).toBe("5P");
     expect(setProgressive(free, true).question).toBe(free.question);
+  });
+
+  it("moves to the middle octave, with a new question in it (#137)", () => {
+    // The first visit's octave is 4.
+    const free = startQuiz(fixed(0.5));
+    const on = setProgressive(free, true, fixed(0.5));
+    expect(on.key.octave).toBe(3);
+    expect(on.question).not.toBe(free.question);
+    expect(on.question.root).toMatch(/3$/);
   });
 
   it("leaves the chips as they are when turned off", () => {
@@ -63,15 +110,27 @@ describe("setProgressive", () => {
 
 describe("answers in progressive practice", () => {
   it("count towards the step, and free practice's don't", () => {
-    const state = answerQuestion(progressive(), "5P");
-    expect(currentProgress(state).recent).toHaveLength(1);
+    const before = progressive();
+    const state = answerQuestion(before, before.question.interval);
+    expect(currentProgress(state).points).toBe(1);
     const free = answerQuestion(startQuiz(fixed(0)), "5P");
     expect(free.progress).toEqual({});
   });
 
-  it("move up after enough right answers, adding the next interval", () => {
+  it("move on to the step's next octave drill first (#137)", () => {
     let state = progressive();
-    for (let i = 0; i < WINDOW - 1; i++) state = answerRight(state);
+    for (let i = 0; i < TO_MOVE_UP; i++) state = answerRight(state);
+    expect(currentProgress(state)).toMatchObject({ step: 1, drill: 1 });
+    expect(state.reached).toBe(1);
+    expect(state.introduced).toBeNull();
+    expect(names(state)).toEqual(["5P", "8P"]);
+    expect(state.key.octave).toBe(2);
+  });
+
+  it("move up after enough right answers, adding the next interval", () => {
+    // From step 1's last drill.
+    let state = atDrill(progressive(), 1, 3);
+    for (let i = 0; i < TO_MOVE_UP - 1; i++) state = answerRight(state);
     expect(currentProgress(state).step).toBe(1);
     expect(names(state)).toEqual(["5P", "8P"]);
 
@@ -79,7 +138,8 @@ describe("answers in progressive practice", () => {
     state = answerQuestion(state, asked.interval);
     expect(currentProgress(state)).toEqual({
       step: 2,
-      recent: [],
+      drill: 0,
+      points: 0,
       newest: 0,
     });
     expect(names(state)).toEqual(["3M", "5P", "8P"]);
@@ -136,11 +196,12 @@ describe("changeStep", () => {
     state = changeStep(state, 2, fixed(0));
     expect(currentProgress(state)).toEqual({
       step: 2,
-      recent: [],
+      drill: 0,
+      points: 0,
       newest: 0,
     });
-    // Major's last place: complete, after its 6 steps and 3 stages.
-    expect(currentProgress(changeStep(state, 99, fixed(0))).step).toBe(10);
+    // Major's last place: complete, after its 6 steps (#137).
+    expect(currentProgress(changeStep(state, 99, fixed(0))).step).toBe(7);
     expect(currentProgress(changeStep(state, 0, fixed(0))).step).toBe(1);
   });
 
@@ -203,19 +264,16 @@ describe("resetTally", () => {
   });
 });
 
-describe("variety stages", () => {
-  /** Progressive Major at its top interval step, one answer from stage 1. */
+describe("octave drills (#137), once the variety stages (#119)", () => {
+  /** Progressive Major at its top interval step, one answer from its low drill. */
   function oneFromStage1(): QuizState {
     const state = changeStep(progressive(), 6, fixed(0));
-    const recent = Array.from({ length: WINDOW }, () => ({
-      interval: "5P" as const,
-      correct: true,
-    }));
     return {
       ...state,
       progress: withProgress(state.progress, "major", "ascending", {
         step: 6,
-        recent,
+        drill: 0,
+        points: TO_MOVE_UP,
         newest: 5,
       }),
     };
@@ -228,47 +286,74 @@ describe("variety stages", () => {
     expect(on.rotation).toEqual({ root: 5, octave: "manual" });
   });
 
-  it("change the root with every question after the top interval step", () => {
+  it("change the root with every question in the low octave", () => {
     const before = oneFromStage1();
     const asked = before.question;
     const state = answerQuestion(before, asked.interval);
-    expect(currentProgress(state).step).toBe(7);
+    expect(currentProgress(state)).toMatchObject({ step: 6, drill: 1 });
     expect(state.rotation).toEqual({ root: 1, octave: "manual" });
+    expect(state.key.octave).toBe(2);
     expect(state.askedInRoot).toBe(1);
-    expect(state.reachedStage).toBe(1);
+    expect(state.reached).toBe(1);
     expect(state.introduced).toBeNull();
     // The answered question stays; the whole group is still asked.
     expect(state.question).toBe(asked);
     expect(state.chosen).toBeNull();
     // The note lasts until the next answer.
     const next = nextQuestion(state, fixed(0.5));
-    expect(next.reachedStage).toBe(1);
-    expect(answerQuestion(next, "5P").reachedStage).toBeNull();
+    expect(next.reached).toBe(1);
+    expect(answerQuestion(next, "5P").reached).toBeNull();
   });
 
-  it("follow ‹ and › with the rotation", () => {
-    let state = changeStep(progressive(), 9, fixed(0));
+  it("follow ‹ and › with the rotation, and the octave", () => {
+    let state = atDrill(progressive(), 3, 3);
     expect(state.rotation).toEqual({ root: 1, octave: 1 });
-    state = changeStep(state, 8, fixed(0));
-    expect(state.rotation).toEqual({ root: 1, octave: 10 });
-    state = changeStep(state, 6, fixed(0));
+    state = stepBy(state, -1, fixed(0));
+    expect(state.rotation).toEqual({ root: 1, octave: "manual" });
+    expect(state.key.octave).toBe(4);
+    state = stepBy(state, -1, fixed(0));
+    expect(state.rotation).toEqual({ root: 1, octave: "manual" });
+    expect(state.key.octave).toBe(2);
+    state = stepBy(state, -1, fixed(0));
     expect(state.rotation).toEqual({ root: 5, octave: "manual" });
+    expect(state.key.octave).toBe(3);
+    // A new question in the octave: not one asked in the last.
+    expect(state.question.root).toMatch(/3$/);
+    // Below a step's first drill: the step before's last.
+    state = stepBy(state, -1, fixed(0));
+    expect(currentProgress(state)).toMatchObject({ step: 2, drill: 3 });
   });
 
   it("are kept for each group", () => {
-    const stage2 = changeStep(progressive(), 8, fixed(0));
-    const minor = changeScale(stage2, "minor", fixed(0));
+    const stage3 = changeStep(progressive(), 9, fixed(0));
+    const minor = changeScale(stage3, "minor", fixed(0));
     expect(minor.rotation).toEqual({ root: 5, octave: "manual" });
     const major = changeScale(minor, "major", fixed(0));
-    expect(major.rotation).toEqual({ root: 1, octave: 10 });
+    expect(major.rotation).toEqual({ root: 1, octave: 1 });
+  });
+
+  it("switch to free practice when the octave is changed by hand (#137)", () => {
+    // In the low octave drill, an answer in another octave mustn't count
+    // towards it.
+    const low = atDrill(progressive(), 2, 1);
+    expect(low.key.octave).toBe(2);
+    const changed = changeOctave(low, 4, fixed(0));
+    expect(changed.progressive).toBe(false);
+    expect(changed.key.octave).toBe(4);
+    expect(changed.question.root).toMatch(/4$/);
+    // The progress is kept, and back on, the drill sets its octave again.
+    expect(changed.progress).toEqual(low.progress);
+    const back = setProgressive(changed, true, fixed(0));
+    expect(currentProgress(back)).toMatchObject({ step: 2, drill: 1 });
+    expect(back.key.octave).toBe(2);
   });
 
   it("switch to free practice when the rotation is changed by hand", () => {
-    const stage1 = changeStep(progressive(), 7, fixed(0));
+    const stage1 = atDrill(progressive(), 2, 1);
     const changed = changeRotation(stage1, { octave: 5 });
     expect(changed.progressive).toBe(false);
     expect(changed.rotation).toEqual({ root: 1, octave: 5 });
-    // Back on, it carries on from stage 1.
+    // Back on, it carries on from the low drill.
     expect(setProgressive(changed, true, fixed(0)).rotation).toEqual({
       root: 1,
       octave: "manual",
@@ -284,21 +369,26 @@ describe("variety stages", () => {
 });
 
 describe("the course", () => {
-  /** Progressive Major at its last stage, one answer from complete. */
+  /**
+   * Progressive Major, both directions mixed, at its top step's last drill,
+   * one answer from complete: the course's third level, after Major
+   * ascending and descending.
+   */
   function oneFromComplete(): QuizState {
-    const state = changeStep(progressive(), 9, fixed(0));
-    const recent = Array.from({ length: WINDOW }, () => ({
-      interval: "5P" as const,
-      correct: true,
-    }));
-    return {
-      ...state,
-      progress: withProgress(state.progress, "major", "ascending", {
-        step: 9,
-        recent,
-        newest: 0,
-      }),
-    };
+    const state = withPoints(atDrill(progressiveBoth(), 6, 3), TO_MOVE_UP, 5);
+    let progress = withProgress(
+      state.progress,
+      "major",
+      "ascending",
+      goToStep("major", 99),
+    );
+    progress = withProgress(
+      progress,
+      "major",
+      "descending",
+      goToStep("major", 99),
+    );
+    return { ...state, progress };
   }
 
   it("moves on to the next group at Next after completing one", () => {
@@ -308,13 +398,16 @@ describe("the course", () => {
     // Still Major for the answer just given, with its feedback.
     expect(done.scale).toBe("major");
     expect(done.question).toBe(asked);
-    expect(done.reachedStage).toBe(4);
-    expect(done.courseNext).toBe("minor");
+    expect(done.reached).toBe("complete");
+    expect(done.courseNext).toEqual({ scale: "minor", track: "ascending" });
 
     const next = nextQuestion(done, fixed(0.5));
     expect(next.scale).toBe("minor");
+    // The course's next level is ascending: the direction changes too.
+    expect(next.mode).toBe("ascending");
+    expect(next.question.direction).toBe("ascending");
     expect(next.courseNext).toBeNull();
-    expect(next.enteredGroup).toBe("minor");
+    expect(next.enteredLevel).toEqual({ scale: "minor", track: "ascending" });
     // At step 4: P5, P8, m3, P4, M2, focused on the minor 3rd.
     expect(currentProgress(next)).toMatchObject({ step: 4, focus: "3m" });
     expect(names(next).sort()).toEqual(["2M", "3m", "4P", "5P", "8P"]);
@@ -322,7 +415,7 @@ describe("the course", () => {
     expect(["2M", "3m", "4P", "5P", "8P"]).toContain(next.question.interval);
     // The note lasts until the next answer.
     expect(
-      answerQuestion(next, next.question.interval).enteredGroup,
+      answerQuestion(next, next.question.interval).enteredLevel,
     ).toBeNull();
   });
 
@@ -357,7 +450,7 @@ describe("the course", () => {
     // A reload asks a new question in the completed group first.
     const reloaded: QuizState = { ...done, lastResult: null };
     const answered = answerQuestion(reloaded, reloaded.question.interval);
-    expect(answered.courseNext).toBe("minor");
+    expect(answered.courseNext).toEqual({ scale: "minor", track: "ascending" });
     expect(nextQuestion(answered, fixed(0.5)).scale).toBe("minor");
   });
 
@@ -367,7 +460,7 @@ describe("the course", () => {
       ...before,
       progress: withProgress(before.progress, "minor", "ascending", {
         step: 6,
-        recent: [],
+        points: 0,
         newest: 0,
       }),
     };
@@ -393,5 +486,199 @@ describe("the course", () => {
     const complete = changeStep(progressive(), 10, fixed(0));
     expect(complete.courseNext).toBeNull();
     expect(nextQuestion(complete, fixed(0.5)).scale).toBe("major");
+  });
+});
+
+describe("the course's directions (#137)", () => {
+  /**
+   * Progressive Major, this way, at the top step, one answer from moving
+   * on from a drill: by default its last, where the octave changes every
+   * question.
+   */
+  function oneFromTop(
+    mode: "ascending" | "descending",
+    before: QuizState = progressive(),
+    drill = 3,
+  ): QuizState {
+    const state = atDrill(changeMode(before, mode, fixed(0)), 6, drill);
+    return withPoints(state, TO_MOVE_UP, 5);
+  }
+
+  it("goes on from the middle octave to the low, keeping the answer", () => {
+    const before = oneFromTop("ascending", progressive(), 0);
+    const asked = before.question;
+    const done = answerQuestion(before, asked.interval);
+    expect(currentProgress(done)).toMatchObject({ step: 6, drill: 1 });
+    expect(done.reached).toBe(1);
+    expect(done.rotation).toEqual({ root: 1, octave: "manual" });
+    expect(done.key.octave).toBe(2);
+    // The answered question keeps its feedback; the next is low.
+    expect(done.question).toBe(asked);
+    expect(nextQuestion(done, fixed(0.5)).question.root).toMatch(/2$/);
+  });
+
+  it("completes ascending after the top step's drills", () => {
+    const before = oneFromTop("ascending");
+    expect(before.rotation).toEqual({ root: 1, octave: 1 });
+    const done = answerQuestion(before, before.question.interval);
+    expect(currentProgress(done).step).toBe(7);
+    expect(done.reached).toBe("complete");
+    expect(done.courseNext).toEqual({ scale: "major", track: "descending" });
+  });
+
+  it("moves on from ascending to descending, from step 1", () => {
+    const before = oneFromTop("ascending");
+    const done = answerQuestion(before, before.question.interval);
+    const next = nextQuestion(done, fixed(0.5));
+    expect(next.scale).toBe("major");
+    expect(next.mode).toBe("descending");
+    expect(next.question.direction).toBe("descending");
+    expect(next.enteredLevel).toEqual({ scale: "major", track: "descending" });
+    // Going down is new: the whole ladder again, as an ordinary step 1
+    // whose newest is the octave, with no focus.
+    expect(currentProgress(next)).toEqual({
+      step: 1,
+      drill: 0,
+      points: 0,
+      newest: 0,
+    });
+    expect(names(next)).toEqual(["5P", "8P"]);
+    // Back in the middle octave for the steps.
+    expect(next.key.octave).toBe(3);
+    // Ascending's progress is kept.
+    expect(next.progress.major?.ascending?.step).toBe(7);
+  });
+
+  it("moves on from descending to both, at the top step", () => {
+    const up = oneFromTop("ascending");
+    const descending = nextQuestion(
+      answerQuestion(up, up.question.interval),
+      fixed(0.5),
+    );
+    const before = oneFromTop("descending", descending);
+    const done = answerQuestion(before, before.question.interval);
+    expect(done.courseNext).toEqual({ scale: "major", track: "both" });
+    const next = nextQuestion(done, fixed(0.5));
+    expect(next.mode).toBe("both");
+    expect(next.enteredLevel).toEqual({ scale: "major", track: "both" });
+    // Every interval is known both ways, so nothing is new: the top step,
+    // through its drills.
+    expect(currentProgress(next)).toMatchObject({
+      step: 6,
+      drill: 0,
+      focus: null,
+    });
+    expect(names(next)).toHaveLength(7);
+  });
+
+  it("starts Chromatic where Major takes it, with the minor 3rd new", () => {
+    // Minor both ways, one answer from complete, after Major's and Minor's
+    // other levels.
+    let state = setProgressive(
+      startQuiz(fixed(0), "both", DEFAULT_KEY, "minor"),
+      true,
+      fixed(0),
+    );
+    state = withPoints(atDrill(state, 6, 3), TO_MOVE_UP, 5);
+    let progress = state.progress;
+    for (const scale of ["major", "minor"] as const) {
+      for (const track of ["ascending", "descending", "both"] as const) {
+        if (scale === "minor" && track === "both") continue;
+        progress = withProgress(progress, scale, track, goToStep(scale, 99));
+      }
+    }
+    state = { ...state, progress };
+    const done = answerQuestion(state, state.question.interval);
+    expect(done.courseNext).toEqual({ scale: "chromatic", track: "ascending" });
+    const next = nextQuestion(done, fixed(0.5));
+    expect(next.scale).toBe("chromatic");
+    expect(currentProgress(next)).toMatchObject({ step: 6, focus: "3m" });
+    expect(names(next).sort()).toEqual(
+      ["2M", "3M", "3m", "4P", "5P", "6M", "8P"].sort(),
+    );
+  });
+
+  it("moves on through the groups alone harmonically", () => {
+    const harmonic = changeSound(progressive(), "harmonic", fixed(0));
+    const before = withPoints(atDrill(harmonic, 6, 3), TO_MOVE_UP, 5);
+    const done = answerQuestion(before, before.question.interval);
+    expect(done.courseNext).toEqual({ scale: "minor", track: "harmonic" });
+    const next = nextQuestion(done, fixed(0.5));
+    expect(next.scale).toBe("minor");
+    expect(next.sound).toBe("harmonic");
+    // The direction setting is kept for going back to melodic.
+    expect(next.mode).toBe("ascending");
+  });
+
+  it("moves on by › at complete, with a new question", () => {
+    // Complete by ›, which doesn't move on by itself.
+    const complete = stepBy(atDrill(progressive(), 6, 3), 1, fixed(0));
+    expect(currentProgress(complete).step).toBe(7);
+    expect(complete.courseNext).toBeNull();
+    const next = stepBy(complete, 1, fixed(0));
+    expect(next.scale).toBe("major");
+    expect(next.mode).toBe("descending");
+    expect(next.question.direction).toBe("descending");
+    expect(next.lastResult).toBeNull();
+    expect(next.enteredLevel).toEqual({ scale: "major", track: "descending" });
+    expect(currentProgress(next)).toEqual({
+      step: 1,
+      drill: 0,
+      points: 0,
+      newest: 0,
+    });
+    // Ascending stays complete.
+    expect(next.progress.major?.ascending?.step).toBe(7);
+  });
+
+  it("goes nowhere by › at complete after the last level, or off the course", () => {
+    for (const scale of ["chromatic", "dorian"] as const) {
+      const start = setProgressive(
+        startQuiz(fixed(0), "both", DEFAULT_KEY, scale),
+        true,
+        fixed(0),
+      );
+      const complete = changeStep(start, 99, fixed(0));
+      expect(stepBy(complete, 1, fixed(0))).toBe(complete);
+    }
+  });
+
+  it("goes back a level by ‹ at step 1, where you left it", () => {
+    const complete = changeStep(progressive(), 99, fixed(0));
+    const descending = stepBy(complete, 1, fixed(0));
+    const back = stepBy(descending, -1, fixed(0));
+    expect(back.scale).toBe("major");
+    expect(back.mode).toBe("ascending");
+    expect(back.question.direction).toBe("ascending");
+    expect(back.lastResult).toBeNull();
+    expect(back.enteredLevel).toBeNull();
+    expect(back.courseNext).toBeNull();
+    // Ascending is still complete, and descending keeps its step 1.
+    expect(currentProgress(back).step).toBe(7);
+    expect(progressFor(back.progress, "major", "descending").step).toBe(1);
+    // From Minor's first level back to Major's last, both ways.
+    const minor = setProgressive(
+      startQuiz(fixed(0), "ascending", DEFAULT_KEY, "minor"),
+      true,
+      fixed(0),
+    );
+    const major = stepBy(minor, -1, fixed(0));
+    expect(major.scale).toBe("major");
+    expect(major.mode).toBe("both");
+  });
+
+  it("goes nowhere by ‹ at the first level's step 1, or off the course", () => {
+    const first = progressive();
+    expect(stepBy(first, -1, fixed(0))).toBe(first);
+    const dorian = changeScale(first, "dorian", fixed(0));
+    expect(stepBy(dorian, -1, fixed(0))).toBe(dorian);
+  });
+
+  it("is cancelled by changing the direction by hand", () => {
+    const before = oneFromTop("ascending");
+    const done = answerQuestion(before, before.question.interval);
+    const changed = changeMode(done, "both", fixed(0));
+    expect(changed.courseNext).toBeNull();
+    expect(nextQuestion(changed, fixed(0.5)).mode).toBe("both");
   });
 });

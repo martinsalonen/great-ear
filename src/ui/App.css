@@ -392,6 +392,15 @@ button.tonal:not(:disabled):active {
   color: var(--primary);
 }
 
+/* Progressive practice's level in the course, above its step (#137). */
+.level-line {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+  text-align: center;
+}
+
 /* Progressive practice's step, between buttons to step down and up. */
 .step-line {
   display: flex;
@@ -416,54 +425,45 @@ button.tonal:not(:disabled):active {
 .ladder-bar {
   display: flex;
   flex-basis: 100%;
-  gap: 3px;
+  gap: 0.3rem;
   height: 0.4rem;
 }
 
-.ladder-bar .segment {
-  flex: 1 1 0;
+/* Each step is a dot, as wide as the bar is tall, until it's the one being
+   practised: then it opens into its octave drills (#137). Moving on folds
+   one shut and opens the next. */
+.ladder-bar .step {
+  display: flex;
+  flex: 0 0 0.4rem;
+  gap: 0;
   overflow: hidden;
   border-radius: 999px;
-  background: var(--container);
   transition:
     flex-grow 0.5s ease,
     flex-basis 0.5s ease,
-    margin 0.5s ease;
+    gap 0.5s ease;
 }
 
-/* Once the steps are passed, they fold into round dots on the left, as wide
-   as the bar is tall, and the stages grow in after them as bars (#135). */
-.ladder-bar .dot {
-  flex: 0 0 0.4rem;
+.ladder-bar .step.open {
+  flex: 1 1 0;
+  gap: 3px;
+  overflow: visible;
 }
 
-/* A little more room between the dots, and between the dots and the bars. */
-.ladder-bar .dot:not(:first-child),
-.ladder-bar .dot + .bar {
-  margin-left: 0.2rem;
+.ladder-bar .drill {
+  flex: 1 1 0;
+  overflow: hidden;
+  background: var(--container);
 }
 
-.ladder-bar .stage {
-  animation: grow-in 0.5s ease;
-}
-
-/* Going back to a step, the stages shrink away before they're removed. The
-   negative margin takes back the gap before each one. */
-.ladder-bar .leaving {
-  flex: 0 0 0;
-  margin-left: -3px;
-}
-
-@keyframes grow-in {
-  from {
-    flex-grow: 0;
-  }
+/* Shut, the drills fill the dot together, so a passed step is a full dot. */
+.ladder-bar .step.open .drill {
+  border-radius: 999px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ladder-bar .segment {
+  .ladder-bar .step {
     transition: none;
-    animation: none;
   }
 }
 

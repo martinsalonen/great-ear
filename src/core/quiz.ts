@@ -20,21 +20,24 @@ import {
   type Way,
 } from "./intervals";
 import {
-  NEWEST_ANSWERS,
+  atPlace,
+  drillOf,
+  finalPlace,
   goToStep,
-  newIn,
   finalStep,
-  masteredIntervals,
-  nextInCourse,
+  masteredGroups,
+  nextLevel,
+  placeOf,
+  previousLevel,
   progressFor,
   recordAnswer,
   rotationAt,
-  stageOf,
-  startingStep,
+  startOf,
   stepIntervals,
   stepNewest,
   trackOf,
   withProgress,
+  type Level,
   type Progress,
   type StepProgress,
 } from "./progress";
@@ -123,17 +126,19 @@ export interface QuizState {
    */
   introduced: IntervalName | null;
   /**
-   * The variety stage the last answer reached (1 to 4, or 5 when the group
-   * is complete; see progress.ts), shown until the next answer, or null.
+   * The octave drill the last answer moved on to (from 1; see `DRILLS`), or
+   * "complete" when it completed the level, shown until the next answer,
+   * or null.
    */
-  reachedStage: number | null;
+  reached: number | "complete" | null;
   /**
-   * The group progressive practice moves on to at the next question,
-   * because the last answer completed this one (#120), or null.
+   * The level, a group practised one way, that progressive practice moves
+   * on to at the next question, because the last answer completed this one
+   * (#120, #137), or null.
    */
-  courseNext: Scale | null;
-  /** The group the course just moved on to, shown until the next answer. */
-  enteredGroup: Scale | null;
+  courseNext: Level | null;
+  /** The level the course just moved on to, shown until the next answer. */
+  enteredLevel: Level | null;
   /**
    * Each interval's last answers, each way (weighting.ts): the next
    * question is likelier to be one you've been getting wrong.
@@ -210,15 +215,12 @@ function newQuestion(
 
 /**
  * How likely each interval is to be asked next (weighting.ts), and in
- * progressive practice double for the step's newest interval until it has
- * the answers it needs to move up: so it's heard sooner.
+ * progressive practice double for the step's newest interval, through all
+ * of the step's drills (#137): it's the one being learned.
  */
 function weights(state: QuizState): (name: IntervalName, way: Way) => number {
   const progress = currentProgress(state);
-  const boosted =
-    state.progressive && progress.newest < NEWEST_ANSWERS
-      ? stepNewest(progress, state.scale)
-      : null;
+  const boosted = state.progressive ? stepNewest(progress, state.scale) : null;
   return (name, way) =>
     weightOf(state.history, way, name) * (name === boosted ? 2 : 1);
 }
@@ -268,9 +270,9 @@ export function startQuiz(
     progressive: false,
     progress: {},
     introduced: null,
-    reachedStage: null,
+    reached: null,
     courseNext: null,
-    enteredGroup: null,
+    enteredLevel: null,
     history: {},
   };
 }
@@ -302,68 +304,77 @@ export function answerQuestion(
     },
     lastResult: { chosen, correct },
     introduced: null,
-    reachedStage: null,
+    reached: null,
     // A move to the next group still waits for Next, even after a reload
     // has asked another question first.
     courseNext: state.courseNext,
-    enteredGroup: null,
+    enteredLevel: null,
     history: recordInHistory(state.history, direction, asked, chosen),
   };
   if (!state.progressive) return answered;
 
-  // Progressive practice counts the answer towards the next step.
+  // Progressive practice counts the answer towards the next drill.
   const track = trackOf(state.sound, state.mode);
-  const stepBefore = currentProgress(state).step;
-  const { progress, added } = recordAnswer(
-    currentProgress(state),
-    state.scale,
-    { interval: asked, correct },
-  );
-  const stage = stageOf(state.scale, progress.step);
+  const was = currentProgress(state);
+  const { progress, added } = recordAnswer(was, state.scale, {
+    interval: asked,
+    correct,
+  });
+  const completed =
+    progress.step > was.step && progress.step >= finalStep(state.scale);
+  const drill = drillOf(progress, state.scale);
   // Moving up only adds an interval or variety, so the answered question
   // stays.
   return followLadder({
     ...answered,
     progress: withProgress(state.progress, state.scale, track, progress),
     introduced: added,
-    reachedStage: progress.step > stepBefore && stage > 0 ? stage : null,
-    // Completing the group: on to the next in the course, at Next.
-    courseNext:
-      progress.step > stepBefore && progress.step >= finalStep(state.scale)
-        ? nextInCourse(state.scale)
-        : state.courseNext,
+    reached: completed
+      ? "complete"
+      : progress.step === was.step && drill > drillOf(was, state.scale)
+        ? drill
+        : null,
+    // Completing the level: on to the next in the course, at Next.
+    courseNext: completed ? nextLevel(state.scale, track) : state.courseNext,
   });
 }
 
 /**
- * Moves progressive practice on to the next group in the course: it starts
- * where what you've mastered takes you (`startingStep`), or where you'd
- * already got to in it, whichever is further.
+ * Moves progressive practice on to the next level in the course: its group,
+ * and melodically its direction too. It starts where what you know takes
+ * you (`knownIntervals`, `startingStep`), or where you'd already got to
+ * in it, whichever is further.
  */
 function moveOn(
   state: QuizState,
-  scale: Scale,
+  level: Level,
   random: () => number,
 ): QuizState {
-  const track = trackOf(state.sound, state.mode);
+  const { scale, track } = level;
+  const mode = track === "harmonic" ? state.mode : track;
   const existing = progressFor(state.progress, scale, track);
-  const known = masteredIntervals(state.progress, track);
-  const start = startingStep(scale, known);
   // The step's new interval, if it has one, may not be its last: Minor
   // starts at P5, P8, m3, P4, M2, new for its minor 3rd.
-  const focus =
-    newIn(scale, known).find((name) =>
-      stepIntervals(scale, start).includes(name),
-    ) ?? null;
+  const { step: start, ...focus } = startOf(
+    scale,
+    masteredGroups(state.progress, track),
+  );
   const progress =
     existing.step >= start
       ? state.progress
       : withProgress(state.progress, scale, track, {
           ...goToStep(scale, start),
-          focus,
+          ...focus,
         });
   return followLadder(
-    { ...state, scale, progress, courseNext: null, enteredGroup: scale },
+    {
+      ...state,
+      scale,
+      mode,
+      progress,
+      courseNext: null,
+      enteredLevel: level,
+    },
     random,
   );
 }
@@ -378,18 +389,26 @@ export function currentProgress(state: QuizState): StepProgress {
 }
 
 /**
- * In progressive practice, sets the chosen intervals and how often the root
- * and octave change to the current step's. The current question stays if
- * its interval is still asked; otherwise a new one replaces it. Free
- * practice is returned unchanged.
+ * In progressive practice, sets the chosen intervals, how often the root
+ * and octave change, and the octave, to the current step's. The current
+ * question stays if its interval is still asked and, unless it's been
+ * answered, it's in that octave; otherwise a new one replaces it. An
+ * answered one keeps its feedback, and the next question is in the new
+ * octave. Free practice is returned unchanged.
  */
 function followLadder(
   given: QuizState,
   random: () => number = Math.random,
 ): QuizState {
   if (!given.progressive) return given;
-  const { step } = currentProgress(given);
-  const state = withRotation(given, rotationAt(given.scale, step));
+  const at = currentProgress(given);
+  const { step } = at;
+  const rotation = rotationAt(given.scale, at);
+  const state = withRegister(
+    withRotation(given, rotation),
+    rotation.register,
+    random,
+  );
   const chosen = fitChoice(state.scale, stepIntervals(state.scale, step));
   if (String(chosen) === String(state.chosen)) return state;
   const asked = askedIntervals(state.scale, chosen);
@@ -427,18 +446,18 @@ export function setProgressive(
       ...state,
       progressive: on,
       introduced: null,
-      reachedStage: null,
+      reached: null,
       courseNext: null,
-      enteredGroup: null,
+      enteredLevel: null,
     },
     random,
   );
 }
 
 /**
- * Goes to another step of the current group's ladder, practising the
- * current way, and starts counting its answers afresh. Only in
- * progressive practice.
+ * Goes to another step of the current group's ladder, at its first drill,
+ * practising the current way, and starts counting its answers afresh. Only
+ * in progressive practice.
  */
 export function changeStep(
   state: QuizState,
@@ -446,20 +465,128 @@ export function changeStep(
   random: () => number = Math.random,
 ): QuizState {
   if (!state.progressive) return state;
-  const next = goToStep(state.scale, step);
-  if (next.step === currentProgress(state).step) return state;
+  return goToPlace(state, goToStep(state.scale, step), random);
+}
+
+/**
+ * ‹ and ›: one drill down or up the current group's ladder, from no
+ * answers. Past complete, › moves on to the course's next level (#137);
+ * reaching complete doesn't, as only an answer completes a level. Below
+ * the first drill, ‹ goes back to the previous level, where you left it.
+ * Either way, a new question follows, in the level's direction. Only in
+ * progressive practice.
+ */
+export function stepBy(
+  state: QuizState,
+  by: 1 | -1,
+  random: () => number = Math.random,
+): QuizState {
+  if (!state.progressive) return state;
+  const track = trackOf(state.sound, state.mode);
+  const at = currentProgress(state);
+  const place = placeOf(at, state.scale) + by;
+  if (place > finalPlace(state.scale)) {
+    const level = nextLevel(state.scale, track);
+    if (!level) return state;
+    const moved = moveOn(
+      { ...state, introduced: null, reached: null },
+      level,
+      random,
+    );
+    return withNewQuestion(moved, state.question.interval, random);
+  }
+  if (place < 1) {
+    const level = previousLevel(state.scale, track);
+    if (!level) return state;
+    const back = followLadder(
+      {
+        ...state,
+        scale: level.scale,
+        mode: level.track === "harmonic" ? state.mode : level.track,
+        introduced: null,
+        reached: null,
+        courseNext: null,
+        enteredLevel: null,
+      },
+      random,
+    );
+    return withNewQuestion(back, state.question.interval, random);
+  }
+  const { step, drill } = atPlace(state.scale, place);
+  const next: StepProgress = {
+    ...goToStep(state.scale, step, drill),
+    // A focus lasts through its step's drills.
+    ...(step === at.step && at.focus !== undefined && { focus: at.focus }),
+  };
+  return goToPlace(state, next, random);
+}
+
+/** Puts the current group and way at this progress, if it's elsewhere. */
+function goToPlace(
+  state: QuizState,
+  next: StepProgress,
+  random: () => number,
+): QuizState {
+  const at = currentProgress(state);
+  if (
+    next.step === at.step &&
+    drillOf(next, state.scale) === drillOf(at, state.scale)
+  ) {
+    return state;
+  }
   const track = trackOf(state.sound, state.mode);
   return followLadder(
     {
       ...state,
       progress: withProgress(state.progress, state.scale, track, next),
       introduced: null,
-      reachedStage: null,
+      reached: null,
       courseNext: null,
-      enteredGroup: null,
+      enteredLevel: null,
     },
     random,
   );
+}
+
+/**
+ * A new question for the state's group, direction and sound, after a move
+ * between levels has changed them.
+ */
+function withNewQuestion(
+  state: QuizState,
+  previous: IntervalName,
+  random: () => number,
+): QuizState {
+  return {
+    ...state,
+    autoChange: null,
+    question: newQuestion(
+      state.mode,
+      state.key,
+      askedIntervals(state.scale, state.chosen),
+      random,
+      previous,
+      state.sound,
+    ),
+    lastResult: null,
+  };
+}
+
+/**
+ * Moves to the octave a step's drill is practised in (#137), or keeps it
+ * when that's null. The current question is in the old one, so a new one
+ * replaces it, unless it's been answered.
+ */
+function withRegister(
+  state: QuizState,
+  register: Octave | null,
+  random: () => number,
+): QuizState {
+  if (register === null || register === state.key.octave) return state;
+  const key = { ...state.key, octave: register };
+  const moved = { ...state, key, askedInOctave: 1 };
+  if (state.lastResult) return moved;
+  return withNewQuestion(moved, state.question.interval, random);
 }
 
 /** Whether a rotation is due after `asked` questions. */
@@ -537,9 +664,9 @@ export function changeMode(
         ...state,
         mode,
         introduced: null,
-        reachedStage: null,
+        reached: null,
         courseNext: null,
-        enteredGroup: null,
+        enteredLevel: null,
       },
       random,
     );
@@ -558,9 +685,9 @@ export function changeMode(
       ),
       lastResult: null,
       introduced: null,
-      reachedStage: null,
+      reached: null,
       courseNext: null,
-      enteredGroup: null,
+      enteredLevel: null,
     },
     random,
   );
@@ -592,9 +719,9 @@ export function changeSound(
       ),
       lastResult: null,
       introduced: null,
-      reachedStage: null,
+      reached: null,
       courseNext: null,
-      enteredGroup: null,
+      enteredLevel: null,
     },
     random,
   );
@@ -603,7 +730,10 @@ export function changeSound(
 /**
  * Switches to another octave. The current question is in the old one, so a
  * new one replaces it, even if it was answered. The root and the tally are
- * kept: an interval is the same skill in every octave.
+ * kept: an interval is the same skill in every octave. Chosen by hand, it
+ * switches progressive practice off, keeping its progress, as the root and
+ * octave changes do: each drill sets its own octave (#137), and an answer
+ * in another octave mustn't count towards it.
  */
 export function changeOctave(
   state: QuizState,
@@ -614,6 +744,13 @@ export function changeOctave(
   const key = { ...state.key, octave };
   return {
     ...state,
+    ...(state.progressive && {
+      progressive: false,
+      introduced: null,
+      reached: null,
+      courseNext: null,
+      enteredLevel: null,
+    }),
     key,
     // An octave you pick yourself starts the count again.
     askedInOctave: 1,
@@ -668,9 +805,9 @@ export function changeScale(
     ),
     lastResult: null,
     introduced: null,
-    reachedStage: null,
+    reached: null,
     courseNext: null,
-    enteredGroup: null,
+    enteredLevel: null,
   };
   // In progressive practice, the new group's step also sets the rotation.
   return followLadder(changed, random);
@@ -702,9 +839,9 @@ export function changeIntervals(
           ...state,
           progressive: false,
           introduced: null,
-          reachedStage: null,
+          reached: null,
           courseNext: null,
-          enteredGroup: null,
+          enteredLevel: null,
         }
       : state;
   }
@@ -715,9 +852,9 @@ export function changeIntervals(
       chosen,
       progressive: false,
       introduced: null,
-      reachedStage: null,
+      reached: null,
       courseNext: null,
-      enteredGroup: null,
+      enteredLevel: null,
     };
   }
   return {
@@ -725,9 +862,9 @@ export function changeIntervals(
     chosen,
     progressive: false,
     introduced: null,
-    reachedStage: null,
+    reached: null,
     courseNext: null,
-    enteredGroup: null,
+    enteredLevel: null,
     autoChange: null,
     question: newQuestion(
       state.mode,
@@ -772,9 +909,9 @@ export function changeRotation(
         ...changed,
         progressive: false,
         introduced: null,
-        reachedStage: null,
+        reached: null,
         courseNext: null,
-        enteredGroup: null,
+        enteredLevel: null,
       }
     : changed;
 }

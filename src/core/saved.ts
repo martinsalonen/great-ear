@@ -9,15 +9,22 @@ import {
   type DirectionMode,
   type IntervalName,
   type Key,
+  type Scale,
 } from "./intervals";
 import {
   TRACKS,
-  WINDOW,
+  TO_MOVE_UP,
+  DRILLS,
+  courseFor,
   goToStep,
   ladder,
+  lastStep,
+  scored,
   withProgress,
+  type Level,
   type Progress,
   type RecentAnswer,
+  type StepProgress,
 } from "./progress";
 import { HISTORY, type History } from "./weighting";
 import {
@@ -58,8 +65,9 @@ export interface SavedQuiz {
   /** Recent answers that make weak intervals likelier. Older saves lack them. */
   history: History;
   /**
-   * The group progressive practice moves on to at the next question, if a
-   * group was just completed. Older saves lack it.
+   * The level progressive practice moves on to at the next question, if a
+   * level was just completed. Older saves lack it, or saved only a group,
+   * from before the levels had directions (#137): that's dropped.
    */
   courseNext: QuizState["courseNext"];
 }
@@ -134,8 +142,9 @@ function savedTally(data: unknown): Tally {
 
 /**
  * Each group's and way's step from the save, kept within its ladder, with
- * its recent answers on the group's intervals; anything else is left out,
- * which means step 1.
+ * its points; anything else is left out, which means step 1. Saves from
+ * before the points (#137) kept the last answers instead: those on the
+ * group's intervals are counted through the points in turn.
  */
 function savedProgress(data: unknown): Progress {
   let progress: Progress = {};
@@ -160,9 +169,13 @@ function savedProgress(data: unknown): Progress {
       // A focus is kept if it's one of the group's intervals, or null.
       const focus = field(saved, "focus");
       const known = names.find((name) => name === focus);
+      const points = field(saved, "points");
       progress = withProgress(progress, scale, track, {
-        ...goToStep(scale, step),
-        recent: recent.slice(-WINDOW),
+        ...savedPlace(scale, step, field(saved, "drill")),
+        points:
+          points === undefined
+            ? recent.reduce((sum, { correct }) => scored(sum, correct), 0)
+            : Math.min(count(points), TO_MOVE_UP),
         newest: count(field(saved, "newest")),
         ...(known ? { focus: known } : focus === null && { focus: null }),
       });
@@ -243,6 +256,36 @@ export function fromSaved(
   if (field(settings, "progressive") !== true) return restored;
   return {
     ...setProgressive(restored, true, random),
-    courseNext: oneOf(field(data, "courseNext"), SCALES, null),
+    courseNext: savedLevel(field(data, "courseNext")),
   };
+}
+
+/**
+ * The step and drill a save names. Saves from before the drills (#137)
+ * have no drill, and after the top step had stages: each stage is the top
+ * step's drill of the same number, and one past them is complete.
+ */
+function savedPlace(scale: Scale, step: number, drill: unknown): StepProgress {
+  const top = lastStep(scale);
+  if (drill === undefined && step > top) {
+    const stage = step - top;
+    return stage < DRILLS.length
+      ? goToStep(scale, top, stage)
+      : goToStep(scale, top + 1);
+  }
+  return goToStep(scale, step, count(drill));
+}
+
+/**
+ * A level of the course, or null if it isn't one. Melodically the course
+ * has every direction, so both the group and the direction must match.
+ */
+function savedLevel(data: unknown): Level | null {
+  const track = oneOf(field(data, "track"), TRACKS, null);
+  if (track === null) return null;
+  return (
+    courseFor(track).find(
+      (level) => level.scale === field(data, "scale") && level.track === track,
+    ) ?? null
+  );
 }

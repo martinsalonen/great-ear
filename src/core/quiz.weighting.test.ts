@@ -166,19 +166,34 @@ describe("in progressive practice", () => {
     expect(newest / other).toBeLessThan(2.2);
   });
 
-  it("asks it as often as the rest once it has them", () => {
+  it("keeps asking it twice as often once it has them, in every drill (#137)", () => {
     const state = step3();
-    const done: QuizState = {
-      ...state,
-      progress: withProgress(state.progress, "major", "ascending", {
-        ...goToStep("major", 3),
-        newest: NEWEST_ANSWERS,
-      }),
-    };
-    const counts = asked(done, 6000);
-    const newest = counts.get("4P") ?? 0;
+    for (const drill of [0, 2]) {
+      const done: QuizState = {
+        ...state,
+        progress: withProgress(state.progress, "major", "ascending", {
+          ...goToStep("major", 3, drill),
+          newest: NEWEST_ANSWERS,
+        }),
+      };
+      const counts = asked(done, 6000);
+      const newest = counts.get("4P") ?? 0;
+      const other = counts.get("3M") ?? 0;
+      expect(newest / other).toBeGreaterThan(1.8);
+      expect(newest / other).toBeLessThan(2.2);
+    }
+  });
+
+  it("asks every interval alike once the group is complete", () => {
+    const complete = changeStep(
+      setProgressive(startQuiz(fixed(0)), true, fixed(0)),
+      99,
+      fixed(0),
+    );
+    const counts = asked(complete, 6000);
+    const top = counts.get("7M") ?? 0;
     const other = counts.get("3M") ?? 0;
-    expect(newest / other).toBeGreaterThan(0.8);
-    expect(newest / other).toBeLessThan(1.25);
+    expect(top / other).toBeGreaterThan(0.8);
+    expect(top / other).toBeLessThan(1.25);
   });
 });

@@ -25,7 +25,7 @@ import {
   changeRotation,
   changeScale,
   changeSound,
-  changeStep,
+  stepBy,
   currentProgress,
   nextQuestion,
   randomKey,
@@ -51,19 +51,29 @@ import {
 import { accuracy } from "../core/stats";
 import { fromSaved, toSaved } from "../core/saved";
 import {
-  STAGES,
+  NEWEST_ANSWERS,
+  RIGHT_POINTS,
   TO_MOVE_UP,
-  masteredIntervals,
+  WRONG_POINTS,
+  knownIntervals,
+  ladder,
+  levelOf,
   newIn,
+  nextLevel,
+  previousLevel,
   trackOf,
-  WINDOW,
+  DRILLS,
+  drillOf,
+  finalPlace,
   finalStep,
   lastStep,
+  placeOf,
   newestToMoveUp,
-  rightToMoveUp,
-  stageOf,
   stepNewest,
+  towardsMoveUp,
+  type Level,
   type StepProgress,
+  type Track,
 } from "../core/progress";
 import { audioModule } from "./audioModule";
 import { keyLabel, shortcutFor } from "./shortcuts";
@@ -178,158 +188,150 @@ const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
   { value: "progressive", label: "Progressive" },
 ];
 
-/** What each variety stage after the interval steps changes (#119). */
-const STAGE_TEXT = [
-  "roots change every question",
-  "roots change every question, octaves every 10",
+/**
+ * Each step's octave drills after the first (#137), as the step line names
+ * them and as the note on reaching one says what changes. The first, in the
+ * middle octave, is the step itself.
+ */
+const DRILL_NAMES = ["", "low octave", "high octave", "every octave"];
+const DRILL_NEWS = [
+  "",
+  "low octave, roots change every question",
+  "high octave, roots change every question",
   "roots and octaves change every question",
 ];
 
-/**
- * The note on arriving in a group: "New group: Minor (adds m3, m6, m7)", or
- * without the brackets if it adds nothing you haven't mastered.
- */
-function groupText(group: Scale, quiz: QuizState): string {
-  const track = trackOf(quiz.sound, quiz.mode);
-  const added = newIn(group, masteredIntervals(quiz.progress, track)).map(
-    (name) => ALL_INTERVALS.find((i) => i.name === name)?.short ?? name,
-  );
-  const label = SCALE_INFO[group].label;
-  return added.length > 0
-    ? `New group: ${label} (adds ${added.join(", ")})`
-    : `New group: ${label}`;
-}
+/** How a level names its direction: "Major descending", "Major both ways". */
+const TRACK_NAMES: Record<Track, string> = {
+  ascending: "ascending",
+  descending: "descending",
+  both: "both ways",
+  harmonic: "",
+};
 
-/** A group's name and that it's complete: "Major complete". */
-function completeText(scale: Scale): string {
-  return `${SCALE_INFO[scale].label} complete`;
+/**
+ * A group as practised one way: "Major descending". Harmonic has no
+ * direction, so it's the group's name alone.
+ */
+function levelName({ scale, track }: Level): string {
+  return `${SCALE_INFO[scale].label} ${TRACK_NAMES[track]}`.trim();
 }
 
 /**
- * Where progressive practice is: "Step 2 of 6 · 7 of 9 right so far", a
- * stage ("All intervals · roots change every question · …"), or "Major
- * complete", then "… · 17 of the last 20 right" once there are enough
- * answers to count, with what's still needed to move up after it.
+ * The note on arriving in a level: "Level 4 of 9: Minor ascending (adds m3,
+ * m6, m7)", or "New group: Minor (adds …)" harmonically, where the levels
+ * are just the groups. The brackets are left out when the level adds
+ * nothing you know, or when everything in it is new, as on a new
+ * direction's first level, where listing them all says nothing.
  */
-function stepText(
-  scale: Scale,
-  step: number,
-  right: number,
-  answered: number,
-  toMoveUp: string | null,
-): string {
+function arrivalText(level: Level, quiz: QuizState): string {
+  const added = newIn(level.scale, knownIntervals(quiz.progress, level.track));
+  const adds =
+    added.length > 0 && added.length < ladder(level.scale).length
+      ? ` (adds ${added
+          .map(
+            (name) => ALL_INTERVALS.find((i) => i.name === name)?.short ?? name,
+          )
+          .join(", ")})`
+      : "";
+  const at = levelOf(level.scale, level.track);
+  return at
+    ? `Level ${at.number} of ${at.of}: ${levelName(level)}${adds}`
+    : `New group: ${SCALE_INFO[level.scale].label}${adds}`;
+}
+
+/** A level's name and that it's complete: "Major ascending complete". */
+function completeText(level: Level): string {
+  return `${levelName(level)} complete`;
+}
+
+/**
+ * The note on completing a level: "Level up! Major ascending complete.
+ * Next: Major descending." Harmonically, or off the course, there are no
+ * levels: "Major complete! Next: Minor."
+ */
+function completedText(level: Level, next: Level | null): string {
+  const done = completeText(level);
+  if (next === null) return `${done}!`;
+  return levelOf(level.scale, level.track)
+    ? `Level up! ${done}. Next: ${levelName(next)}.`
+    : `${done}! Next: ${levelName(next)}.`;
+}
+
+/**
+ * Where progressive practice is: "Step 2 of 6", with the drill after the
+ * first ("Step 2 of 6 · low octave"), or "Major ascending complete"; then,
+ * once a drill has points or right answers on its new interval, both
+ * counted up: "· 7 of 12 points · Major 3rds: 2 of 5" (#137). The new
+ * interval's count goes once it has its answers.
+ */
+function stepText(scale: Scale, track: Track, progress: StepProgress): string {
   const last = lastStep(scale);
-  const stage = stageOf(scale, step);
+  const { step, points } = progress;
+  if (step >= finalStep(scale)) return completeText({ scale, track });
+  const drill = DRILL_NAMES[drillOf(progress, scale)];
   const where =
-    stage > STAGE_TEXT.length
-      ? completeText(scale)
-      : stage > 0
-        ? `All intervals · ${STAGE_TEXT[stage - 1]}`
-        : step >= last
-          ? `Step ${step} of ${last}, all of them`
-          : `Step ${step} of ${last}`;
-  if (answered === 0) return where;
-  if (answered < WINDOW) {
-    return `${where} · ${right} of ${answered} right so far`;
-  }
-  const counted = `${where} · ${right} of the last ${WINDOW} right`;
-  return toMoveUp ? `${counted} · ${toMoveUp}` : counted;
-}
-
-/**
- * What's still needed to move up (#129): "18 more right to move up", "2
- * more Major 3rds to move up", or both. Only once the window is full: until
- * then, every right answer raises the count anyway. Once it's full, a right
- * answer can push out an older right one and leave the count where it was,
- * and this still counts down. Null when nothing more is needed.
- */
-function toMoveUpText(progress: StepProgress, scale: Scale): string | null {
-  if (progress.recent.length < WINDOW) return null;
-  const right = rightToMoveUp(progress, scale);
-  const newest = newestToMoveUp(progress, scale);
+    (step >= last
+      ? `Step ${step} of ${last}, all of them`
+      : `Step ${step} of ${last}`) + (drill ? ` · ${drill}` : "");
+  if (points === 0 && progress.newest === 0) return where;
+  const counted = `${where} · ${points} of ${TO_MOVE_UP} points`;
   const name = stepNewest(progress, scale);
-  const newestText =
-    name === null
-      ? ""
-      : `${newest} more ${intervalLabel(name)}${newest === 1 ? "" : "s"}`;
-  if (right > 0 && newest > 0) {
-    return `${right} more right, and ${newestText}`;
-  }
-  if (right > 0) return `${right} more right to move up`;
-  if (newest > 0) return `${newestText} to move up`;
-  return null;
+  return name !== null && newestToMoveUp(progress, scale) > 0
+    ? `${counted} · ${intervalLabel(name)}s: ${progress.newest} of ${NEWEST_ANSWERS}`
+    : counted;
 }
 
-/** How long the progress bar takes to fold, as in App.css. */
-const FOLD_MS = 500;
-
 /**
- * The group's ladder as a bar: a segment per interval step. Once the steps
- * are passed, it folds like an accordion (#135): the steps shrink to round
- * dots on the left and a segment per variety stage grows in after them, so
- * the part being practised always has the room. CSS animates both ways:
- * going back to a step, the stages shrink away for FOLD_MS before they're
- * removed. Passed ones are full; the current one fills with the right
- * answers towards moving up. The step line says the same in words, so
- * screen readers skip the bar.
+ * The group's ladder as a bar (#137): passed steps as full dots on the
+ * left, the current step opened into its octave drills, later steps as
+ * empty dots on the right. Moving on to another step folds one shut and
+ * opens the next, which CSS animates. Passed drills are full; the current
+ * one fills towards moving up (`towardsMoveUp`). Complete opens every
+ * step, full. The step line says the same in words, so screen readers skip
+ * the bar.
  */
 function LadderBar({
   scale,
-  step,
-  right,
+  progress,
 }: {
   scale: Scale;
-  step: number;
-  right: number;
+  progress: StepProgress;
 }) {
-  const steps = lastStep(scale);
-  const atStages = step > steps;
-  // Leaving the stages, they stay a moment to shrink away. Set while
-  // rendering, not in an effect, so they're never removed and drawn again.
-  const [wasAtStages, setWasAtStages] = useState(atStages);
-  const [leaving, setLeaving] = useState(false);
-  if (atStages !== wasAtStages) {
-    setWasAtStages(atStages);
-    setLeaving(!atStages);
-  }
-  useEffect(() => {
-    if (!leaving) return;
-    const timer = setTimeout(() => setLeaving(false), FOLD_MS);
-    return () => clearTimeout(timer);
-  }, [leaving]);
-  const shown = atStages || leaving ? steps + STAGES.length : steps;
-  const places = Array.from({ length: shown }, (_, i) => i + 1);
+  const complete = progress.step >= finalStep(scale);
+  const drill = drillOf(progress, scale);
+  const steps = Array.from({ length: lastStep(scale) }, (_, i) => i + 1);
   return (
     <div className="ladder-bar" aria-hidden="true" data-testid="ladder-bar">
-      {places.map((place) => {
-        const fill =
-          place < step
-            ? 1
-            : place === step
-              ? Math.min(right / TO_MOVE_UP, 1)
-              : 0;
-        const kind = place > steps ? "stage" : "step";
-        const shape =
-          place > steps
-            ? atStages
-              ? "bar"
-              : "leaving"
-            : atStages
-              ? "dot"
-              : "bar";
+      {steps.map((step) => {
+        const current = !complete && step === progress.step;
+        const passed = complete || step < progress.step;
         return (
           <span
-            key={place}
-            className={[
-              "segment",
-              kind,
-              shape,
-              place === step ? "current" : null,
-            ]
-              .filter(Boolean)
-              .join(" ")}
+            key={step}
+            className={["step", current || complete ? "open" : "dot"].join(" ")}
           >
-            <span className="fill" style={{ width: `${fill * 100}%` }} />
+            {DRILLS.map((_, at) => {
+              const fill =
+                passed || (current && at < drill)
+                  ? 1
+                  : current && at === drill
+                    ? towardsMoveUp(progress, scale)
+                    : 0;
+              return (
+                <span
+                  key={at}
+                  className={[
+                    "drill",
+                    current && at === drill ? "current" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  <span className="fill" style={{ width: `${fill * 100}%` }} />
+                </span>
+              );
+            })}
           </span>
         );
       })}
@@ -708,8 +710,8 @@ export function IntervalQuiz() {
     setQuiz(state);
   }
 
-  function goToStep(step: number) {
-    const state = changeStep(quiz, step);
+  function moveBy(by: 1 | -1) {
+    const state = stepBy(quiz, by);
     if (state.question !== quiz.question) setHeard(false);
     setQuiz(state);
   }
@@ -842,6 +844,8 @@ export function IntervalQuiz() {
   );
   const total = totals(tally);
   const progress = currentProgress(quiz);
+  const track = trackOf(sound, mode);
+  const level = levelOf(scale, track);
   // The arrow in the notes gives the direction, so it isn't spelled out.
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
@@ -876,7 +880,7 @@ export function IntervalQuiz() {
           disabled={busy}
           hint={
             quiz.progressive
-              ? `Starts with two of the group's intervals and adds the next when ${TO_MOVE_UP} of your last ${WINDOW} answers are right. A mistake counts until ${WINDOW} newer answers have pushed it out.`
+              ? `Starts with two of the group's intervals and adds the next as you earn points: ${RIGHT_POINTS} for each right answer, minus ${WRONG_POINTS} for each wrong one, ${TO_MOVE_UP} to move on. Each step goes through the middle, low and high octaves, then all of them, with the new interval needing ${NEWEST_ANSWERS} right in each.`
               : undefined
           }
         />
@@ -967,40 +971,40 @@ export function IntervalQuiz() {
 
       <p>{instructions(mode, sound)}</p>
 
+      {quiz.progressive && level && (
+        <p className="level-line">
+          Level {level.number} of {level.of} · {levelName({ scale, track })}
+        </p>
+      )}
       {quiz.progressive && (
         <div className="step-line">
           <button
             type="button"
             className="step-button"
             aria-label="Step down"
-            onClick={() => goToStep(progress.step - 1)}
-            disabled={busy || progress.step <= 1}
+            onClick={() => moveBy(-1)}
+            disabled={
+              busy ||
+              (placeOf(progress, scale) <= 1 && !previousLevel(scale, track))
+            }
           >
             ‹
           </button>
-          <p role="status">
-            {stepText(
-              scale,
-              progress.step,
-              progress.recent.filter((answer) => answer.correct).length,
-              progress.recent.length,
-              toMoveUpText(progress, scale),
-            )}
-          </p>
+          <p role="status">{stepText(scale, track, progress)}</p>
           <button
             type="button"
             className="step-button"
             aria-label="Step up"
-            onClick={() => goToStep(progress.step + 1)}
-            disabled={busy || progress.step >= finalStep(scale)}
+            onClick={() => moveBy(1)}
+            disabled={
+              busy ||
+              (placeOf(progress, scale) >= finalPlace(scale) &&
+                !nextLevel(scale, track))
+            }
           >
             ›
           </button>
-          <LadderBar
-            scale={scale}
-            step={progress.step}
-            right={progress.recent.filter((answer) => answer.correct).length}
-          />
+          <LadderBar scale={scale} progress={progress} />
         </div>
       )}
 
@@ -1014,19 +1018,16 @@ export function IntervalQuiz() {
           New: {intervalLabel(quiz.introduced)}
         </p>
       )}
-      {quiz.reachedStage !== null && (
+      {quiz.reached !== null && (
         <p role="status" className="announcement">
-          {quiz.reachedStage > STAGE_TEXT.length
-            ? `${completeText(scale)}!` +
-              (quiz.courseNext
-                ? ` Next: ${SCALE_INFO[quiz.courseNext].label}.`
-                : "")
-            : `New: ${STAGE_TEXT[quiz.reachedStage - 1]}`}
+          {quiz.reached === "complete"
+            ? completedText({ scale, track }, quiz.courseNext)
+            : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
         </p>
       )}
-      {quiz.enteredGroup && (
+      {quiz.enteredLevel && (
         <p role="status" className="announcement">
-          {groupText(quiz.enteredGroup, quiz)}
+          {arrivalText(quiz.enteredLevel, quiz)}
         </p>
       )}
 
