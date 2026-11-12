@@ -330,13 +330,13 @@ describe("progressive practice in the save", () => {
     expect(at({ points: 7 })).toBe(7);
     expect(at({ points: 99 })).toBe(12);
     expect(at({ points: -3 })).toBe(0);
-    // 5 right, a wrong one (down to 1), then 3 right: 4.
+    // 5 right, a wrong one (down to 2), then 3 right: 5.
     const recent = [
       ...Array.from({ length: 5 }, () => ({ interval: "5P", correct: true })),
       { interval: "8P", correct: false },
       ...Array.from({ length: 3 }, () => ({ interval: "5P", correct: true })),
     ];
-    expect(at({ recent })).toBe(4);
+    expect(at({ recent })).toBe(5);
   });
 });
 

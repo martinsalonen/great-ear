@@ -32,14 +32,16 @@ export const LADDER_ORDER: readonly IntervalName[] = [
 /**
  * Moving up a drill takes points (#137): RIGHT_POINTS for a right answer,
  * minus WRONG_POINTS for a wrong one, never below 0, until there are
- * TO_MOVE_UP. Only getting at least 4 in 5 right makes headway, so it lets
- * through someone who knows the step (9 in 10 right moves up in about 17
- * answers) but hardly a lucky run (3 in 4 right takes about 58). Unlike the
- * last 12 answers it replaced, every answer visibly counts.
+ * TO_MOVE_UP. Only getting more than 3 in 4 right makes headway, so it lets
+ * through someone who knows the step (9 in 10 right moves up in about 16
+ * answers, 4 in 5 in about 29) but hardly guessing (6 in 10 takes about
+ * 390). Unlike the last 12 answers it replaced, every answer visibly
+ * counts. A mistake took 4 at first, which made a step with a hard new
+ * interval drag on.
  */
 export const TO_MOVE_UP = 12;
 export const RIGHT_POINTS = 1;
-export const WRONG_POINTS = 4;
+export const WRONG_POINTS = 3;
 /**
  * How many right answers the newest interval needs of its own to move up,
  * counted from the start of the drill. Questions are picked at random, so

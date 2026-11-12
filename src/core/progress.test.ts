@@ -163,7 +163,7 @@ describe("moving up", () => {
 
   it(`scores ${RIGHT_POINTS} for a right answer and -${WRONG_POINTS} for a wrong one, from 0 to ${TO_MOVE_UP} (#137)`, () => {
     expect(scored(3, true)).toBe(4);
-    expect(scored(7, false)).toBe(3);
+    expect(scored(7, false)).toBe(4);
     // Never below 0, so a bad patch can't dig a hole.
     expect(scored(2, false)).toBe(0);
     expect(scored(TO_MOVE_UP, true)).toBe(TO_MOVE_UP);
@@ -335,7 +335,7 @@ describe("the bar's fill towards moving up (#137)", () => {
       interval: "5P",
       correct: false,
     }).progress;
-    expect(towardsMoveUp(progress, "major")).toBeCloseTo(3 / TO_MOVE_UP, 10);
+    expect(towardsMoveUp(progress, "major")).toBeCloseTo(4 / TO_MOVE_UP, 10);
   });
 
   it("moves only with the newest interval once it's all that's missing", () => {

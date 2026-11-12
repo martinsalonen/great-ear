@@ -777,7 +777,7 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("counts points up for a right answer and down 4 for a wrong one (#137)", async ({
+test("counts points up for a right answer and down 3 for a wrong one (#137)", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -789,17 +789,17 @@ test("counts points up for a right answer and down 4 for a wrong one (#137)", as
   const stepLine = page.locator(".step-line p");
   await expect(stepLine).toHaveText("Step 1 of 6 · 9 of 12 points");
   await expect(
-    page.getByText(/1 for each right answer, minus 4 for each wrong one/),
+    page.getByText(/1 for each right answer, minus 3 for each wrong one/),
   ).toBeVisible();
 
-  // Always the 5th: right is one more, wrong is 4 fewer.
+  // Always the 5th: right is one more, wrong is 3 fewer.
   await page.getByRole("button", { name: "Play" }).click();
   await page.getByRole("button", { name: "Perfect 5th" }).click();
   await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
   await expect(stepLine).toHaveText(
     (await page.getByText(/^Correct:/).isVisible())
       ? "Step 1 of 6 · 10 of 12 points"
-      : "Step 1 of 6 · 5 of 12 points",
+      : "Step 1 of 6 · 6 of 12 points",
   );
 
   expect(errors).toEqual([]);
@@ -833,14 +833,14 @@ test("says when the newest interval needs more answers", async ({ page }) => {
   );
 
   // Answering the octave: if it was, the count goes up; if it was the 5th,
-  // it stays, and the mistake takes 4 points away (#137).
+  // it stays, and the mistake takes 3 points away (#137).
   await page.getByRole("button", { name: "Play" }).click();
   await page.getByRole("button", { name: "Octave" }).click();
   await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
   await expect(stepLine).toHaveText(
     (await page.getByText(/^Correct:/).isVisible())
       ? "Step 1 of 6 · 12 of 12 points · Octaves: 4 of 5"
-      : "Step 1 of 6 · 8 of 12 points · Octaves: 3 of 5",
+      : "Step 1 of 6 · 9 of 12 points · Octaves: 3 of 5",
   );
 });
 
