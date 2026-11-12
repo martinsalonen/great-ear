@@ -63,7 +63,7 @@ const FLOW: FlowStep[] = [
   {
     title: "Verify",
     plain: "Machines check everything",
-    dev: "Actions: 7 checks + AI review",
+    dev: "Actions: 7 checks + 2 AI reviews",
     who: "Automated",
     actor: "auto",
   },
@@ -96,7 +96,7 @@ const DIAGRAM_LABEL =
   "A loop of five steps. " +
   "1, Start and plan, one of two ways: from a GitHub issue, where Claude writes a plan when asked with @claude plan, or hands-on in a live Claude Code session in a terminal. Martin answers Claude's questions. " +
   "2, Build and try: Claude builds it on its own branch, and Martin tries it on a computer and a phone. " +
-  "3, Verify: GitHub Actions runs seven automated checks and an AI review; if one fails, it goes back to building. " +
+  "3, Verify: GitHub Actions runs seven automated checks, and two AI reviews read the change; if a check fails, it goes back to building. " +
   "4, Decide: Martin reviews and merges, which deploys to staging. " +
   "5, Release: Martin starts a release, which puts the same build live with a version tag. " +
   "Then the next change starts again at step 1.";
@@ -370,8 +370,12 @@ export function About() {
             </li>
             <li>
               <strong>Verify.</strong> A pull request on GitHub runs the
-              automated checks in GitHub Actions, and a separate Claude review
-              reads the change.
+              automated checks in GitHub Actions. Two separate AI reviews read
+              the change: one by Claude, and one by OpenAI's Codex. Coming from
+              a different company, Codex tends to notice different things. It
+              can read the code and review pull requests, but can't change the
+              code or merge anything, and its use of the code for training is
+              turned off.
             </li>
             <li>
               <strong>Decide.</strong> Martin reviews the change and merges it.
