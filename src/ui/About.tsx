@@ -475,7 +475,8 @@ export function About() {
               builds one image, stores it in GitHub's container registry, and
               puts it on the test copy of the site. A release doesn't rebuild
               anything: it gives that same, tested image a version number and
-              puts it into use here.
+              puts it into use here. The server keeps only the images in use;
+              going back to an older version fetches it from the registry again.
             </li>
             <li>
               <strong>Self-hosted.</strong> GitHub Actions runs the checks and
