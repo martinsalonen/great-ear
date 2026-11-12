@@ -682,14 +682,14 @@ test("practises progressively: two intervals first, more step by step", async ({
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
   await expect(stepLine).toHaveText(
-    /^Step 2 of 6( · 1 of 12 points( · Major 3rds: 1 of 5)?)?$/,
+    /^Step 2 of 6( · 1\/12 points( · Major 3rds: 1 of 5)?)?$/,
   );
 
   // Remembered after a reload.
   await page.reload();
   await expect(progressive).toBeChecked();
   await expect(stepLine).toHaveText(
-    /^Step 2 of 6( · 1 of 12 points( · Major 3rds: 1 of 5)?)?$/,
+    /^Step 2 of 6( · 1\/12 points( · Major 3rds: 1 of 5)?)?$/,
   );
   await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
 
@@ -758,7 +758,7 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   const stepLine = page.locator(".step-line p");
   const news = page.getByText("New: Major 3rd");
   await expect(stepLine).toHaveText(
-    "Step 1 of 6 · every octave · 12 of 12 points",
+    "Step 1 of 6 · every octave · 12/12 points",
   );
 
   await answerFirstRight(page);
@@ -787,7 +787,7 @@ test("counts points up for a right answer and down 3 for a wrong one (#137)", as
   await seedProgress(page, { step: 1, drill: 0, points: 9, newest: 5 });
   await page.goto("/#/intervals");
   const stepLine = page.locator(".step-line p");
-  await expect(stepLine).toHaveText("Step 1 of 6 · 9 of 12 points");
+  await expect(stepLine).toHaveText("Step 1 of 6 · 9/12 points");
   await expect(
     page.getByText(/1 for each right answer, minus 3 for each wrong one/),
   ).toBeVisible();
@@ -798,8 +798,8 @@ test("counts points up for a right answer and down 3 for a wrong one (#137)", as
   await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
   await expect(stepLine).toHaveText(
     (await page.getByText(/^Correct:/).isVisible())
-      ? "Step 1 of 6 · 10 of 12 points"
-      : "Step 1 of 6 · 6 of 12 points",
+      ? "Step 1 of 6 · 10/12 points"
+      : "Step 1 of 6 · 6/12 points",
   );
 
   expect(errors).toEqual([]);
@@ -829,7 +829,7 @@ test("says when the newest interval needs more answers", async ({ page }) => {
   const stepLine = page.locator(".step-line p");
   // Counted up, so a right one shows (#137).
   await expect(stepLine).toHaveText(
-    "Step 1 of 6 · 12 of 12 points · Octaves: 3 of 5",
+    "Step 1 of 6 · 12/12 points · Octaves: 3 of 5",
   );
 
   // Answering the octave: if it was, the count goes up; if it was the 5th,
@@ -839,8 +839,8 @@ test("says when the newest interval needs more answers", async ({ page }) => {
   await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
   await expect(stepLine).toHaveText(
     (await page.getByText(/^Correct:/).isVisible())
-      ? "Step 1 of 6 · 12 of 12 points · Octaves: 4 of 5"
-      : "Step 1 of 6 · 9 of 12 points · Octaves: 3 of 5",
+      ? "Step 1 of 6 · 12/12 points · Octaves: 4 of 5"
+      : "Step 1 of 6 · 9/12 points · Octaves: 3 of 5",
   );
 });
 
@@ -877,9 +877,7 @@ test("after the last step, changes the root and then the octave", async ({
   const stepLine = page.locator(".step-line p");
   const rootChanges = page.getByRole("combobox", { name: "Root changes" });
   const octaveChanges = page.getByRole("combobox", { name: "Octave changes" });
-  await expect(stepLine).toHaveText(
-    "Step 6 of 6, all of them · 12 of 12 points",
-  );
+  await expect(stepLine).toHaveText("Step 6 of 6, all of them · 12/12 points");
   // At the interval steps the root changes every 5 questions (#125).
   await expect(rootChanges).toHaveValue("5");
   await expect(octaveChanges).toHaveValue("manual");
@@ -892,7 +890,7 @@ test("after the last step, changes the root and then the octave", async ({
   await expect(
     page.getByText("New: low octave, roots change every question"),
   ).toBeVisible();
-  await expect(stepLine).toHaveText("Step 6 of 6, all of them · low octave");
+  await expect(stepLine).toHaveText("Step 6 of 6 · low octave");
   await expect(rootChanges).toHaveValue("1");
   await expect(octave).toHaveValue("2");
   await expect(answers).toHaveCount(7);
@@ -900,12 +898,12 @@ test("after the last step, changes the root and then the octave", async ({
   // › goes on through the stages to complete, setting the changes.
   const stepUp = page.getByRole("button", { name: "Step up" });
   await stepUp.click();
-  await expect(stepLine).toHaveText("Step 6 of 6, all of them · high octave");
+  await expect(stepLine).toHaveText("Step 6 of 6 · high octave");
   await expect(rootChanges).toHaveValue("1");
   await expect(octaveChanges).toHaveValue("manual");
   await expect(octave).toHaveValue("4");
   await stepUp.click();
-  await expect(stepLine).toHaveText("Step 6 of 6, all of them · every octave");
+  await expect(stepLine).toHaveText("Step 6 of 6 · every octave");
   await expect(octaveChanges).toHaveValue("1");
   await stepUp.click();
   await expect(stepLine).toHaveText("Major ascending complete");
@@ -929,6 +927,55 @@ test("after the last step, changes the root and then the octave", async ({
   await expect(rootChanges).toHaveValue("10");
 
   expect(errors).toEqual([]);
+});
+
+test("the step line keeps the buttons still on a 360 px phone (#148)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const stepLine = page.locator(".step-line p");
+  const play = page.getByRole("button", { name: "Play" });
+
+  /** Loads a save at this place on Chromatic's ladder. */
+  async function loadAt(place: object): Promise<void> {
+    await page.evaluate(
+      (saved) => {
+        localStorage.setItem("ear-trainer:intervals", saved);
+      },
+      JSON.stringify({
+        version: 1,
+        settings: { progressive: true, scale: "chromatic" },
+        progress: { chromatic: { ascending: place } },
+      }),
+    );
+    await page.reload();
+  }
+
+  /** How many lines the step line's text takes. */
+  async function lines(): Promise<number> {
+    return stepLine.evaluate((element) =>
+      Math.round(
+        element.getBoundingClientRect().height /
+          Number.parseFloat(getComputedStyle(element).lineHeight),
+      ),
+    );
+  }
+
+  await page.goto("/#/intervals");
+
+  // The shortest line: step 1, nothing counted yet.
+  await loadAt({ step: 1, drill: 0, points: 0, newest: 0 });
+  await expect(stepLine).toHaveText("Step 1 of 11");
+  const shortest = (await play.boundingBox())?.y;
+
+  // The longest: the longest interval name that can be new, in a named
+  // drill, with both counts.
+  await loadAt({ step: 3, drill: 3, points: 11, newest: 2 });
+  await expect(stepLine).toHaveText(
+    "Step 3 of 11 · every octave · 11/12 points · Perfect 4ths: 2 of 5",
+  );
+  expect(await lines()).toBeLessThanOrEqual(2);
+  expect((await play.boundingBox())?.y).toBe(shortest);
 });
 
 test("after completing a group, moves on to the next", async ({ page }) => {

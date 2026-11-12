@@ -262,20 +262,23 @@ function completedText(level: Level, next: Level | null): string {
  * Where progressive practice is: "Step 2 of 6", with the drill after the
  * first ("Step 2 of 6 · low octave"), or "Major ascending complete"; then,
  * once a drill has points or right answers on its new interval, both
- * counted up: "· 7 of 12 points · Major 3rds: 2 of 5" (#137). The new
- * interval's count goes once it has its answers.
+ * counted up: "· 7/12 points · Major 3rds: 2 of 5" (#137). The new
+ * interval's count goes once it has its answers. The top step says ", all
+ * of them" only in its first drill, which has no drill name: kept short,
+ * the longest line fits in two lines on a 360 px phone (#148).
  */
 function stepText(scale: Scale, track: Track, progress: StepProgress): string {
   const last = lastStep(scale);
   const { step, points } = progress;
   if (step >= finalStep(scale)) return completeText({ scale, track });
   const drill = DRILL_NAMES[drillOf(progress, scale)];
-  const where =
-    (step >= last
+  const where = drill
+    ? `Step ${step} of ${last} · ${drill}`
+    : step >= last
       ? `Step ${step} of ${last}, all of them`
-      : `Step ${step} of ${last}`) + (drill ? ` · ${drill}` : "");
+      : `Step ${step} of ${last}`;
   if (points === 0 && progress.newest === 0) return where;
-  const counted = `${where} · ${points} of ${TO_MOVE_UP} points`;
+  const counted = `${where} · ${points}/${TO_MOVE_UP} points`;
   const name = stepNewest(progress, scale);
   return name !== null && newestToMoveUp(progress, scale) > 0
     ? `${counted} · ${intervalLabel(name)}s: ${progress.newest} of ${NEWEST_ANSWERS}`

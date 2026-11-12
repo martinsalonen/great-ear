@@ -417,6 +417,16 @@ button.tonal:not(:disabled):active {
   text-align: center;
 }
 
+/* Narrower than 390 px, the longest step line ("Step 3 of 11 · every
+   octave · 11/12 points · Perfect 4ths: 2 of 5") would wrap to three lines
+   and push the buttons below it down. A little smaller, it fits in two from
+   360 px (#148). */
+@media (max-width: 24.3rem) {
+  .step-line p {
+    font-size: 0.875rem;
+  }
+}
+
 /* The ladder bar spans the step line's full width, under its text. */
 .step-line {
   flex-wrap: wrap;
