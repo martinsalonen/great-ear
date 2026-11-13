@@ -2,11 +2,20 @@ import { describe, expect, it } from "vitest";
 import { Note, Scale } from "tonal";
 import {
   DEGREES,
+  DEGREE_SCALES,
+  OWN_DEGREES,
   PLACES,
+  SCALE_DEGREES,
   STARTING_DEGREES,
+  STAT_DEGREES,
   degreeLabel,
+  degreeNumber,
   degreeQuestion,
+  displayNote,
+  isMinorScale,
+  keyName,
   keyRange,
+  keyTonic,
   midiOf,
   nearestPlace,
   otherTonic,
@@ -15,8 +24,13 @@ import {
   QUESTION_LOW,
   questionPlace,
   resolution,
+  semitones,
+  statDegree,
+  statLabel,
+  switchDegrees,
   tonicNote,
   type Degree,
+  type DegreeScale,
 } from "./degrees";
 import { TONICS } from "./intervals";
 
@@ -254,5 +268,256 @@ describe("nearestPlace", () => {
       degree: 2,
       octave: 0,
     });
+  });
+});
+
+// --- Scale groups (#155) ----------------------------------------------
+
+describe("SCALE_DEGREES", () => {
+  it("has the interval page's groups, except Locrian", () => {
+    expect(DEGREE_SCALES).not.toContain("locrian");
+    expect(DEGREE_SCALES).toHaveLength(12);
+  });
+
+  it("gives each group its scale's notes, do-based", () => {
+    const labels = (scale: DegreeScale) =>
+      SCALE_DEGREES[scale].map(degreeLabel).join(", ");
+    expect(labels("major")).toBe("1 do, 2 re, 3 mi, 4 fa, 5 so, 6 la, 7 ti");
+    expect(labels("minor")).toBe("1 do, 2 re, ♭3 me, 4 fa, 5 so, ♭6 le, ♭7 te");
+    expect(labels("dorian")).toBe("1 do, 2 re, ♭3 me, 4 fa, 5 so, 6 la, ♭7 te");
+    expect(labels("phrygian")).toBe(
+      "1 do, ♭2 ra, ♭3 me, 4 fa, 5 so, ♭6 le, ♭7 te",
+    );
+    expect(labels("lydian")).toBe("1 do, 2 re, 3 mi, ♯4 fi, 5 so, 6 la, 7 ti");
+    expect(labels("mixolydian")).toBe(
+      "1 do, 2 re, 3 mi, 4 fa, 5 so, 6 la, ♭7 te",
+    );
+    expect(labels("harmonic-minor")).toBe(
+      "1 do, 2 re, ♭3 me, 4 fa, 5 so, ♭6 le, 7 ti",
+    );
+    expect(labels("melodic-minor")).toBe(
+      "1 do, 2 re, ♭3 me, 4 fa, 5 so, 6 la, 7 ti",
+    );
+    expect(labels("major-pentatonic")).toBe("1 do, 2 re, 3 mi, 5 so, 6 la");
+    expect(labels("minor-pentatonic")).toBe("1 do, ♭3 me, 4 fa, 5 so, ♭7 te");
+    expect(labels("blues")).toBe("1 do, ♭3 me, 4 fa, ♭5 se, 5 so, ♭7 te");
+    expect(SCALE_DEGREES.chromatic).toHaveLength(12);
+    expect(SCALE_DEGREES.chromatic).toContain("b5");
+    expect(SCALE_DEGREES.chromatic).not.toContain("#4");
+  });
+
+  it("matches Tonal's scale in every group, by sound", () => {
+    for (const scale of DEGREE_SCALES) {
+      const tonal = Scale.get(`C ${scale.replace("-", " ")}`).notes.map((n) =>
+        Note.chroma(n),
+      );
+      const ours = SCALE_DEGREES[scale].map((d) =>
+        Note.chroma(placeNote("C", { degree: d, octave: 0 })),
+      );
+      expect(ours).toEqual(tonal);
+    }
+  });
+
+  it("sorts the groups into major and minor by their 3rd", () => {
+    const minor = DEGREE_SCALES.filter(isMinorScale);
+    expect(minor).toEqual([
+      "minor",
+      "dorian",
+      "phrygian",
+      "harmonic-minor",
+      "melodic-minor",
+      "minor-pentatonic",
+      "blues",
+    ]);
+  });
+});
+
+describe("keyTonic", () => {
+  it("keeps the major-key names for Major", () => {
+    expect(TONICS.map((t) => keyTonic(t, "major"))).toEqual([...TONICS]);
+  });
+
+  it("names minor keys as sheet music does", () => {
+    expect(TONICS.map((t) => keyTonic(t, "minor"))).toEqual(
+      "C C# D Eb E F F# G G# A Bb B".split(" "),
+    );
+  });
+
+  it("avoids double sharps and flats in every group but Chromatic", () => {
+    for (const scale of DEGREE_SCALES.filter((s) => s !== "chromatic")) {
+      for (const tonic of TONICS) {
+        const key = keyTonic(tonic, scale);
+        for (const degree of SCALE_DEGREES[scale]) {
+          const note = placeNote(key, { degree, octave: 0 });
+          expect(
+            Note.get(note).acc.length,
+            `${note} in ${key} ${scale}`,
+          ).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+    expect(keyTonic("Ab", "harmonic-minor")).toBe("Ab");
+    expect(keyTonic("Db", "minor")).toBe("C#");
+  });
+
+  it("uses a double accidental in Chromatic only where no name avoids it", () => {
+    const doubled = TONICS.filter((tonic) =>
+      SCALE_DEGREES.chromatic.some(
+        (degree) =>
+          Note.get(
+            placeNote(keyTonic(tonic, "chromatic"), { degree, octave: 0 }),
+          ).acc.length > 1,
+      ),
+    );
+    expect(doubled).toEqual(["Eb", "Ab"]);
+  });
+
+  it("spells each degree with its own letter, at its own pitch", () => {
+    const letters = "CDEFGAB";
+    for (const scale of DEGREE_SCALES) {
+      for (const tonic of TONICS) {
+        const key = keyTonic(tonic, scale);
+        expect(Note.chroma(key)).toBe(Note.chroma(tonic));
+        for (const degree of SCALE_DEGREES[scale]) {
+          const note = placeNote(key, { degree, octave: 0 });
+          const letter =
+            letters[
+              (letters.indexOf(key.charAt(0)) + degreeNumber(degree) - 1) % 7
+            ];
+          expect(note.charAt(0)).toBe(letter);
+          expect(midiOf(note) - midiOf(tonicNote(key))).toBe(semitones(degree));
+        }
+      }
+    }
+  });
+
+  it("names the key with its group", () => {
+    expect(keyName("C#", "minor")).toBe("C♯ minor");
+    expect(keyName("A", "harmonic-minor")).toBe("A harmonic minor");
+    expect(displayNote("F##")).toBe("F𝄪");
+    expect(displayNote("Bbb")).toBe("B𝄫");
+  });
+});
+
+describe("switchDegrees", () => {
+  it("keeps the same note, else the same number", () => {
+    expect(switchDegrees([1, 3, 5], "minor")).toEqual([1, "b3", 5]);
+    expect(switchDegrees([1, "b3", 5], "major")).toEqual([1, 3, 5]);
+    expect(switchDegrees([1, "b5", 5], "chromatic")).toEqual([1, "b5", 5]);
+    expect(switchDegrees([1, 3, "#4", 5], "chromatic")).toEqual([
+      1,
+      3,
+      "b5",
+      5,
+    ]);
+  });
+
+  it("adds the new group's own note", () => {
+    expect(switchDegrees([1, "b3", 5], "dorian")).toEqual([1, "b3", 5, 6]);
+    expect(switchDegrees([1, 3, 5], "lydian")).toEqual([1, 3, "#4", 5]);
+    expect(switchDegrees([1, 3, 5], "mixolydian")).toEqual([1, 3, 5, "b7"]);
+    expect(switchDegrees([1, 3, 5], "phrygian")).toEqual([1, "b2", "b3", 5]);
+    expect(switchDegrees([1, 3, 5], "blues")).toEqual([1, "b3", "b5", 5]);
+    for (const scale of DEGREE_SCALES) {
+      for (const own of OWN_DEGREES[scale] ?? []) {
+        expect(switchDegrees(STARTING_DEGREES, scale)).toContain(own);
+      }
+    }
+  });
+
+  it("starts from the tonic chord when fewer than two are left", () => {
+    expect(switchDegrees([2, 6], "minor-pentatonic")).toEqual([1, "b3", 5]);
+    expect(switchDegrees([2, 6], "major-pentatonic")).toEqual([2, 6]);
+    // The group's own note stays, with the tonic chord (Codex, #157).
+    expect(switchDegrees([2, 6], "blues")).toEqual([1, "b3", "b5", 5]);
+  });
+
+  it("only ever gives the new group's own degrees, in order", () => {
+    for (const from of DEGREE_SCALES) {
+      for (const to of DEGREE_SCALES) {
+        const switched = switchDegrees(SCALE_DEGREES[from], to);
+        expect(SCALE_DEGREES[to].filter((d) => switched.includes(d))).toEqual(
+          switched,
+        );
+        expect(switched.length).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+});
+
+describe("resolution in other groups", () => {
+  const path = (degree: Degree, scale: DegreeScale) =>
+    resolution({ degree, octave: 0 }, scale).map((p) => p.degree);
+
+  it("steps through the group's own notes", () => {
+    expect(path("b6", "minor")).toEqual(["b6", "b7", 1]);
+    expect(path("b3", "minor")).toEqual(["b3", 2, 1]);
+    expect(path("#4", "lydian")).toEqual(["#4", 5, 6, 7, 1]);
+    expect(path("b5", "blues")).toEqual(["b5", 4, "b3", 1]);
+    expect(path("b6", "harmonic-minor")).toEqual(["b6", 7, 1]);
+    expect(path(4, "minor-pentatonic")).toEqual([4, "b3", 1]);
+    expect(path("b2", "phrygian")).toEqual(["b2", 1]);
+    expect(path(6, "major-pentatonic")).toEqual([6, 1]);
+  });
+
+  it("takes the tritone the way it's spelled: fi up, se down", () => {
+    expect(path("#4", "lydian")[1]).toBe(5);
+    expect(path("b5", "blues")[1]).toBe(4);
+    expect(path("b5", "chromatic")).toEqual(["b5", 4, 3, 2, 1]);
+  });
+
+  it("goes on through the major scale's notes in Chromatic", () => {
+    expect(path("b6", "chromatic")).toEqual(["b6", 6, 7, 1]);
+    expect(path("b3", "chromatic")).toEqual(["b3", 2, 1]);
+  });
+
+  it("ends on a do, through notes of the group, in every group", () => {
+    for (const scale of DEGREE_SCALES) {
+      const steps =
+        scale === "chromatic" ? SCALE_DEGREES.major : SCALE_DEGREES[scale];
+      for (const degree of SCALE_DEGREES[scale]) {
+        const [first, ...rest] = resolution({ degree, octave: 0 }, scale);
+        expect(first?.degree).toBe(degree);
+        expect(rest.at(-1)?.degree ?? degree).toBe(1);
+        for (const step of rest) expect(steps).toContain(step.degree);
+      }
+    }
+  });
+});
+
+describe("questions in other groups", () => {
+  it("sound in the question octave, in every group and key", () => {
+    for (const scale of DEGREE_SCALES) {
+      for (const tonic of TONICS) {
+        const key = keyTonic(tonic, scale);
+        for (const degree of SCALE_DEGREES[scale]) {
+          const midi = midiOf(placeNote(key, questionPlace(key, degree)));
+          expect(midi).toBeGreaterThanOrEqual(midiOf(QUESTION_LOW));
+          expect(midi).toBeLessThanOrEqual(midiOf(QUESTION_HIGH));
+        }
+      }
+    }
+  });
+
+  it("carry their group", () => {
+    const question = degreeQuestion(
+      "C#",
+      [1, "b3"],
+      fixed(0.9),
+      undefined,
+      "minor",
+    );
+    expect(question.scale).toBe("minor");
+    expect(question.note).toBe("E4");
+  });
+});
+
+describe("stats rows", () => {
+  it("count ♯4 with ♭5, and name that row for both", () => {
+    expect(statDegree("#4")).toBe("b5");
+    expect(statDegree("b3")).toBe("b3");
+    expect(STAT_DEGREES).toHaveLength(12);
+    expect(statLabel("b5")).toBe("♯4/♭5 fi/se");
+    expect(statLabel("b3")).toBe("♭3 me");
   });
 });

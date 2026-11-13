@@ -3,6 +3,7 @@ import {
   CADENCE_WHEN,
   answerDegree,
   changeDegreeSettings,
+  changeScale,
   degreeTotals,
   fromSavedDegrees,
   nextDegreeQuestion,
@@ -23,16 +24,24 @@ import {
   type Playback,
 } from "../core/degreeSchedule";
 import {
-  DEGREES,
   DEGREE_INFO,
+  DEGREE_SCALES,
   MIN_DEGREES,
+  SCALE_DEGREES,
+  STAT_DEGREES,
   degreeLabel,
+  displayNote,
+  keyName as nameKey,
   keyRange,
   midiOf,
   nearestPlace,
   placeNote,
   resolution,
+  scaleLabel,
+  statDegree,
+  statLabel,
   type Degree,
+  type DegreeScale,
 } from "../core/degrees";
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import type { NoteEvent } from "../core/schedule";
@@ -40,7 +49,7 @@ import { accuracy } from "../core/stats";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Keyboard, type LitKey } from "./Keyboard";
-import { degreeShortcutFor } from "./shortcuts";
+import { askedDegree, degreeKey, degreeShortcutFor } from "./shortcuts";
 import {
   DEGREES_KEY,
   loadPreference,
@@ -71,11 +80,6 @@ function parseRotation(value: string): Rotation | undefined {
   return ROTATIONS.find((rotation) => String(rotation) === value);
 }
 
-/** "E♭" rather than "Eb", for reading. */
-function displayNote(name: string): string {
-  return name.charAt(0) + name.slice(1).replace(/#/g, "♯").replace(/b/g, "♭");
-}
-
 /** A note without its octave: "D" for "D5", "E♭" for "Eb4". */
 function noteName(note: string): string {
   return displayNote(note.replace(/-?\d+$/, ""));
@@ -91,6 +95,9 @@ function keySummary(rotation: Rotation): string {
   if (rotation === "manual") return "same key";
   return rotation === 1 ? "new key each question" : `new key every ${rotation}`;
 }
+
+/** The groups behind "More ▾": all but major and minor, chromatic first. */
+const MORE_SCALES = DEGREE_SCALES.filter((s) => s !== "major" && s !== "minor");
 
 /** The settings start open on a wide screen, folded on a phone. */
 function wideScreen(): boolean {
@@ -115,7 +122,7 @@ function PlayIcon() {
 }
 
 /**
- * The scale-degree exercise (#153): a cadence sets a key, a note plays, and
+ * The scale-degree exercise (#153, #155): chords set a key, a note plays, and
  * you name its degree. After an answer the note settles on the tonic, and
  * the keyboard shows each step.
  */
@@ -246,7 +253,7 @@ export function DegreeQuiz() {
       degree === asked
         ? place
         : nearestPlace(tonic, degree, midiOf(question.note));
-    playShown(resolutionPlayback(tonic, from), () => degree);
+    playShown(resolutionPlayback(tonic, from, settings.scale), () => degree);
   }
 
   /**
@@ -276,7 +283,7 @@ export function DegreeQuiz() {
     setQuiz(answerDegree(quiz, degree));
     if (degree === asked) {
       playShown(
-        rightAnswerPlayback(tonic, place, settings.resolution),
+        rightAnswerPlayback(tonic, place, settings.resolution, settings.scale),
         () => asked,
       );
     }
@@ -287,6 +294,14 @@ export function DegreeQuiz() {
     setQuiz(state);
     setHeard(false);
     void play(questionEvents(state.question, state.withCadence));
+  }
+
+  /** A new scale group brings a new question, with its chords. */
+  function chooseScale(scale: DegreeScale) {
+    const state = changeScale(quiz, scale);
+    if (state === quiz) return;
+    setHeard(false);
+    setQuiz(state);
   }
 
   function toggle(degree: Degree) {
@@ -313,8 +328,8 @@ export function DegreeQuiz() {
     }
     switch (shortcut.kind) {
       case "degree": {
-        const { degree } = shortcut;
-        if (!heard || !settings.degrees.includes(degree)) return;
+        const degree = askedDegree(shortcut.degree, settings.degrees);
+        if (!heard || degree === null) return;
         if (lastResult) hear(degree);
         else answer(degree);
         break;
@@ -360,16 +375,18 @@ export function DegreeQuiz() {
         midiOf(placeNote(tonic, { degree: 1, octave })),
       )
     : [];
-  const keyName = `${displayNote(tonic)} major`;
+  const keyName = nameKey(tonic, settings.scale);
   // The path in words, in the result that's announced once, so a screen
   // reader doesn't speak over the notes a second time.
   const path =
     asked === 1
       ? "Already home."
-      : `Path to do: ${resolution(place)
+      : `Path to do: ${resolution(place, settings.scale)
           .map(({ degree }) => DEGREE_INFO[degree].syllable)
           .join(" → ")}.`;
   const total = degreeTotals(tally);
+  const more = settings.scale !== "major" && settings.scale !== "minor";
+  const askedRows = settings.degrees.map(statDegree);
 
   return (
     <section aria-labelledby="degrees-heading">
@@ -387,17 +404,60 @@ export function DegreeQuiz() {
         <summary>
           Settings{" "}
           <span className="settings-summary">
-            {settings.degrees.join(" ")} · {keySummary(settings.keyRotation)}
+            {scaleLabel(settings.scale)}{" "}
+            {settings.degrees.map((d) => DEGREE_INFO[d].number).join(" ")} ·{" "}
+            {keySummary(settings.keyRotation)}
           </span>
         </summary>
 
-        <fieldset className="segmented" disabled={busy}>
-          <legend>Degrees</legend>
+        <fieldset className="segmented scale-control" disabled={busy}>
+          <legend>Scale</legend>
+          <div className="segments">
+            {(["major", "minor"] as const).map((scale) => (
+              <label key={scale}>
+                <input
+                  type="radio"
+                  name="degree-scale"
+                  value={scale}
+                  checked={settings.scale === scale}
+                  onChange={() => chooseScale(scale)}
+                />
+                {scaleLabel(scale)}
+              </label>
+            ))}
+            <label className={more ? "segment-menu chosen" : "segment-menu"}>
+              <select
+                aria-label="More scales"
+                value={more ? settings.scale : ""}
+                onChange={(event) => {
+                  const chosen = MORE_SCALES.find(
+                    (s) => s === event.target.value,
+                  );
+                  if (chosen) chooseScale(chosen);
+                }}
+              >
+                <option value="" disabled hidden>
+                  More
+                </option>
+                {MORE_SCALES.map((scale) => (
+                  <option key={scale} value={scale}>
+                    {scaleLabel(scale)}
+                  </option>
+                ))}
+              </select>
+              <span className="segment-arrow" aria-hidden="true">
+                ▾
+              </span>
+            </label>
+          </div>
+          <p className="segmented-hint">
+            The chords set home; the scale gives the notes you can be asked.
+          </p>
           <div className="interval-chips" role="group" aria-label="Practise">
             <span className="chips-label" aria-hidden="true">
               Practise
             </span>
-            {DEGREES.map((degree) => {
+            {SCALE_DEGREES[settings.scale].map((degree) => {
               const checked = settings.degrees.includes(degree);
               return (
                 <label key={degree} className="chip">
@@ -568,13 +628,13 @@ export function DegreeQuiz() {
               onClick={() => (lastResult ? hear(degree) : answer(degree))}
               disabled={!heard}
               aria-pressed={lastResult?.chosen === degree}
-              aria-keyshortcuts={String(degree)}
+              aria-keyshortcuts={degreeKey(degree)}
             >
               <span
                 className={
                   lastResult ? "answer-label" : "answer-label before-answer"
                 }
-                data-key={String(degree)}
+                data-key={degreeKey(degree)}
               >
                 {lastResult && <PlayIcon />}
                 {degreeLabel(degree)}
@@ -652,12 +712,11 @@ export function DegreeQuiz() {
             </tr>
           </thead>
           <tbody>
-            {DEGREES.filter(
-              (degree) =>
-                settings.degrees.includes(degree) || tally[degree].answered,
+            {STAT_DEGREES.filter(
+              (degree) => askedRows.includes(degree) || tally[degree].answered,
             ).map((degree) => (
               <tr key={degree}>
-                <th scope="row">{degreeLabel(degree)}</th>
+                <th scope="row">{statLabel(degree)}</th>
                 <td>{tallyText(tally[degree])}</td>
               </tr>
             ))}

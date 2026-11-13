@@ -1,37 +1,197 @@
-import { Note } from "tonal";
-import { TONICS, pickOther, type Tonic } from "./intervals";
+import { Interval, Note, Scale as TonalScale } from "tonal";
+import {
+  SCALES,
+  SCALE_INFO,
+  TONICS,
+  pickOther,
+  type Scale,
+  type Tonic,
+} from "./intervals";
 
 /**
- * Scale degrees in a major key, for functional ear training (#153): a
- * cadence sets the key, then one note plays, and you name where it sits in
- * the key. 1 is the key's home note, the tonic.
+ * Scale degrees, for functional ear training (#153, #155): chords set a
+ * key, then one note plays, and you name where it sits in the key. 1 is
+ * the key's home note, the tonic.
  */
 
-export const DEGREES = [1, 2, 3, 4, 5, 6, 7] as const;
+/**
+ * Every degree a scale group can ask, low to high. The plain ones are
+ * numbers, as in a major key; the others are named for how they differ
+ * from it: "b3" is the lowered 3rd, "#4" the raised 4th. ♯4 and ♭5 are the
+ * same piano key, named as the group's scale spells it (fi in Lydian, se
+ * in Blues and Chromatic).
+ */
+export const ALL_DEGREES = [
+  1,
+  "b2",
+  2,
+  "b3",
+  3,
+  4,
+  "#4",
+  "b5",
+  5,
+  "b6",
+  6,
+  "b7",
+  7,
+] as const;
 
-export type Degree = (typeof DEGREES)[number];
+export type Degree = (typeof ALL_DEGREES)[number];
+
+/** The degrees of a major key, the plain ones. */
+export const DEGREES = [
+  1, 2, 3, 4, 5, 6, 7,
+] as const satisfies readonly Degree[];
 
 /**
  * Each degree's movable-do syllable (do is always the tonic, whatever the
- * key) and its interval above the tonic, which Tonal spells for the key.
+ * key or scale), its interval above the tonic, which Tonal spells for the
+ * key, and how its number is written.
  */
 export const DEGREE_INFO: Record<
   Degree,
-  { syllable: string; interval: string }
+  { syllable: string; interval: string; number: string }
 > = {
-  1: { syllable: "do", interval: "1P" },
-  2: { syllable: "re", interval: "2M" },
-  3: { syllable: "mi", interval: "3M" },
-  4: { syllable: "fa", interval: "4P" },
-  5: { syllable: "so", interval: "5P" },
-  6: { syllable: "la", interval: "6M" },
-  7: { syllable: "ti", interval: "7M" },
+  1: { syllable: "do", interval: "1P", number: "1" },
+  b2: { syllable: "ra", interval: "2m", number: "♭2" },
+  2: { syllable: "re", interval: "2M", number: "2" },
+  b3: { syllable: "me", interval: "3m", number: "♭3" },
+  3: { syllable: "mi", interval: "3M", number: "3" },
+  4: { syllable: "fa", interval: "4P", number: "4" },
+  "#4": { syllable: "fi", interval: "4A", number: "♯4" },
+  b5: { syllable: "se", interval: "5d", number: "♭5" },
+  5: { syllable: "so", interval: "5P", number: "5" },
+  b6: { syllable: "le", interval: "6m", number: "♭6" },
+  6: { syllable: "la", interval: "6M", number: "6" },
+  b7: { syllable: "te", interval: "7m", number: "♭7" },
+  7: { syllable: "ti", interval: "7M", number: "7" },
 };
 
-/** A degree's name on its answer: "7 ti". */
+/** A degree's name on its answer: "7 ti", "♭3 me". */
 export function degreeLabel(degree: Degree): string {
-  return `${degree} ${DEGREE_INFO[degree].syllable}`;
+  return `${DEGREE_INFO[degree].number} ${DEGREE_INFO[degree].syllable}`;
 }
+
+/** How many semitones a degree is above the tonic: 0 to 11. */
+export function semitones(degree: Degree): number {
+  return Interval.semitones(DEGREE_INFO[degree].interval) ?? 0;
+}
+
+/**
+ * The degree number on its own, without ♭ or ♯: what a number key gives,
+ * and how a degree is matched across scale groups (♭3 for 3).
+ */
+export function degreeNumber(degree: Degree): number {
+  return typeof degree === "number" ? degree : Number(degree.slice(1));
+}
+
+// --- Scale groups ------------------------------------------------------
+
+/**
+ * The scale groups the exercise can ask, as the interval exercise has
+ * them, except Locrian: its tonic chord is diminished, and no short chord
+ * pattern makes it sound like home, which every question depends on.
+ */
+export type DegreeScale = Exclude<Scale, "locrian">;
+
+export const DEGREE_SCALES = SCALES.filter(
+  (scale): scale is DegreeScale => scale !== "locrian",
+);
+
+/** The degree whose interval Tonal names `name` ("3m" is ♭3). */
+function degreeOfInterval(name: string): Degree {
+  const degree = ALL_DEGREES.find((d) => DEGREE_INFO[d].interval === name);
+  if (degree === undefined) throw new RangeError(`no degree for ${name}`);
+  return degree;
+}
+
+/**
+ * Each group's degrees, from Tonal's list of the scale's intervals: Minor
+ * is natural minor (1 2 ♭3 4 5 ♭6 ♭7), Chromatic all 12, Blues six.
+ */
+export const SCALE_DEGREES: Record<DegreeScale, readonly Degree[]> =
+  Object.fromEntries(
+    DEGREE_SCALES.map((scale): [DegreeScale, readonly Degree[]] => [
+      scale,
+      scaleIntervals(scale).map(degreeOfInterval),
+    ]),
+  ) as Record<DegreeScale, readonly Degree[]>;
+
+function scaleIntervals(scale: DegreeScale): string[] {
+  const { intervals } = TonalScale.get(SCALE_INFO[scale].tonal);
+  if (!intervals.length) throw new RangeError(`unknown scale: ${scale}`);
+  return intervals;
+}
+
+/** A group's name, as on the interval page: "Harmonic minor". */
+export function scaleLabel(scale: DegreeScale): string {
+  return SCALE_INFO[scale].label;
+}
+
+/**
+ * Whether a group's 3rd is minor: its key is then named and spelled as a
+ * minor key, and its chords are minor. Chromatic has both 3rds and counts
+ * as major, as its chords are.
+ */
+export function isMinorScale(scale: DegreeScale): boolean {
+  const degrees = SCALE_DEGREES[scale];
+  return degrees.includes("b3") && !degrees.includes(3);
+}
+
+/**
+ * The note that sets a group apart from Major or Minor, switched on when
+ * the group is chosen, so it's heard from the start (#155's review): with
+ * only do, me and so on, Dorian would sound just like Minor.
+ */
+export const OWN_DEGREES: Partial<Record<DegreeScale, readonly Degree[]>> = {
+  dorian: [6],
+  phrygian: ["b2"],
+  lydian: ["#4"],
+  mixolydian: ["b7"],
+  "harmonic-minor": [7],
+  "melodic-minor": [6, 7],
+  blues: ["b5"],
+};
+
+/** The tonic chord's notes in a group: 1, 3 or ♭3, and 5. */
+export function tonicChord(scale: DegreeScale): Degree[] {
+  return [1, isMinorScale(scale) ? "b3" : 3, 5];
+}
+
+/**
+ * The degrees to ask after switching from one group to another (#155):
+ * each degree that was on stays on if the new group has the same note
+ * (Blues' ♭5 is Chromatic's ♭5, Lydian's ♯4 is Chromatic's ♭5), or else
+ * the degree with the same number (3 mi becomes ♭3 me in Minor). Then the
+ * new group's own note is added. With fewer than two, the tonic chord
+ * joins them.
+ */
+export function switchDegrees(
+  degrees: readonly Degree[],
+  to: DegreeScale,
+): Degree[] {
+  const available = SCALE_DEGREES[to];
+  const kept = new Set<Degree>();
+  for (const degree of degrees) {
+    const samePitch = available.find((d) => semitones(d) === semitones(degree));
+    const sameNumber = available.filter(
+      (d) => degreeNumber(d) === degreeNumber(degree),
+    );
+    const match =
+      samePitch ?? (sameNumber.length === 1 ? sameNumber[0] : undefined);
+    if (match !== undefined) kept.add(match);
+  }
+  for (const degree of OWN_DEGREES[to] ?? []) kept.add(degree);
+  if (kept.size < MIN_DEGREES) {
+    // Too few left: the tonic chord, keeping the group's own note, which
+    // the switch is meant to bring in (Codex's review of #157).
+    for (const degree of tonicChord(to)) kept.add(degree);
+  }
+  return available.filter((d) => kept.has(d));
+}
+
+// --- Keys --------------------------------------------------------------
 
 /**
  * What a first session asks: the tonic chord's notes, do, mi and so. They
@@ -43,6 +203,83 @@ export const STARTING_DEGREES: readonly Degree[] = [1, 3, 5];
 
 /** At least two degrees are asked, or there would be nothing to tell apart. */
 export const MIN_DEGREES = 2;
+
+/** The major-key spelling of a tonic's piano key: "Db" for "C#". */
+export function majorSpelling(tonic: string): Tonic {
+  const chroma = Note.chroma(tonic);
+  const found = TONICS.find((t) => Note.chroma(t) === chroma);
+  if (found === undefined) throw new RangeError(`not a tonic: ${tonic}`);
+  return found;
+}
+
+/** The notes of a group's scale from a tonic, as pitch classes. */
+function scaleNotes(tonic: string, scale: DegreeScale): string[] {
+  return SCALE_DEGREES[scale].map((d) =>
+    Note.transpose(tonic, DEGREE_INFO[d].interval),
+  );
+}
+
+/** How many sharps and flats a scale's notes have; doubles count apart. */
+function accidentals(notes: readonly string[]): {
+  doubles: number;
+  all: number;
+} {
+  const acc = notes.map((n) => Note.get(n).acc);
+  return {
+    doubles: acc.filter((a) => a.length > 1).length,
+    all: acc.reduce((sum, a) => sum + a.length, 0),
+  };
+}
+
+/**
+ * A tonic spelled for a group (#155's review): of the two names a piano
+ * key can have (D♭ or C♯), the one whose scale needs the fewest double
+ * sharps or flats, then the fewest accidentals, then the major-key name.
+ * So C♯ minor rather than D♭ minor (B𝄫), A♭ harmonic minor rather than G♯
+ * (F𝄪), and every major key as before. Only Chromatic can't always avoid a
+ * double accidental, in E♭ and G♯.
+ */
+export function keyTonic(tonic: string, scale: DegreeScale): string {
+  const major = majorSpelling(tonic);
+  const other = Note.enharmonic(major);
+  const names = [major, other].filter(
+    (name, index, all) =>
+      /^[A-G][#b]?$/.test(name) &&
+      !["Cb", "Fb", "E#", "B#"].includes(name) &&
+      all.indexOf(name) === index,
+  );
+  const score = (name: string) => {
+    const { doubles, all } = accidentals(scaleNotes(name, scale));
+    return [doubles, all, name === major ? 0 : 1];
+  };
+  return names.reduce((best, name) => {
+    const [a, b] = [score(name), score(best)];
+    for (let i = 0; i < a.length; i++) {
+      if ((a[i] ?? 0) !== (b[i] ?? 0)) {
+        return (a[i] ?? 0) < (b[i] ?? 0) ? name : best;
+      }
+    }
+    return best;
+  });
+}
+
+/** "A dorian", "C♯ minor": a key's name, as the page shows it. */
+export function keyName(tonic: string, scale: DegreeScale): string {
+  return `${displayNote(tonic)} ${scaleLabel(scale).toLowerCase()}`;
+}
+
+/** "E♭" rather than "Eb", and 𝄪 and 𝄫 for doubles, for reading. */
+export function displayNote(name: string): string {
+  return (
+    name.charAt(0) +
+    name
+      .slice(1)
+      .replace(/##/g, "𝄪")
+      .replace(/bb/g, "𝄫")
+      .replace(/#/g, "♯")
+      .replace(/b/g, "♭")
+  );
+}
 
 /**
  * Which octave a note is in, against the tonic: -1 the octave below it, 0
@@ -58,10 +295,10 @@ export interface Place {
 }
 
 /**
- * Every note of the key's two octaves around the tonic: each degree in the
- * octave below it and the octave from it up. A question asks one of them,
- * in the question octave (`questionPlace`); a degree chosen to compare
- * plays wherever it's nearest.
+ * Every note of a major key's two octaves around the tonic: each degree
+ * in the octave below it and the octave from it up. A question asks one
+ * of them, in the question octave (`questionPlace`); a degree chosen to
+ * compare plays wherever it's nearest.
  */
 export const PLACES: readonly Place[] = ([-1, 0] as const).flatMap((octave) =>
   DEGREES.map((degree) => ({ degree, octave })),
@@ -69,10 +306,13 @@ export const PLACES: readonly Place[] = ([-1, 0] as const).flatMap((octave) =>
 
 /**
  * The tonic's own note: from G3 up to F♯4, so the octave below it and the
- * one above stay within the piano's samples.
+ * one above stay within the piano's samples. By the piano key, so C♯ and
+ * D♭ are both in octave 4.
  */
-export function tonicNote(tonic: Tonic): string {
-  return `${tonic}${TONICS.indexOf(tonic) < TONICS.indexOf("G") ? 4 : 3}`;
+export function tonicNote(tonic: string): string {
+  const chroma = Note.chroma(tonic);
+  if (chroma === undefined) throw new RangeError(`not a tonic: ${tonic}`);
+  return `${tonic}${chroma < 7 ? 4 : 3}`;
 }
 
 /** Moves a note by whole octaves. */
@@ -90,14 +330,14 @@ function byOctaves(note: string, octaves: number): string {
  * A note of the key, spelled for it: in F♯ major the 7th is E♯, not F.
  * `interval` is above the tonic, `octave` moves it by octaves.
  */
-export function keyNote(tonic: Tonic, interval: string, octave = 0): string {
+export function keyNote(tonic: string, interval: string, octave = 0): string {
   const note = Note.transpose(tonicNote(tonic), interval);
   if (!note) throw new RangeError(`can't spell ${interval} in ${tonic}`);
   return byOctaves(note, octave);
 }
 
 /** The note a degree has in an octave of the key. */
-export function placeNote(tonic: Tonic, place: Place): string {
+export function placeNote(tonic: string, place: Place): string {
   return keyNote(tonic, DEGREE_INFO[place.degree].interval, place.octave);
 }
 
@@ -108,18 +348,21 @@ export function midiOf(note: string): number {
   return midi;
 }
 
-/** The cadence's three voicings, by their top note: so, do or mi. */
+/** The chords' three voicings, by the first chord's top note: so, do or mi. */
 export const VOICINGS = [0, 1, 2] as const;
 
 export type Voicing = (typeof VOICINGS)[number];
 
-/** One question: the key, the note asked, and how the cadence is voiced. */
+/** One question: the key, the note asked, and how the chords are voiced. */
 export interface DegreeQuestion {
-  tonic: Tonic;
+  /** The tonic, spelled for the group: "C#" in C♯ minor. */
+  tonic: string;
   place: Place;
   /** The note, spelled for the key, e.g. "E#5". */
   note: string;
   voicing: Voicing;
+  /** The scale group asked; Major if not given. */
+  scale?: DegreeScale;
 }
 
 /** Calls `random` and checks it returned a number in [0, 1). */
@@ -152,7 +395,7 @@ export const QUESTION_LOW = "G3";
 export const QUESTION_HIGH = "F#4";
 
 /** Where a degree falls in the question octave, in a key. */
-export function questionPlace(tonic: Tonic, degree: Degree): Place {
+export function questionPlace(tonic: string, degree: Degree): Place {
   const above: Place = { degree, octave: 0 };
   return midiOf(placeNote(tonic, above)) > midiOf(QUESTION_HIGH)
     ? { degree, octave: -1 }
@@ -161,17 +404,18 @@ export function questionPlace(tonic: Tonic, degree: Degree): Place {
 
 /**
  * A question in the key: one of `degrees`, where it falls in the question
- * octave. The cadence voicing is picked at random, so its top note isn't
+ * octave. The chords' voicing is picked at random, so their top note isn't
  * always the same distance from the note. The degree asked just before
  * (`previous`) isn't asked again straight away, unless there are only two
  * to pick from: then a repeat is as likely as a change, so the answer
  * can't be worked out from the last one.
  */
 export function degreeQuestion(
-  tonic: Tonic,
+  tonic: string,
   degrees: readonly Degree[],
   random: () => number = Math.random,
   previous?: Degree,
+  scale: DegreeScale = "major",
 ): DegreeQuestion {
   if (degrees.length === 0) throw new RangeError("no degrees to ask");
   const choices =
@@ -185,10 +429,11 @@ export function degreeQuestion(
     place,
     note: placeNote(tonic, place),
     voicing: pick(VOICINGS, random),
+    scale,
   };
 }
 
-/** A new key at random, never the current one. */
+/** A new key at random, never the current one, by its major-key name. */
 export function otherTonic(
   current: Tonic | undefined,
   random: () => number = Math.random,
@@ -197,25 +442,40 @@ export function otherTonic(
 }
 
 /**
- * The path from a note to the nearest do, one scale step at a time, for
- * the learner to listen back to and sing: re, mi and fa step down to do
- * (fa mi re do); so, la and ti step up to the do above (so la ti do), as
- * most functional ear-training methods do. So is as near one do as the
- * other; going up through ti, the leading note, is the stronger pull. It's
- * a pattern to sing, not a claim about how each note must resolve: that
- * depends on the music around it. A do is already home: its path is
- * itself. Returns the places in order, starting with the note.
+ * The path from a note to the nearest do, one step of the group's scale
+ * at a time, for the learner to listen back to and sing: notes up to fa
+ * step down to do (fa mi re do); from so up, they step up to the do above
+ * (so la ti do), as most functional ear-training methods do. The tritone,
+ * halfway, goes the way it's spelled: an altered note leans in the
+ * direction it was altered, so ♯4 fi steps up through so and ♭5 se down
+ * through fa (#155). So
+ * is as near one do as the other; going up through ti, the leading note,
+ * is the stronger pull. The steps are the group's own notes (le te do in
+ * Minor, se so te do in Blues); Chromatic, where every note is a step,
+ * goes on through the major scale's. It's a pattern to sing, not a claim
+ * about how each note must resolve: that depends on the music around it.
+ * A do is already home: its path is itself. Returns the places in order,
+ * starting with the note.
  */
-export function resolution(place: Place): Place[] {
+export function resolution(
+  place: Place,
+  scale: DegreeScale = "major",
+): Place[] {
   const { degree, octave } = place;
   if (degree === 1) return [place];
-  if (degree <= 4) {
-    return DEGREES.filter((d) => d <= degree)
-      .reverse()
-      .map((d) => ({ degree: d, octave }));
+  const own = semitones(degree);
+  const steps = SCALE_DEGREES[scale === "chromatic" ? "major" : scale];
+  // ♯4 and ♭5 are as far from one do as the other: they go the way
+  // they're spelled, as altered notes lean (fi up to so, se down to fa).
+  const down = own < semitones("b5") || degree === "b5";
+  if (down) {
+    const below = steps.filter((d) => semitones(d) < own).reverse();
+    return [place, ...below.map((d) => ({ degree: d, octave }))];
   }
+  const above = steps.filter((d) => semitones(d) > own);
   return [
-    ...DEGREES.filter((d) => d >= degree).map((d) => ({ degree: d, octave })),
+    place,
+    ...above.map((d) => ({ degree: d, octave })),
     { degree: 1, octave: (octave + 1) as Octave },
   ];
 }
@@ -228,7 +488,7 @@ export function resolution(place: Place): Place[] {
  * the key's range will do, the do above included. On a tie, the lower one.
  */
 export function nearestPlace(
-  tonic: Tonic,
+  tonic: string,
   degree: Degree,
   midi: number,
 ): Place {
@@ -246,10 +506,32 @@ export function nearestPlace(
 /**
  * The lowest and highest notes a question in the key can use, its path to
  * do included, as MIDI: the do an octave below the tonic to the do above.
+ * The same in every group, as every path ends on a do.
  */
-export function keyRange(tonic: Tonic): { low: number; high: number } {
+export function keyRange(tonic: string): { low: number; high: number } {
   const midis = PLACES.flatMap((p) =>
     resolution(p).map((step) => midiOf(placeNote(tonic, step))),
   );
   return { low: Math.min(...midis), high: Math.max(...midis) };
+}
+
+// --- Stats -------------------------------------------------------------
+
+/**
+ * The stats keep one row per piano key above the tonic, whatever group
+ * asked it (#155), as the interval exercise keeps one per interval: ♯4 and
+ * ♭5 share theirs.
+ */
+export const STAT_DEGREES = ALL_DEGREES.filter((d) => d !== "#4");
+
+export type StatDegree = Exclude<Degree, "#4">;
+
+/** The stats row a degree's answers count in. */
+export function statDegree(degree: Degree): StatDegree {
+  return degree === "#4" ? "b5" : degree;
+}
+
+/** A stats row's name: "♭3 me", and "♯4/♭5 fi/se" for the tritone. */
+export function statLabel(degree: StatDegree): string {
+  return degree === "b5" ? "♯4/♭5 fi/se" : degreeLabel(degree);
 }

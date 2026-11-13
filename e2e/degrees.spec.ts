@@ -184,3 +184,65 @@ for (const width of [360, 320]) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+/** Opens the settings, if a narrow screen folded them. */
+async function openSettings(page: Page) {
+  const settings = page.locator("details.settings");
+  if ((await settings.getAttribute("open")) === null) {
+    await settings.locator("summary").click();
+  }
+}
+
+test("asks a minor key's degrees, answered with the letter keys (#155)", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/#/degrees");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Minor" }).check();
+  await expect(answers(page)).toHaveText(["1 do", "♭3 me", "5 so"]);
+  await expect(page.getByText("The chords set home;")).toBeVisible();
+
+  await page.getByRole("button", { name: "Play question" }).click();
+  await expect(answers(page).first()).toBeEnabled();
+  // E, under 3, answers ♭3, as it does a minor 3rd on the interval page.
+  await page.locator("body").press("e");
+  const result = page.locator("p.correct, p.wrong");
+  await expect(result).toContainText("♭3 me");
+  await expect(result).toContainText(" minor).");
+  await expect(page.getByTestId("totals")).toContainText("1 answered");
+
+  // Saved with the group.
+  await page.reload();
+  await expect(answers(page)).toHaveText(["1 do", "♭3 me", "5 so"]);
+  expect(errors).toEqual([]);
+});
+
+test("asks Chromatic's degrees from the More menu, on a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/#/degrees");
+  await openSettings(page);
+  await page
+    .getByRole("combobox", { name: "More scales" })
+    .selectOption("chromatic");
+  const chips = page
+    .getByRole("group", { name: "Practise" })
+    .getByRole("checkbox");
+  await expect(chips).toHaveCount(12);
+  for (const chip of await chips.all()) await chip.check();
+  await expect(answers(page)).toHaveCount(12);
+  await expect(answers(page).nth(6)).toHaveText("♭5 se");
+
+  await page.getByRole("button", { name: "Play question" }).click();
+  await answers(page).first().click();
+  await expect(page.locator("p.correct, p.wrong")).toContainText(
+    " chromatic).",
+  );
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

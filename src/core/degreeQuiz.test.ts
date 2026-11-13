@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS,
   answerDegree,
   changeDegreeSettings,
+  changeScale,
   degreeTotals,
   emptyTallies,
   fromSavedDegrees,
@@ -13,7 +14,8 @@ import {
   toggleDegree,
   type DegreeQuizState,
 } from "./degreeQuiz";
-import { STARTING_DEGREES } from "./degrees";
+import { Note } from "tonal";
+import { STARTING_DEGREES, keyTonic } from "./degrees";
 
 const fixed = (value: number) => () => value;
 
@@ -191,5 +193,121 @@ describe("saving", () => {
     expect(restored?.settings).toEqual(DEFAULT_SETTINGS);
     expect(restored?.tally[1]).toEqual({ answered: 4, correct: 4 });
     expect(restored?.tally[2]).toEqual({ answered: 0, correct: 0 });
+  });
+});
+
+// --- Scale groups (#155) ----------------------------------------------
+
+describe("changeScale", () => {
+  it("switches the degrees, respells the key and plays the chords", () => {
+    const start = startDegreeQuiz(fixed(0.1));
+    const tonic = start.question.tonic;
+    const state = changeScale(start, "minor", fixed(0.5));
+    expect(state.settings.scale).toBe("minor");
+    expect(state.settings.degrees).toEqual([1, "b3", 5]);
+    expect(Note.chroma(state.question.tonic)).toBe(Note.chroma(tonic));
+    expect(state.question.tonic).toBe(keyTonic(tonic, "minor"));
+    expect(state.question.scale).toBe("minor");
+    expect(state.settings.degrees).toContain(state.question.place.degree);
+    expect(state.withCadence).toBe(true);
+    expect(state.lastResult).toBeNull();
+    expect(state.inKey).toBe(1);
+  });
+
+  it("plays the chords even when they're set for new keys only", () => {
+    let state = changeDegreeSettings(startDegreeQuiz(fixed(0.1)), {
+      cadence: "key-change",
+      keyRotation: "manual",
+    });
+    state = nextDegreeQuestion(answerRight(state), fixed(0.3));
+    expect(state.withCadence).toBe(false);
+    expect(changeScale(state, "dorian").withCadence).toBe(true);
+  });
+
+  it("does nothing when the group stays the same", () => {
+    const state = startDegreeQuiz(fixed(0.1));
+    expect(changeScale(state, "major")).toBe(state);
+  });
+
+  it("keeps asking the group, in keys spelled for it", () => {
+    let state = changeScale(startDegreeQuiz(fixed(0.1)), "blues", fixed(0.4));
+    for (const value of [0.1, 0.35, 0.6, 0.85]) {
+      state = nextDegreeQuestion(answerRight(state), fixed(value));
+      expect(state.question.scale).toBe("blues");
+      expect(state.settings.degrees).toContain(state.question.place.degree);
+      expect(state.question.tonic).toBe(
+        keyTonic(state.question.tonic, "blues"),
+      );
+    }
+  });
+
+  it("switches degrees within the group", () => {
+    const state = changeScale(startDegreeQuiz(fixed(0.1)), "minor", fixed(0.5));
+    expect(toggleDegree(state, "b7").settings.degrees).toEqual([
+      1,
+      "b3",
+      5,
+      "b7",
+    ]);
+  });
+});
+
+describe("stats across groups", () => {
+  it("counts ♯4 in the ♭5 row", () => {
+    let state = changeScale(startDegreeQuiz(fixed(0.1)), "lydian", fixed(0.5));
+    state = {
+      ...state,
+      question: { ...state.question, place: { degree: "#4", octave: 0 } },
+    };
+    state = answerDegree(state, "#4");
+    expect(state.tally.b5).toEqual({ answered: 1, correct: 1 });
+    expect(degreeTotals(state.tally)).toEqual({ answered: 1, correct: 1 });
+  });
+
+  it("keeps one row per pitch", () => {
+    expect(Object.keys(emptyTallies())).toHaveLength(12);
+  });
+});
+
+describe("saving a group", () => {
+  it("restores the group and its degrees", () => {
+    let state = changeScale(startDegreeQuiz(fixed(0.1)), "dorian", fixed(0.5));
+    state = answerRight(state);
+    const restored = fromSavedDegrees(
+      JSON.parse(JSON.stringify(toSavedDegrees(state))),
+      fixed(0.7),
+    );
+    expect(restored?.settings).toEqual(state.settings);
+    expect(restored?.tally).toEqual(state.tally);
+    expect(restored?.question.scale).toBe("dorian");
+  });
+
+  it("reads a save from before groups as Major", () => {
+    const restored = fromSavedDegrees({
+      version: 1,
+      settings: { degrees: [1, 3, 5, 7], keyRotation: 5 },
+      tally: { 7: { answered: 3, correct: 2 } },
+    });
+    expect(restored?.settings.scale).toBe("major");
+    expect(restored?.settings.degrees).toEqual([1, 3, 5, 7]);
+    expect(restored?.tally[7]).toEqual({ answered: 3, correct: 2 });
+  });
+
+  it("drops degrees the group doesn't have, and unknown groups", () => {
+    const minor = fromSavedDegrees({
+      version: 1,
+      settings: { scale: "minor", degrees: [1, 3, "b3", "b7"] },
+    });
+    expect(minor?.settings.degrees).toEqual([1, "b3", "b7"]);
+    const unknown = fromSavedDegrees({
+      version: 1,
+      settings: { scale: "locrian", degrees: [1, 3, 5] },
+    });
+    expect(unknown?.settings.scale).toBe("major");
+    const few = fromSavedDegrees({
+      version: 1,
+      settings: { scale: "lydian", degrees: [1] },
+    });
+    expect(few?.settings.degrees).toEqual([1, 3, "#4", 5]);
   });
 });

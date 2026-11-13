@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Note } from "tonal";
 import {
+  PEDAL,
   CHORD_SPACING,
   CHORD_VELOCITY,
   LAST_CHORD_DURATION,
@@ -16,7 +17,20 @@ import {
   rightAnswerPlayback,
   shownName,
 } from "./degreeSchedule";
-import { VOICINGS, placeNote, type DegreeQuestion } from "./degrees";
+import {
+  ALL_DEGREES,
+  DEGREE_SCALES,
+  SCALE_DEGREES,
+  VOICINGS,
+  degreeNumber,
+  isMinorScale,
+  keyTonic,
+  placeNote,
+  semitones,
+  type Degree,
+  type DegreeQuestion,
+  type DegreeScale,
+} from "./degrees";
 import { TONICS } from "./intervals";
 
 const question: DegreeQuestion = {
@@ -247,5 +261,169 @@ describe("comparisonPlayback", () => {
       "do",
     ]);
     expect(chosenSteps).toBe(3);
+  });
+});
+
+// --- Every scale group's chords (#155) --------------------------------
+
+describe("cadenceEvents in every group", () => {
+  /** Each chord's notes as degrees of the key, bass first. */
+  function chordDegrees(scale: DegreeScale, tonic = "C"): Degree[][] {
+    const key = keyTonic(tonic, scale);
+    const byChroma = new Map(
+      ALL_DEGREES.filter((d) => d !== "#4" || scale === "lydian")
+        .filter((d) => d !== "b5" || scale !== "lydian")
+        .map((d) => [Note.chroma(placeNote(key, { degree: d, octave: 0 })), d]),
+    );
+    return chords(cadenceEvents({ tonic: key, voicing: 0, scale })).map(
+      (chord) => chord.map((n) => byChroma.get(Note.chroma(n)) ?? 1),
+    );
+  }
+
+  it("plays each group's progression", () => {
+    const upper = (scale: DegreeScale) =>
+      chordDegrees(scale).map((chord) => new Set(chord.slice(1)));
+    const set = (...degrees: Degree[]) => new Set(degrees);
+    expect(upper("minor")).toEqual([
+      set(1, "b3", 5),
+      set(4, "b6", 1),
+      set(7, 4, 5),
+      set(1, "b3", 5),
+    ]);
+    expect(upper("melodic-minor")[1]).toEqual(set(4, 6, 1));
+    expect(upper("mixolydian")).toEqual([
+      set(1, 3, 5),
+      set("b7", 2, 4),
+      set(4, 6, 1),
+      set(1, 3, 5),
+    ]);
+    expect(upper("dorian")).toEqual([
+      set(1, "b3", 5),
+      set(4, 6, 1),
+      set(1, "b3", 5),
+    ]);
+    expect(upper("lydian")).toEqual([
+      set(1, 3, 5),
+      set(2, "#4", 6),
+      set(1, 3, 5),
+    ]);
+    expect(upper("phrygian")).toEqual([
+      set(1, "b3", 5),
+      set("b2", 4, "b6"),
+      set("b7", "b2", 4),
+      set(1, "b3", 5),
+    ]);
+    for (const scale of ["chromatic", "major-pentatonic"] as const) {
+      expect(upper(scale)).toEqual(upper("major"));
+    }
+    for (const scale of [
+      "harmonic-minor",
+      "minor-pentatonic",
+      "blues",
+    ] as const) {
+      expect(upper(scale)).toEqual(upper("minor"));
+    }
+  });
+
+  it("holds do in the bass under every chord of the modes", () => {
+    for (const scale of DEGREE_SCALES) {
+      const bass = chordDegrees(scale).map((chord) => chord[0]);
+      const modal = ["dorian", "phrygian", "lydian", "mixolydian"].includes(
+        scale,
+      );
+      expect(PEDAL.has(scale)).toBe(modal);
+      if (modal) expect(new Set(bass)).toEqual(new Set([1]));
+      else expect(bass).toEqual([1, 4, 5, 1]);
+    }
+  });
+
+  it("never plays another version of an answer, but the minor V7's ti", () => {
+    for (const scale of DEGREE_SCALES) {
+      const answers = SCALE_DEGREES[scale];
+      for (const tonic of TONICS) {
+        for (const chord of chordDegrees(scale, tonic)) {
+          for (const degree of chord) {
+            const clash =
+              !answers.includes(degree) &&
+              answers.some(
+                (a) =>
+                  a !== degree &&
+                  semitones(a) !== semitones(degree) &&
+                  degreeNumber(a) === degreeNumber(degree),
+              );
+            const leadingNote = degree === 7 && isMinorScale(scale);
+            expect(
+              clash && !leadingNote,
+              `${degree} in ${tonic} ${scale}`,
+            ).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it("lasts five beats in every group, so the note comes at one moment", () => {
+    for (const scale of DEGREE_SCALES) {
+      const events = cadenceEvents({ tonic: "C", voicing: 1, scale });
+      const end = Math.max(...events.map((e) => e.time + e.duration));
+      expect(end).toBeCloseTo(3 * CHORD_SPACING + LAST_CHORD_DURATION);
+      expect(Math.max(...events.map((e) => e.time))).toBeCloseTo(
+        3 * CHORD_SPACING,
+      );
+    }
+    expect([
+      ...new Set(
+        cadenceEvents({ tonic: "C", voicing: 0, scale: "dorian" }).map(
+          (e) => e.time,
+        ),
+      ),
+    ]).toEqual([0, CHORD_SPACING, 3 * CHORD_SPACING]);
+  });
+
+  it("moves the upper voices by small steps, in every group and key", () => {
+    for (const scale of DEGREE_SCALES) {
+      for (const tonic of TONICS) {
+        for (const voicing of VOICINGS) {
+          const upper = chords(
+            cadenceEvents({ tonic: keyTonic(tonic, scale), voicing, scale }),
+          ).map((chord) => chord.slice(1).map((n) => Note.midi(n) ?? 0));
+          for (let i = 1; i < upper.length; i++) {
+            upper[i]?.forEach((midi, voice) => {
+              const before = upper[i - 1]?.[voice] ?? midi;
+              expect(Math.abs(midi - before)).toBeLessThanOrEqual(2);
+            });
+          }
+        }
+      }
+    }
+  });
+});
+
+describe("paths in other groups", () => {
+  it("follow the question's group", () => {
+    const minor: DegreeQuestion = {
+      tonic: "A",
+      place: { degree: "b6", octave: 0 },
+      note: "F4",
+      voicing: 0,
+      scale: "minor",
+    };
+    const names = (playback: { events: { note: string }[] }) =>
+      playback.events.map((e) => e.note);
+    expect(names(resolutionPlayback("A", minor.place, "minor"))).toEqual([
+      "F4",
+      "G4",
+      "A4",
+    ]);
+    expect(names(rightAnswerPlayback("A", minor.place, true, "minor"))).toEqual(
+      ["F4", "F4", "G4", "A4"],
+    );
+    const compared = comparisonPlayback(minor, "b7");
+    expect(names(compared).slice(compared.chosenSteps)).toEqual([
+      "F4",
+      "G4",
+      "A4",
+    ]);
+    expect(shownName({ degree: "b6" })).toBe("le");
   });
 });

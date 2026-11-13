@@ -102,17 +102,56 @@ const DEGREE_OTHER_KEYS: Record<string, DegreeShortcut> = {
 };
 
 /**
+ * The keys for degrees (#155), as for intervals: the number row or pad
+ * gives the plain degree (1 to 7), and the letter just below a number its
+ * lowered one: W ♭2, E ♭3, T ♭5, Y ♭6, U ♭7. T is also ♯4, the same piano
+ * key, in the groups that name it so (Lydian).
+ */
+const DEGREE_LETTERS: Record<string, Degree> = {
+  KeyW: "b2",
+  KeyE: "b3",
+  KeyT: "b5",
+  KeyY: "b6",
+  KeyU: "b7",
+};
+
+/** The key shown on a degree's answer, and its `aria-keyshortcuts`. */
+export function degreeKey(degree: Degree): string {
+  if (typeof degree === "number") return String(degree);
+  if (degree === "#4") return "T";
+  const code = Object.keys(DEGREE_LETTERS).find(
+    (c) => DEGREE_LETTERS[c] === degree,
+  );
+  return code ? code.slice(3) : "";
+}
+
+/**
+ * The degree a key gives among the ones being asked: T is ♭5, or ♯4 where
+ * the group has that instead. Null if it isn't asked.
+ */
+export function askedDegree(
+  degree: Degree,
+  asked: readonly Degree[],
+): Degree | null {
+  if (asked.includes(degree)) return degree;
+  if (degree === "b5" && asked.includes("#4")) return "#4";
+  return null;
+}
+
+/**
  * The scale-degree exercise's shortcut for a key press, or null: the
- * number row or pad gives the degree (1 to 7), the other keys as in the
- * interval exercise, N plays the note alone and P the path to do. The same
- * keys are left to the browser and don't repeat, as there.
+ * number row or pad gives the degree (1 to 7), the letters below the
+ * lowered ones, the other keys as in the interval exercise, N plays the
+ * note alone and P the path to do. The same keys are left to the browser
+ * and don't repeat, as there.
  */
 export function degreeShortcutFor(press: KeyPress): DegreeShortcut | null {
   if (press.ctrlKey || press.metaKey || press.altKey || press.repeat) {
     return null;
   }
   const digit = /^(?:Digit|Numpad)([1-7])$/.exec(press.code)?.[1];
-  const degree = DEGREES.find((d) => String(d) === digit);
+  const degree =
+    DEGREES.find((d) => String(d) === digit) ?? DEGREE_LETTERS[press.code];
   if (degree !== undefined) return { kind: "degree", degree };
   return DEGREE_OTHER_KEYS[press.code] ?? null;
 }

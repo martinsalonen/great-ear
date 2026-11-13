@@ -1,11 +1,19 @@
 import {
-  DEGREES,
+  DEGREE_SCALES,
   MIN_DEGREES,
+  SCALE_DEGREES,
   STARTING_DEGREES,
+  STAT_DEGREES,
   degreeQuestion,
+  keyTonic,
+  majorSpelling,
   otherTonic,
+  statDegree,
+  switchDegrees,
   type Degree,
   type DegreeQuestion,
+  type DegreeScale,
+  type StatDegree,
 } from "./degrees";
 import { ROTATIONS, type Rotation } from "./quiz";
 
@@ -20,7 +28,9 @@ export const CADENCE_WHEN = ["every", "key-change"] as const;
 export type CadenceWhen = (typeof CADENCE_WHEN)[number];
 
 export interface DegreeSettings {
-  /** The degrees asked, in order, at least MIN_DEGREES. */
+  /** The scale group asked (#155). */
+  scale: DegreeScale;
+  /** The group's degrees asked, in order, at least MIN_DEGREES. */
   degrees: readonly Degree[];
   /** How often the key changes by itself: "manual" never, as for roots. */
   keyRotation: Rotation;
@@ -30,6 +40,7 @@ export interface DegreeSettings {
 }
 
 export const DEFAULT_SETTINGS: DegreeSettings = {
+  scale: "major",
   degrees: STARTING_DEGREES,
   keyRotation: 1,
   cadence: "every",
@@ -41,7 +52,13 @@ export interface DegreeTally {
   correct: number;
 }
 
-export type DegreeTallies = Record<Degree, DegreeTally>;
+/**
+ * One row per piano key above the tonic, whatever group asked it. ♯4 has
+ * no row of its own: its answers count in ♭5's (`statDegree`).
+ */
+export type DegreeTallies = Record<StatDegree, DegreeTally> & {
+  readonly "#4"?: undefined;
+};
 
 export interface DegreeResult {
   chosen: Degree;
@@ -61,9 +78,21 @@ export interface DegreeQuizState {
 }
 
 export function emptyTallies(): DegreeTallies {
-  return Object.fromEntries(
-    DEGREES.map((degree) => [degree, { answered: 0, correct: 0 }]),
-  ) as DegreeTallies;
+  const tallies: Partial<Record<StatDegree, DegreeTally>> = {};
+  for (const degree of STAT_DEGREES) {
+    tallies[degree] = { answered: 0, correct: 0 };
+  }
+  return tallies as DegreeTallies;
+}
+
+/** A new key for the group, never the current one, spelled for it. */
+function newKey(
+  current: string | undefined,
+  scale: DegreeScale,
+  random: () => number,
+): string {
+  const from = current === undefined ? undefined : majorSpelling(current);
+  return keyTonic(otherTonic(from, random), scale);
 }
 
 /** The first question, in a random key, always with its cadence. */
@@ -72,10 +101,11 @@ export function startDegreeQuiz(
   settings: DegreeSettings = DEFAULT_SETTINGS,
   tally: DegreeTallies = emptyTallies(),
 ): DegreeQuizState {
-  const tonic = otherTonic(undefined, random);
+  const { scale, degrees } = settings;
+  const tonic = newKey(undefined, scale, random);
   return {
     settings,
-    question: degreeQuestion(tonic, settings.degrees, random),
+    question: degreeQuestion(tonic, degrees, random, undefined, scale),
     withCadence: true,
     inKey: 1,
     lastResult: null,
@@ -94,13 +124,14 @@ export function answerDegree(
   if (state.lastResult) return state;
   const asked = state.question.place.degree;
   const correct = chosen === asked;
-  const before = state.tally[asked];
+  const row = statDegree(asked);
+  const before = state.tally[row];
   return {
     ...state,
     lastResult: { chosen, correct },
     tally: {
       ...state.tally,
-      [asked]: {
+      [row]: {
         answered: before.answered + 1,
         correct: before.correct + (correct ? 1 : 0),
       },
@@ -118,9 +149,11 @@ export function nextDegreeQuestion(
   random: () => number = Math.random,
 ): DegreeQuizState {
   const { settings, question, inKey } = state;
-  const { keyRotation } = settings;
-  const newKey = keyRotation !== "manual" && inKey >= keyRotation;
-  const tonic = newKey ? otherTonic(question.tonic, random) : question.tonic;
+  const { keyRotation, scale } = settings;
+  const changeKey = keyRotation !== "manual" && inKey >= keyRotation;
+  const tonic = changeKey
+    ? newKey(question.tonic, scale, random)
+    : question.tonic;
   return {
     ...state,
     question: degreeQuestion(
@@ -128,9 +161,10 @@ export function nextDegreeQuestion(
       settings.degrees,
       random,
       question.place.degree,
+      scale,
     ),
-    withCadence: newKey || settings.cadence === "every",
-    inKey: newKey ? 1 : inKey + 1,
+    withCadence: changeKey || settings.cadence === "every",
+    inKey: changeKey ? 1 : inKey + 1,
     lastResult: null,
   };
 }
@@ -145,10 +179,10 @@ export function toggleDegree(
   degree: Degree,
   random: () => number = Math.random,
 ): DegreeQuizState {
-  const { degrees } = state.settings;
+  const { degrees, scale } = state.settings;
   const on = degrees.includes(degree);
   if (on && degrees.length <= MIN_DEGREES) return state;
-  const next = DEGREES.filter((d) =>
+  const next = SCALE_DEGREES[scale].filter((d) =>
     d === degree ? !on : degrees.includes(d),
   );
   const settings = { ...state.settings, degrees: next };
@@ -157,15 +191,46 @@ export function toggleDegree(
   return {
     ...state,
     settings,
-    question: degreeQuestion(state.question.tonic, next, random),
+    question: degreeQuestion(
+      state.question.tonic,
+      next,
+      random,
+      undefined,
+      scale,
+    ),
     withCadence: true,
+  };
+}
+
+/**
+ * Switches the scale group (#155). The degrees carry over as far as the
+ * new group has them, with its own note added (`switchDegrees`). The key
+ * stays on the same piano key, spelled for the group, and a new question
+ * comes with its chords, which change with the group, whatever the chords
+ * setting says.
+ */
+export function changeScale(
+  state: DegreeQuizState,
+  scale: DegreeScale,
+  random: () => number = Math.random,
+): DegreeQuizState {
+  if (scale === state.settings.scale) return state;
+  const degrees = switchDegrees(state.settings.degrees, scale);
+  const tonic = keyTonic(state.question.tonic, scale);
+  return {
+    ...state,
+    settings: { ...state.settings, scale, degrees },
+    question: degreeQuestion(tonic, degrees, random, undefined, scale),
+    withCadence: true,
+    inKey: 1,
+    lastResult: null,
   };
 }
 
 /** Changes the other settings; each takes effect from the next question. */
 export function changeDegreeSettings(
   state: DegreeQuizState,
-  change: Partial<Omit<DegreeSettings, "degrees">>,
+  change: Partial<Omit<DegreeSettings, "degrees" | "scale">>,
 ): DegreeQuizState {
   return { ...state, settings: { ...state.settings, ...change } };
 }
@@ -176,7 +241,7 @@ export function resetDegreeTally(state: DegreeQuizState): DegreeQuizState {
 
 /** All answers together. */
 export function degreeTotals(tally: DegreeTallies): DegreeTally {
-  return DEGREES.reduce(
+  return STAT_DEGREES.reduce(
     (sum, degree) => ({
       answered: sum.answered + tally[degree].answered,
       correct: sum.correct + tally[degree].correct,
@@ -192,7 +257,9 @@ export function degreeTotals(tally: DegreeTallies): DegreeTally {
  * key, so the interval exercise's save is untouched. The key and question
  * aren't saved: a visit starts in a new key. The version says how to read
  * it; fields a later version adds are ignored by this one, and missing or
- * broken ones fall back to their defaults.
+ * broken ones fall back to their defaults. Saves from before #155 have no
+ * scale group and count as Major, and their stats are its rows 1 to 7, so
+ * the version stays 1.
  */
 export interface SavedDegrees {
   version: 1;
@@ -233,15 +300,24 @@ export function fromSavedDegrees(
   if (field(data, "version") !== SAVED_DEGREES_VERSION) return null;
   const saved = field(data, "settings");
 
+  const savedScale = field(saved, "scale");
+  const scale =
+    DEGREE_SCALES.find((s) => s === savedScale) ?? DEFAULT_SETTINGS.scale;
   const listed = field(saved, "degrees");
   const degrees = Array.isArray(listed)
-    ? DEGREES.filter((d) => listed.includes(d))
+    ? SCALE_DEGREES[scale].filter((d) => listed.includes(d))
     : [];
   const rotation = field(saved, "keyRotation");
   const cadence = field(saved, "cadence");
   const resolution = field(saved, "resolution");
   const settings: DegreeSettings = {
-    degrees: degrees.length >= MIN_DEGREES ? degrees : STARTING_DEGREES,
+    scale,
+    degrees:
+      degrees.length >= MIN_DEGREES
+        ? degrees
+        : scale === DEFAULT_SETTINGS.scale
+          ? STARTING_DEGREES
+          : switchDegrees(STARTING_DEGREES, scale),
     keyRotation:
       ROTATIONS.find((r) => r === rotation) ?? DEFAULT_SETTINGS.keyRotation,
     cadence:
@@ -254,7 +330,7 @@ export function fromSavedDegrees(
 
   const savedTally = field(data, "tally");
   const tally = emptyTallies();
-  for (const degree of DEGREES) {
+  for (const degree of STAT_DEGREES) {
     const entry = field(savedTally, String(degree));
     const answered = count(field(entry, "answered"));
     const correct = Math.min(count(field(entry, "correct")), answered);

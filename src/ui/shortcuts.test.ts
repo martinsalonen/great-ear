@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ALL_INTERVALS } from "../core/intervals";
 import {
+  askedDegree,
+  degreeKey,
   degreeShortcutFor,
   keyLabel,
   shortcutFor,
@@ -124,11 +126,44 @@ describe("degreeShortcutFor", () => {
     expect(degreeShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
     expect(degreeShortcutFor(press("Space"))).toEqual({ kind: "next" });
     expect(degreeShortcutFor(press("Enter"))).toEqual({ kind: "next" });
-    expect(degreeShortcutFor(press("KeyE"))).toBeNull();
+    expect(degreeShortcutFor(press("KeyR"))).toBeNull();
   });
 
   it("leaves modified and repeating keys alone", () => {
     expect(degreeShortcutFor(press("Digit1", { metaKey: true }))).toBeNull();
     expect(degreeShortcutFor(press("Digit1", { repeat: true }))).toBeNull();
+  });
+});
+
+describe("degree letters (#155)", () => {
+  it("gives the lowered degrees on the letters below the numbers", () => {
+    const letters = {
+      KeyW: "b2",
+      KeyE: "b3",
+      KeyT: "b5",
+      KeyY: "b6",
+      KeyU: "b7",
+    };
+    for (const [code, degree] of Object.entries(letters)) {
+      expect(degreeShortcutFor(press(code))).toEqual({
+        kind: "degree",
+        degree,
+      });
+    }
+  });
+
+  it("shows each degree's key on its answer", () => {
+    expect(degreeKey(3)).toBe("3");
+    expect(degreeKey("b3")).toBe("E");
+    expect(degreeKey("b5")).toBe("T");
+    expect(degreeKey("#4")).toBe("T");
+    expect(degreeKey("b7")).toBe("U");
+  });
+
+  it("answers ♯4 with T where the group names it so", () => {
+    expect(askedDegree("b5", [1, "#4", 5])).toBe("#4");
+    expect(askedDegree("b5", [1, "b5", 5])).toBe("b5");
+    expect(askedDegree("b3", [1, 3, 5])).toBeNull();
+    expect(askedDegree(3, [1, 3, 5])).toBe(3);
   });
 });
