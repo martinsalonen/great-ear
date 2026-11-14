@@ -10,6 +10,9 @@ const KEY = "ear-trainer:intervals";
 /** The scale-degree exercise's save (src/core/degreeQuiz.ts), kept apart. */
 export const DEGREES_KEY = "ear-trainer:degrees";
 
+/** The chords exercise's save (src/core/chordQuiz.ts), kept apart. */
+export const CHORDS_KEY = "ear-trainer:chords";
+
 /** What was saved, as stored, or undefined if nothing usable was. */
 export function loadSaved(key = KEY): unknown {
   try {

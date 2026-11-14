@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ALL_INTERVALS } from "../core/intervals";
 import {
   askedDegree,
+  chordShortcutFor,
   degreeKey,
   degreeShortcutFor,
   keyLabel,
@@ -165,5 +166,23 @@ describe("degree letters (#155)", () => {
     expect(askedDegree("b5", [1, "b5", 5])).toBe("b5");
     expect(askedDegree("b3", [1, 3, 5])).toBeNull();
     expect(askedDegree(3, [1, 3, 5])).toBe(3);
+  });
+});
+
+describe("chordShortcutFor (#161)", () => {
+  it("answers with 1 to 5, plays with A, compares with C", () => {
+    expect(chordShortcutFor(press("Digit1"))).toEqual({
+      kind: "answer",
+      index: 0,
+    });
+    expect(chordShortcutFor(press("Numpad5"))).toEqual({
+      kind: "answer",
+      index: 4,
+    });
+    expect(chordShortcutFor(press("Digit6"))).toBeNull();
+    expect(chordShortcutFor(press("KeyA"))).toEqual({ kind: "play" });
+    expect(chordShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
+    expect(chordShortcutFor(press("Space"))).toEqual({ kind: "next" });
+    expect(chordShortcutFor(press("Digit1", { metaKey: true }))).toBeNull();
   });
 });

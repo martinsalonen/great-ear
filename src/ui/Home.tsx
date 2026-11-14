@@ -19,6 +19,7 @@ const EXERCISES: Exercise[] = [
     title: "Chords",
     description:
       "Hear a chord and name its quality: major, minor, diminished and more.",
+    href: ROUTE_HASHES.chords,
   },
   {
     title: "Chord progressions",

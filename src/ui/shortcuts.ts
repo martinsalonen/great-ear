@@ -155,3 +155,31 @@ export function degreeShortcutFor(press: KeyPress): DegreeShortcut | null {
   if (degree !== undefined) return { kind: "degree", degree };
   return DEGREE_OTHER_KEYS[press.code] ?? null;
 }
+
+/** What a key asks the chords exercise to do (#161). */
+export type ChordShortcut =
+  | { kind: "answer"; index: number }
+  | { kind: "play" }
+  | { kind: "next" }
+  | { kind: "compare" };
+
+const CHORD_OTHER_KEYS: Record<string, ChordShortcut> = {
+  KeyA: { kind: "play" },
+  Space: { kind: "next" },
+  Enter: { kind: "next" },
+  NumpadEnter: { kind: "next" },
+  KeyC: { kind: "compare" },
+};
+
+/**
+ * The chords exercise's shortcut for a key press, or null: number keys 1
+ * to 5 answer in the buttons' order, the others as on the interval page.
+ */
+export function chordShortcutFor(press: KeyPress): ChordShortcut | null {
+  if (press.ctrlKey || press.metaKey || press.altKey || press.repeat) {
+    return null;
+  }
+  const digit = /^(?:Digit|Numpad)([1-5])$/.exec(press.code)?.[1];
+  if (digit) return { kind: "answer", index: Number(digit) - 1 };
+  return CHORD_OTHER_KEYS[press.code] ?? null;
+}

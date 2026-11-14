@@ -23,7 +23,7 @@ describe("parseRoute", () => {
   });
 
   it("falls back to the home page for anything unknown", () => {
-    expect(parseRoute("#/chords")).toBe("home");
+    expect(parseRoute("#/progressions")).toBe("home");
     expect(parseRoute("#/Intervals")).toBe("home");
     expect(parseRoute("#intervals")).toBe("home");
   });

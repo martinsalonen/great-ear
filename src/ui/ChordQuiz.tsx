@@ -1,0 +1,771 @@
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  CHORD_DRILLS,
+  INTRODUCED_AFTER,
+  chordPlaceOf,
+  finalChordPlace,
+  finalChordStep,
+  lastChordStep,
+  newestStillNeeded,
+  nextChordLevel,
+  previousChordLevel,
+  towardsMoveOn,
+  type ChordLevel,
+  type ChordStepProgress,
+} from "../core/chordProgress";
+import {
+  answerChord,
+  changeChordGroup,
+  changeChordSettings,
+  chordTotals,
+  currentChordLevel,
+  currentChordStep,
+  fromSavedChords,
+  nextChordQuestion,
+  resetChordTally,
+  setChordProgressive,
+  startChordCourse,
+  stepChordBy,
+  toSavedChords,
+  toggleChord,
+  toggleInversion,
+  MIN_CHORDS,
+  type ChordQuizState,
+  type ChordTally,
+} from "../core/chordQuiz";
+import {
+  comparisonEvents,
+  endOf,
+  introEvents,
+  qualityEvents,
+  questionEvents,
+  rightAnswerEvents,
+} from "../core/chordSchedule";
+import {
+  CHORD_GROUPS,
+  CHORD_OCTAVES,
+  GROUP_LABELS,
+  GROUP_QUALITIES,
+  INVERSIONS,
+  INVERSION_LABELS,
+  MORE_GROUPS,
+  QUALITY_INFO,
+  qualityIntervals,
+  chordSymbol,
+  differenceText,
+  notesText,
+  questionNotes,
+  type ChordQuality,
+  type ChordSound,
+} from "../core/chords";
+import {
+  NEWEST_ANSWERS,
+  RIGHT_POINTS,
+  TO_MOVE_UP,
+  WRONG_POINTS,
+} from "../core/progress";
+import { ROTATIONS, type Rotation } from "../core/quiz";
+import type { NoteEvent } from "../core/schedule";
+import { accuracy } from "../core/stats";
+import { audioModule } from "./audioModule";
+import { CourseBar, Segmented } from "./course";
+import { chordShortcutFor } from "./shortcuts";
+import {
+  CHORDS_KEY,
+  loadPreference,
+  loadSaved,
+  save,
+  savePreference,
+} from "./storage";
+
+/** Whether the settings were left open, on this device. */
+const SETTINGS_OPEN = "chords-settings-open";
+
+type PianoStatus = "idle" | "loading" | "ready" | "error";
+
+const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
+  { value: "free", label: "Free" },
+  { value: "progressive", label: "Progressive" },
+];
+
+/** Triads and Sevenths as segments; the other groups behind More ▾. */
+const MAIN_GROUPS = CHORD_GROUPS.filter((g) => !MORE_GROUPS.includes(g));
+
+const SOUND_OPTIONS: { value: ChordSound; label: string; detail: string }[] = [
+  { value: "together", label: "Together", detail: "all at once" },
+  { value: "broken", label: "Broken", detail: "one by one, then together" },
+];
+
+const OCTAVE_LABELS: Record<number, string> = {
+  3: "3 (middle)",
+  4: "4 (high)",
+};
+
+const ROTATION_LABELS: Record<string, string> = {
+  manual: "Never",
+  1: "Every question",
+  5: "Every 5 questions",
+  10: "Every 10 questions",
+  20: "Every 20 questions",
+};
+
+function parseRotation(value: string): Rotation | undefined {
+  return ROTATIONS.find((rotation) => String(rotation) === value);
+}
+
+/** Each step's drills after the first, as the step line names them. */
+const DRILL_NAMES = ["", "together", "inversions", "every octave"];
+const DRILL_NEWS = [
+  "",
+  "together, a new root every question",
+  "any inversion",
+  "inversions and octaves change every question",
+];
+
+/**
+ * "Diminished", or on a level's first step both of its chords, the one
+ * introduced and the one before it: "Major and Minor".
+ */
+function newText(introduced: ChordQuality, firstStep: boolean): string {
+  const from = INTRODUCED_AFTER[introduced];
+  const label = QUALITY_INFO[introduced].label;
+  return firstStep && from ? `${QUALITY_INFO[from].label} and ${label}` : label;
+}
+
+function tallyText({ answered, correct }: ChordTally): string {
+  if (!answered) return "–";
+  return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
+}
+
+/** The settings start open on a wide screen, folded on a phone. */
+function wideScreen(): boolean {
+  return window.matchMedia("(min-width: 40rem)").matches;
+}
+
+/**
+ * Where the course is: "Step 2 of 3", with the drill after the first;
+ * then the points and the new qualities' right answers, as on the other
+ * pages.
+ */
+function stepText(level: ChordLevel, progress: ChordStepProgress): string {
+  const last = lastChordStep(level);
+  const { step, points } = progress;
+  if (step >= finalChordStep(level)) return `${GROUP_LABELS[level]} complete`;
+  const drill = DRILL_NAMES[progress.drill];
+  const where = drill
+    ? `Step ${step} of ${last} · ${drill}`
+    : `Step ${step} of ${last}`;
+  const counts = newestStillNeeded(progress, level).filter(
+    ({ needed }) => needed > 0,
+  );
+  const started =
+    points > 0 || Object.values(progress.newest).some((n) => (n ?? 0) > 0);
+  if (!started) return where;
+  const counted = `${where} · ${points}/${TO_MOVE_UP} points`;
+  return counts.length
+    ? `${counted} · ${counts
+        .map(
+          ({ quality }) =>
+            `${QUALITY_INFO[quality].label}: ${progress.newest[quality] ?? 0} of ${NEWEST_ANSWERS}`,
+        )
+        .join(" · ")}`
+    : counted;
+}
+
+/**
+ * The chords exercise (#161): a chord plays, from a root the app picks,
+ * and you name its quality.
+ */
+export function ChordQuiz() {
+  const [quiz, setQuiz] = useState<ChordQuizState>(
+    () => fromSavedChords(loadSaved(CHORDS_KEY)) ?? startChordCourse(),
+  );
+  useEffect(() => save(toSavedChords(quiz), CHORDS_KEY), [quiz]);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [heard, setHeard] = useState(false);
+  const [status, setStatus] = useState<PianoStatus>("idle");
+  const [busy, setBusy] = useState(false);
+  const [playingText, setPlayingText] = useState("");
+  const endTimer = useRef<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(() => {
+    const remembered = loadPreference(SETTINGS_OPEN);
+    return typeof remembered === "boolean" ? remembered : wideScreen();
+  });
+
+  // Aborted when the page goes, so a slow first load can't play after it.
+  const left = useRef(new AbortController());
+  useEffect(() => {
+    const controller = new AbortController();
+    left.current = controller;
+    return () => {
+      controller.abort();
+      if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+      void audioModule().then(
+        ({ stopPiano }) => stopPiano(),
+        () => undefined,
+      );
+    };
+  }, []);
+
+  /** Plays the events; `markHeard` lets the answers in. */
+  async function play(events: NoteEvent[], markHeard = true, say = "") {
+    if (status !== "ready") setStatus("loading");
+    setBusy(true);
+    setPlayingText(say);
+    if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+    try {
+      const { loadPiano } = await audioModule();
+      const piano = await loadPiano();
+      if (left.current.signal.aborted) return;
+      piano.play(events);
+      setStatus("ready");
+      if (markHeard) setHeard(true);
+      if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+      endTimer.current = window.setTimeout(
+        () => {
+          setBusy(false);
+          setPlayingText("");
+        },
+        endOf(events) * 1000,
+      );
+    } catch {
+      setStatus("error");
+      setBusy(false);
+    }
+  }
+
+  const { question, settings, lastResult, tally } = quiz;
+  const asked = question.quality;
+  const level = currentChordLevel(quiz);
+  const step = currentChordStep(quiz);
+
+  // The introduction waiting to be heard before the first question of a
+  // course or level: Play plays it first, then the question.
+  const [introHeard, setIntroHeard] = useState<ChordQuality | null>(null);
+
+  function playQuestion() {
+    const waiting = quiz.introduced;
+    if (waiting && level && !heard && !lastResult && introHeard !== waiting) {
+      setIntroHeard(waiting);
+      introduce(quiz, waiting);
+      return;
+    }
+    void play(questionEvents(question));
+  }
+
+  /** After an answer: a quality in the question's place and sound. */
+  function hear(quality: ChordQuality) {
+    void play(qualityEvents(question, quality));
+  }
+
+  function compare(chosen: ChordQuality) {
+    void play(
+      comparisonEvents(question, chosen),
+      true,
+      `Your choice: ${QUALITY_INFO[chosen].label}, then ${QUALITY_INFO[asked].label}`,
+    );
+  }
+
+  /**
+   * A right answer replies with the chord named; a wrong one plays nothing
+   * by itself: Compare is there to hear it.
+   */
+  function answer(quality: ChordQuality) {
+    setQuiz(answerChord(quiz, quality));
+    if (quality === asked) void play(rightAnswerEvents(question));
+  }
+
+  /** A new quality's introduction: the one it's closest to, then it. */
+  function introduce(state: ChordQuizState, added: ChordQuality) {
+    const from = INTRODUCED_AFTER[added];
+    if (!from) return;
+    void play(
+      introEvents(state.question, from, added),
+      false,
+      `${QUALITY_INFO[from].label}, then ${QUALITY_INFO[added].label}: ${differenceText(from, added)}`,
+    );
+  }
+
+  function next() {
+    const state = nextChordQuestion(quiz);
+    setQuiz(state);
+    setHeard(false);
+    if (state.introduced !== null && currentChordLevel(state)) {
+      setIntroHeard(state.introduced);
+      introduce(state, state.introduced);
+      return;
+    }
+    void play(questionEvents(state.question));
+  }
+
+  function update(state: ChordQuizState) {
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
+  // Keyboard shortcuts, with the same rules as the buttons.
+  const tabbed = useRef(false);
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === "Tab") tabbed.current = true;
+    if (event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".settings, input, select, textarea")) return;
+    const shortcut = chordShortcutFor(event);
+    if (!shortcut) return;
+    if (
+      shortcut.kind === "next" &&
+      tabbed.current &&
+      target?.closest("button, a")
+    ) {
+      return;
+    }
+    switch (shortcut.kind) {
+      case "answer": {
+        const quality = settings.chosen[shortcut.index];
+        if (!heard || quality === undefined) return;
+        if (lastResult) hear(quality);
+        else answer(quality);
+        break;
+      }
+      case "play":
+        playQuestion();
+        break;
+      case "next":
+        if (lastResult) next();
+        break;
+      case "compare":
+        if (!lastResult || lastResult.correct) return;
+        compare(lastResult.chosen);
+        break;
+    }
+    event.preventDefault();
+  });
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => onKey(event);
+    const pointerdown = () => {
+      tabbed.current = false;
+    };
+    document.addEventListener("keydown", keydown);
+    document.addEventListener("pointerdown", pointerdown);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("pointerdown", pointerdown);
+    };
+  }, []);
+
+  const more = MORE_GROUPS.includes(settings.group);
+  // The 3rd inversion only where a four-note chord is asked.
+  const sizes = Math.max(
+    ...settings.chosen.map((q) => qualityIntervals(q).length),
+  );
+  const rootedOnly = settings.group === "sus";
+  const notes = notesText(questionNotes(question));
+  const symbol = chordSymbol(question.root, asked);
+  const total = chordTotals(tally);
+  const summary = [
+    GROUP_LABELS[settings.group],
+    settings.sound,
+    settings.inversions.some((i) => i > 0) ? "inversions" : null,
+    `octave ${settings.octaveRotation === "manual" ? settings.octave : "changes"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <section aria-labelledby="chords-heading">
+      <h2 id="chords-heading">Chords</h2>
+
+      <details
+        className="settings"
+        open={settingsOpen}
+        onToggle={(event) => {
+          const open = event.currentTarget.open;
+          setSettingsOpen(open);
+          savePreference(SETTINGS_OPEN, open);
+        }}
+      >
+        <summary>
+          Settings <span className="settings-summary">{summary}</span>
+        </summary>
+
+        <Segmented
+          legend="Practice"
+          name="chord-practice"
+          options={PRACTICE_OPTIONS}
+          value={quiz.progressive ? "progressive" : "free"}
+          onChange={(value) =>
+            update(setChordProgressive(quiz, value === "progressive"))
+          }
+          disabled={busy}
+          hint={
+            quiz.progressive
+              ? `Starts with major and minor and adds the next chord as you earn points: ${RIGHT_POINTS} for each right answer, minus ${WRONG_POINTS} for each wrong one, ${TO_MOVE_UP} to move on. Each step goes from broken chords to chords together, then inversions, then changing octaves, with each new chord needing ${NEWEST_ANSWERS} right in each. Levels: Triads, then Sevenths.`
+              : undefined
+          }
+        />
+
+        <fieldset className="segmented scale-control" disabled={busy}>
+          <legend>Chords</legend>
+          <div className="segments">
+            {MAIN_GROUPS.map((group) => (
+              <label key={group}>
+                <input
+                  type="radio"
+                  name="chord-group"
+                  value={group}
+                  checked={settings.group === group}
+                  onChange={() => update(changeChordGroup(quiz, group))}
+                />
+                {GROUP_LABELS[group]}
+              </label>
+            ))}
+            <label className={more ? "segment-menu chosen" : "segment-menu"}>
+              <select
+                aria-label="More chords"
+                value={more ? settings.group : ""}
+                onChange={(event) => {
+                  const chosen = MORE_GROUPS.find(
+                    (g) => g === event.target.value,
+                  );
+                  if (chosen) update(changeChordGroup(quiz, chosen));
+                }}
+              >
+                <option value="" disabled hidden>
+                  More
+                </option>
+                {MORE_GROUPS.map((group) => (
+                  <option key={group} value={group}>
+                    {GROUP_LABELS[group]}
+                  </option>
+                ))}
+              </select>
+              <span className="segment-arrow" aria-hidden="true">
+                ▾
+              </span>
+            </label>
+          </div>
+          <div className="interval-chips" role="group" aria-label="Practise">
+            <span className="chips-label" aria-hidden="true">
+              Practise
+            </span>
+            {GROUP_QUALITIES[settings.group].map((quality) => {
+              const checked = settings.chosen.includes(quality);
+              return (
+                <label key={quality} className="chip">
+                  <input
+                    type="checkbox"
+                    aria-label={QUALITY_INFO[quality].label}
+                    checked={checked}
+                    disabled={checked && settings.chosen.length <= MIN_CHORDS}
+                    onChange={() => update(toggleChord(quiz, quality))}
+                  />
+                  {QUALITY_INFO[quality].label}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <Segmented
+          legend="Sound"
+          name="chord-sound"
+          options={SOUND_OPTIONS}
+          value={settings.sound}
+          onChange={(sound) => update(changeChordSettings(quiz, { sound }))}
+          disabled={busy}
+        />
+
+        <fieldset className="segmented" disabled={busy}>
+          <legend>Inversions</legend>
+          <div className="interval-chips" role="group" aria-label="Inversions">
+            {INVERSIONS.filter((i) => i < sizes).map((inversion) => {
+              // Suspended chords: root position, fixed.
+              const checked = rootedOnly
+                ? inversion === 0
+                : settings.inversions.includes(inversion);
+              return (
+                <label key={inversion} className="chip">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={
+                      rootedOnly || (checked && settings.inversions.length <= 1)
+                    }
+                    onChange={() => update(toggleInversion(quiz, inversion))}
+                  />
+                  {INVERSION_LABELS[inversion]}
+                </label>
+              );
+            })}
+          </div>
+          <p className="segmented-hint">
+            {rootedOnly
+              ? "Suspended chords are always played in root position, with their root lowest: turned over, one is the other from another root."
+              : "Root position: the chord's root is the lowest note. An inversion puts its 3rd, 5th or 7th lowest instead: the same chord, a different sound."}
+          </p>
+        </fieldset>
+
+        <div className="settings-row">
+          {settings.octaveRotation === "manual" && (
+            <fieldset className="key-picker" disabled={busy}>
+              <legend>Range</legend>
+              <label>
+                Octave
+                <select
+                  value={settings.octave}
+                  onChange={(event) => {
+                    const octave = CHORD_OCTAVES.find(
+                      (o) => o === Number(event.target.value),
+                    );
+                    if (octave) update(changeChordSettings(quiz, { octave }));
+                  }}
+                >
+                  {CHORD_OCTAVES.map((octave) => (
+                    <option key={octave} value={octave}>
+                      {OCTAVE_LABELS[octave]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </fieldset>
+          )}
+          <fieldset className="key-picker" disabled={busy}>
+            <legend>Change automatically</legend>
+            {(["rootRotation", "octaveRotation"] as const).map((what) => (
+              <label key={what}>
+                {what === "rootRotation" ? "Root changes" : "Octave changes"}
+                <select
+                  value={String(settings[what])}
+                  onChange={(event) => {
+                    const chosen = parseRotation(event.target.value);
+                    if (chosen !== undefined) {
+                      update(changeChordSettings(quiz, { [what]: chosen }));
+                    }
+                  }}
+                >
+                  {ROTATIONS.map((r) => (
+                    <option key={r} value={String(r)}>
+                      {ROTATION_LABELS[String(r)]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      </details>
+
+      <p>Listen to the chord and name its quality.</p>
+
+      {level && step && (
+        <>
+          <p className="level-line">
+            Level {level === "triads" ? 1 : 2} of 2 · {GROUP_LABELS[level]}
+          </p>
+          <div className="step-line">
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step down"
+              onClick={() => update(stepChordBy(quiz, -1))}
+              disabled={
+                busy ||
+                (chordPlaceOf(step, level) <= 1 && !previousChordLevel(level))
+              }
+            >
+              ‹
+            </button>
+            <p role="status">{stepText(level, step)}</p>
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step up"
+              onClick={() => update(stepChordBy(quiz, 1))}
+              disabled={
+                busy ||
+                (chordPlaceOf(step, level) >= finalChordPlace(level) &&
+                  !nextChordLevel(level))
+              }
+            >
+              ›
+            </button>
+            <CourseBar
+              steps={lastChordStep(level)}
+              step={step.step}
+              drills={CHORD_DRILLS.length}
+              drill={step.drill}
+              fill={towardsMoveOn(step, level)}
+              complete={step.step >= finalChordStep(level)}
+            />
+          </div>
+        </>
+      )}
+      {quiz.enteredLevel && (
+        <p role="status" className="announcement">
+          Level 2 of 2: {GROUP_LABELS[quiz.enteredLevel]}
+        </p>
+      )}
+      {quiz.introduced !== null && level && (
+        <p role="status" className="announcement">
+          New: {newText(quiz.introduced, step?.step === 1)}
+        </p>
+      )}
+      {quiz.reached !== null && level && (
+        <p role="status" className="announcement">
+          {quiz.reached === "complete"
+            ? quiz.courseNext
+              ? `Level up! ${GROUP_LABELS[level]} complete. Next: ${GROUP_LABELS[quiz.courseNext]}.`
+              : `${GROUP_LABELS[level]} complete!`
+            : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
+        </p>
+      )}
+
+      <div className="controls">
+        <button
+          type="button"
+          className={heard ? "tonal" : "filled"}
+          onClick={playQuestion}
+          data-key="A"
+          aria-keyshortcuts="A"
+        >
+          {heard ? "Replay" : "Play"}
+        </button>
+        {lastResult && !lastResult.correct && (
+          <button
+            type="button"
+            className="tonal"
+            onClick={() => compare(lastResult.chosen)}
+            data-key="C"
+            aria-keyshortcuts="C"
+          >
+            Compare
+          </button>
+        )}
+        {lastResult && (
+          <button
+            type="button"
+            className="filled"
+            onClick={next}
+            data-key="Space"
+            aria-keyshortcuts="Space Enter"
+          >
+            Next
+          </button>
+        )}
+      </div>
+
+      {status === "loading" && <p role="status">Loading piano…</p>}
+      {status === "error" && (
+        <p role="alert">
+          Couldn't load the piano sounds. Check your connection and try again.
+        </p>
+      )}
+
+      <div className="answers" role="group" aria-label="Answers">
+        {settings.chosen.map((quality, index) => {
+          const mark = !lastResult
+            ? null
+            : quality === asked
+              ? "✓"
+              : quality === lastResult.chosen
+                ? "✗"
+                : null;
+          const className = [
+            "answer",
+            mark === "✓" ? "right" : mark === "✗" ? "picked" : null,
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <button
+              key={quality}
+              type="button"
+              className={className}
+              onClick={() => (lastResult ? hear(quality) : answer(quality))}
+              disabled={!heard}
+              aria-pressed={lastResult?.chosen === quality}
+              aria-keyshortcuts={String(index + 1)}
+            >
+              <span className="answer-label" data-key={String(index + 1)}>
+                {QUALITY_INFO[quality].label}
+              </span>
+              {mark && (
+                <span className="mark" aria-hidden="true">
+                  {" "}
+                  {mark}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {lastResult && (
+        <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
+          {lastResult.correct
+            ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
+            : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
+        </p>
+      )}
+      <p role="status" className="now-playing">
+        {playingText}
+      </p>
+      {lastResult && (
+        <p className="hint">Tap a chord to hear it from the same root.</p>
+      )}
+
+      <h3>Your stats</h3>
+      <p data-testid="totals">
+        {total.answered} answered, {total.correct} correct (
+        {accuracy(total.correct, total.answered)}%)
+      </p>
+      {total.answered > 0 && !confirmingReset && (
+        <button
+          type="button"
+          className="reset"
+          onClick={() => setConfirmingReset(true)}
+        >
+          Reset stats
+        </button>
+      )}
+      {confirmingReset && (
+        <div className="confirm" role="group" aria-label="Reset stats">
+          <p>Reset your chord stats on this device? This can't be undone.</p>
+          <button
+            type="button"
+            className="filled"
+            onClick={() => {
+              setQuiz(resetChordTally(quiz));
+              setConfirmingReset(false);
+            }}
+          >
+            Reset
+          </button>
+          <button type="button" onClick={() => setConfirmingReset(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      <div className="stats">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Chord</th>
+              <th scope="col">Together</th>
+              <th scope="col">Broken</th>
+            </tr>
+          </thead>
+          <tbody>
+            {GROUP_QUALITIES[settings.group].map((quality) => (
+              <tr key={quality}>
+                <th scope="row">{QUALITY_INFO[quality].label}</th>
+                <td>{tallyText(tally.together[quality])}</td>
+                <td>{tallyText(tally.broken[quality])}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
