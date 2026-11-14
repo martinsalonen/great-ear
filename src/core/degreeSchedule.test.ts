@@ -12,6 +12,7 @@ import {
   QUARTER,
   cadenceEvents,
   comparisonPlayback,
+  introPlayback,
   questionEvents,
   resolutionPlayback,
   rightAnswerPlayback,
@@ -425,5 +426,49 @@ describe("paths in other groups", () => {
       "A4",
     ]);
     expect(shownName({ degree: "b6" })).toBe("le");
+  });
+});
+
+describe("introPlayback (#156)", () => {
+  it("plays the chords, then the new degree between its neighbour", () => {
+    const question = { tonic: "C", voicing: 0, scale: "major" } as const;
+    const { events, shown } = introPlayback(question, 4, 3);
+    const figure = events.filter((e) => e.time >= NOTE_START);
+    expect(figure.map((e) => e.note)).toEqual(["E4", "F4", "E4"]);
+    expect(figure.map((e) => e.time)).toEqual([
+      NOTE_START,
+      NOTE_START + QUARTER,
+      NOTE_START + 2 * QUARTER,
+    ]);
+    expect(events.filter((e) => e.time < NOTE_START)).toEqual(
+      cadenceEvents(question),
+    );
+    expect(shown.map((s) => s.degree)).toEqual([3, 4, 3]);
+  });
+
+  it("goes to the do above for ti, in the question's octave", () => {
+    const { events } = introPlayback(
+      { tonic: "C", voicing: 1, scale: "major", register: "low" },
+      7,
+      1,
+    );
+    expect(
+      events.filter((e) => e.time >= NOTE_START).map((e) => e.note),
+    ).toEqual(["C3", "B2", "C3"]);
+  });
+});
+
+describe("comparisons in the low octave", () => {
+  it("play the chosen degree near the note asked", () => {
+    const question: DegreeQuestion = {
+      tonic: "C",
+      place: { degree: 7, octave: -2 },
+      note: "B2",
+      voicing: 0,
+      register: "low",
+    };
+    const played = comparisonPlayback(question, 1);
+    expect(played.events[0]?.note).toBe("C3");
+    expect(played.events.at(-1)?.note).toBe("C3");
   });
 });

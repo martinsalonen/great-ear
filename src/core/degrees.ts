@@ -1,5 +1,6 @@
 import { Interval, Note, Scale as TonalScale } from "tonal";
 import {
+  REPEAT_WEIGHT,
   SCALES,
   SCALE_INFO,
   TONICS,
@@ -284,9 +285,33 @@ export function displayNote(name: string): string {
 /**
  * Which octave a note is in, against the tonic: -1 the octave below it, 0
  * from the tonic up to its 7th. A path to do can also end on the do of the
- * octave above: 1.
+ * octave above: 1. In the low and high octaves (`Register`), a note is an
+ * octave further down or up: -2 to 2.
  */
-export type Octave = -1 | 0 | 1;
+export type Octave = -2 | -1 | 0 | 1 | 2;
+
+/**
+ * The octave-wide window the note asked sounds in (#156): the middle one,
+ * G3 to F♯4, as always, or an octave below or above it. Whichever it is,
+ * every degree can be any of its 12 notes across keys, so how high a note
+ * sounds still says nothing about its degree. The chords stay in the
+ * middle.
+ */
+export const REGISTERS = ["low", "middle", "high"] as const;
+
+export type Register = (typeof REGISTERS)[number];
+
+/** How many octaves a register moves the note from the middle one. */
+export const REGISTER_SHIFT: Record<Register, -1 | 0 | 1> = {
+  low: -1,
+  middle: 0,
+  high: 1,
+};
+
+/** A place moved by whole octaves. */
+function shifted(place: Place, octaves: number): Place {
+  return { ...place, octave: (place.octave + octaves) as Octave };
+}
 
 /** One note of the key: a degree in one octave. */
 export interface Place {
@@ -363,6 +388,8 @@ export interface DegreeQuestion {
   voicing: Voicing;
   /** The scale group asked; Major if not given. */
   scale?: DegreeScale;
+  /** The octave the note sounds in; the middle one if not given. */
+  register?: Register;
 }
 
 /** Calls `random` and checks it returned a number in [0, 1). */
@@ -394,21 +421,33 @@ function pick<T>(items: readonly T[], random: () => number): T {
 export const QUESTION_LOW = "G3";
 export const QUESTION_HIGH = "F#4";
 
-/** Where a degree falls in the question octave, in a key. */
-export function questionPlace(tonic: string, degree: Degree): Place {
+/**
+ * Where a degree falls in the question octave, in a key: the middle one,
+ * or an octave below or above it in the low and high registers.
+ */
+export function questionPlace(
+  tonic: string,
+  degree: Degree,
+  register: Register = "middle",
+): Place {
   const above: Place = { degree, octave: 0 };
-  return midiOf(placeNote(tonic, above)) > midiOf(QUESTION_HIGH)
-    ? { degree, octave: -1 }
-    : above;
+  const middle =
+    midiOf(placeNote(tonic, above)) > midiOf(QUESTION_HIGH)
+      ? { degree, octave: -1 as const }
+      : above;
+  return shifted(middle, REGISTER_SHIFT[register]);
 }
 
 /**
  * A question in the key: one of `degrees`, where it falls in the question
- * octave. The chords' voicing is picked at random, so their top note isn't
- * always the same distance from the note. The degree asked just before
- * (`previous`) isn't asked again straight away, unless there are only two
- * to pick from: then a repeat is as likely as a change, so the answer
- * can't be worked out from the last one.
+ * octave (`register`). The chords' voicing is picked at random, so their
+ * top note isn't always the same distance from the note. Each degree's
+ * chance is its `weight` (1 each by default; weighting.ts in progressive
+ * practice). The degree asked just before (`previous`) isn't asked again
+ * straight away, unless it needs practice (weighs more than 1), as for
+ * intervals: then at REPEAT_WEIGHT of its weight. With only two to pick
+ * from, a repeat is as likely as a change, so the answer can't be worked
+ * out from the last one.
  */
 export function degreeQuestion(
   tonic: string,
@@ -416,20 +455,35 @@ export function degreeQuestion(
   random: () => number = Math.random,
   previous?: Degree,
   scale: DegreeScale = "major",
+  register: Register = "middle",
+  weight: (degree: Degree) => number = () => 1,
 ): DegreeQuestion {
   if (degrees.length === 0) throw new RangeError("no degrees to ask");
-  const choices =
-    previous !== undefined && degrees.length > MIN_DEGREES
-      ? degrees.filter((degree) => degree !== previous)
-      : degrees;
-  const degree = pick(choices, random);
-  const place = questionPlace(tonic, degree);
+  const again = (degree: Degree) => {
+    if (degree !== previous || degrees.length <= MIN_DEGREES) return 1;
+    return weight(degree) > 1 ? REPEAT_WEIGHT : 0;
+  };
+  // Each degree takes a share of the draw as big as its weight. With equal
+  // weights, a draw picks the same degree as an even split would.
+  const weights = degrees.map((d) => Math.max(0, weight(d)) * again(d));
+  let left = draw(random) * weights.reduce((sum, w) => sum + w, 0);
+  let degree = degrees[degrees.length - 1];
+  for (const [i, d] of degrees.entries()) {
+    left -= weights[i] ?? 0;
+    if (left < 0) {
+      degree = d;
+      break;
+    }
+  }
+  if (degree === undefined) throw new RangeError("nothing to pick");
+  const place = questionPlace(tonic, degree, register);
   return {
     tonic,
     place,
     note: placeNote(tonic, place),
     voicing: pick(VOICINGS, random),
     scale,
+    register,
   };
 }
 
@@ -491,10 +545,12 @@ export function nearestPlace(
   tonic: string,
   degree: Degree,
   midi: number,
+  register: Register = "middle",
 ): Place {
-  const { low, high } = keyRange(tonic);
+  const { low, high } = keyRange(tonic, register);
+  const shift = REGISTER_SHIFT[register];
   const places = ([-1, 0, 1] as const)
-    .map((octave) => ({ degree, octave }))
+    .map((octave) => shifted({ degree, octave }, shift))
     .filter((p) => {
       const note = midiOf(placeNote(tonic, p));
       return note >= low && note <= high;
@@ -505,14 +561,19 @@ export function nearestPlace(
 
 /**
  * The lowest and highest notes a question in the key can use, its path to
- * do included, as MIDI: the do an octave below the tonic to the do above.
- * The same in every group, as every path ends on a do.
+ * do included, as MIDI: the do an octave below the tonic to the do above,
+ * or an octave lower or higher in the low and high registers. The same in
+ * every group, as every path ends on a do.
  */
-export function keyRange(tonic: string): { low: number; high: number } {
+export function keyRange(
+  tonic: string,
+  register: Register = "middle",
+): { low: number; high: number } {
   const midis = PLACES.flatMap((p) =>
     resolution(p).map((step) => midiOf(placeNote(tonic, step))),
   );
-  return { low: Math.min(...midis), high: Math.max(...midis) };
+  const shift = 12 * REGISTER_SHIFT[register];
+  return { low: Math.min(...midis) + shift, high: Math.max(...midis) + shift };
 }
 
 // --- Stats -------------------------------------------------------------

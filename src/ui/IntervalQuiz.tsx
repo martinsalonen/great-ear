@@ -76,6 +76,7 @@ import {
   type Track,
 } from "../core/progress";
 import { audioModule } from "./audioModule";
+import { CourseBar, Segmented } from "./course";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -123,59 +124,6 @@ function parseRotation(value: string): Rotation | undefined {
 /** The settings panel starts open on a wide screen, folded on a phone. */
 function wideScreen(): boolean {
   return window.matchMedia("(min-width: 40rem)").matches;
-}
-
-/**
- * A segmented control: a row of joined buttons, one of them chosen. They're
- * real radio buttons underneath, so keyboards and screen readers treat them
- * as such. The chosen one is bold and outlined as well as tinted, so it
- * doesn't rely on colour alone.
- */
-function Segmented<T extends string>({
-  legend,
-  name,
-  options,
-  value,
-  onChange,
-  disabled,
-  hint,
-}: {
-  legend: string;
-  name: string;
-  /** `detail`, if given, explains the option in a smaller second line. */
-  options: readonly { value: T; label: string; detail?: string }[];
-  value: T;
-  onChange: (value: T) => void;
-  disabled: boolean;
-  hint?: string;
-}) {
-  return (
-    <fieldset className="segmented" disabled={disabled}>
-      <legend>{legend}</legend>
-      <div className="segments">
-        {options.map((option) => (
-          <label key={option.value}>
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-            />
-            {option.detail ? (
-              <span className="segment-label">
-                {option.label}
-                <span className="segment-detail">{option.detail}</span>
-              </span>
-            ) : (
-              option.label
-            )}
-          </label>
-        ))}
-      </div>
-      {hint && <p className="segmented-hint">{hint}</p>}
-    </fieldset>
-  );
 }
 
 const SOUND_OPTIONS: { value: Sound; label: string; detail: string }[] = [
@@ -286,13 +234,7 @@ function stepText(scale: Scale, track: Track, progress: StepProgress): string {
 }
 
 /**
- * The group's ladder as a bar (#137): passed steps as full dots on the
- * left, the current step opened into its octave drills, later steps as
- * empty dots on the right. Moving on to another step folds one shut and
- * opens the next, which CSS animates. Passed drills are full; the current
- * one fills towards moving up (`towardsMoveUp`). Complete opens every
- * step, full. The step line says the same in words, so screen readers skip
- * the bar.
+ * The group's ladder as a bar (`CourseBar`), from where its progress is.
  */
 function LadderBar({
   scale,
@@ -301,44 +243,15 @@ function LadderBar({
   scale: Scale;
   progress: StepProgress;
 }) {
-  const complete = progress.step >= finalStep(scale);
-  const drill = drillOf(progress, scale);
-  const steps = Array.from({ length: lastStep(scale) }, (_, i) => i + 1);
   return (
-    <div className="ladder-bar" aria-hidden="true" data-testid="ladder-bar">
-      {steps.map((step) => {
-        const current = !complete && step === progress.step;
-        const passed = complete || step < progress.step;
-        return (
-          <span
-            key={step}
-            className={["step", current || complete ? "open" : "dot"].join(" ")}
-          >
-            {DRILLS.map((_, at) => {
-              const fill =
-                passed || (current && at < drill)
-                  ? 1
-                  : current && at === drill
-                    ? towardsMoveUp(progress, scale)
-                    : 0;
-              return (
-                <span
-                  key={at}
-                  className={[
-                    "drill",
-                    current && at === drill ? "current" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                >
-                  <span className="fill" style={{ width: `${fill * 100}%` }} />
-                </span>
-              );
-            })}
-          </span>
-        );
-      })}
-    </div>
+    <CourseBar
+      steps={lastStep(scale)}
+      step={progress.step}
+      drills={DRILLS.length}
+      drill={drillOf(progress, scale)}
+      fill={towardsMoveUp(progress, scale)}
+      complete={progress.step >= finalStep(scale)}
+    />
   );
 }
 

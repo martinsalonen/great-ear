@@ -4,11 +4,16 @@ import {
   answerDegree,
   changeDegreeSettings,
   changeScale,
+  currentLevel,
+  currentNewest,
+  currentStep,
+  setDegreeProgressive,
+  startDegreeCourse,
+  stepDegreeBy,
   degreeTotals,
   fromSavedDegrees,
   nextDegreeQuestion,
   resetDegreeTally,
-  startDegreeQuiz,
   toSavedDegrees,
   toggleDegree,
   type CadenceWhen,
@@ -16,7 +21,24 @@ import {
   type DegreeTally,
 } from "../core/degreeQuiz";
 import {
+  DEGREE_DRILLS,
+  degreeLevelNumber,
+  degreePlaceOf,
+  finalDegreePlace,
+  finalDegreeStep,
+  lastDegreeStep,
+  neighbourOf,
+  newestAt,
+  newestStillNeeded,
+  nextDegreeLevel,
+  previousDegreeLevel,
+  towardsMoveOn,
+  type DegreeLevel,
+  type DegreeStepProgress,
+} from "../core/degreeProgress";
+import {
   comparisonPlayback,
+  introPlayback,
   questionEvents,
   resolutionPlayback,
   rightAnswerPlayback,
@@ -27,6 +49,8 @@ import {
   DEGREE_INFO,
   DEGREE_SCALES,
   MIN_DEGREES,
+  REGISTERS,
+  REGISTER_SHIFT,
   SCALE_DEGREES,
   STAT_DEGREES,
   degreeLabel,
@@ -42,12 +66,20 @@ import {
   statLabel,
   type Degree,
   type DegreeScale,
+  type Register,
 } from "../core/degrees";
+import {
+  NEWEST_ANSWERS,
+  RIGHT_POINTS,
+  TO_MOVE_UP,
+  WRONG_POINTS,
+} from "../core/progress";
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import type { NoteEvent } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
+import { CourseBar, Segmented } from "./course";
 import { Keyboard, type LitKey } from "./Keyboard";
 import { askedDegree, degreeKey, degreeShortcutFor } from "./shortcuts";
 import {
@@ -96,6 +128,65 @@ function keySummary(rotation: Rotation): string {
   return rotation === 1 ? "new key each question" : `new key every ${rotation}`;
 }
 
+const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
+  { value: "free", label: "Free" },
+  { value: "progressive", label: "Progressive" },
+];
+
+const OCTAVE_LABELS: Record<Register, string> = {
+  low: "Low (G2–F♯3)",
+  middle: "Middle (G3–F♯4)",
+  high: "High (G4–F♯5)",
+};
+
+/**
+ * Each step's drills after the first (#156), as the step line names them
+ * and as the note on reaching one says what changes. The first, in the
+ * middle octave, is the step itself.
+ */
+const DRILL_NAMES = ["", "low octave", "high octave", "every octave"];
+const DRILL_NEWS = [
+  "",
+  "low octave, a new key every question",
+  "high octave, a new key every question",
+  "keys and octaves change every question",
+];
+
+/** "Major complete". */
+function completeText(level: DegreeLevel): string {
+  return `${scaleLabel(level)} complete`;
+}
+
+/** "Level up! Major complete. Next: Minor." */
+function completedText(level: DegreeLevel, next: DegreeLevel | null): string {
+  const done = completeText(level);
+  return next === null
+    ? `${done}!`
+    : `Level up! ${done}. Next: ${scaleLabel(next)}.`;
+}
+
+/**
+ * Where the course is: "Step 2 of 5", with the drill after the first
+ * ("Step 2 of 5 · low octave"), or "Major complete"; then, once a drill
+ * has points or right answers on its new degree, both counted up: "·
+ * 7/12 points · 2 re: 2 of 5", as on the interval page.
+ */
+function stepText(level: DegreeLevel, progress: DegreeStepProgress): string {
+  const last = lastDegreeStep(level);
+  const { step, points } = progress;
+  if (step >= finalDegreeStep(level)) return completeText(level);
+  const drill = DRILL_NAMES[progress.drill];
+  const where = drill
+    ? `Step ${step} of ${last} · ${drill}`
+    : `Step ${step} of ${last}`;
+  if (points === 0 && progress.newest === 0) return where;
+  const counted = `${where} · ${points}/${TO_MOVE_UP} points`;
+  const newest = newestAt(level, step);
+  return newest !== null && newestStillNeeded(progress, level) > 0
+    ? `${counted} · ${degreeLabel(newest)}: ${progress.newest} of ${NEWEST_ANSWERS}`
+    : counted;
+}
+
 /** The groups behind "More ▾": all but major and minor, chromatic first. */
 const MORE_SCALES = DEGREE_SCALES.filter((s) => s !== "major" && s !== "minor");
 
@@ -128,7 +219,7 @@ function PlayIcon() {
  */
 export function DegreeQuiz() {
   const [quiz, setQuiz] = useState<DegreeQuizState>(
-    () => fromSavedDegrees(loadSaved(DEGREES_KEY)) ?? startDegreeQuiz(),
+    () => fromSavedDegrees(loadSaved(DEGREES_KEY)) ?? startDegreeCourse(),
   );
   useEffect(() => save(toSavedDegrees(quiz), DEGREES_KEY), [quiz]);
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -165,7 +256,7 @@ export function DegreeQuiz() {
   }, []);
 
   /** Plays the events, running the cues as their notes sound. */
-  async function play(events: NoteEvent[], cues: Cue[] = []) {
+  async function play(events: NoteEvent[], cues: Cue[] = [], markHeard = true) {
     if (status !== "ready") setStatus("loading");
     setBusy(true);
     setLit([]);
@@ -178,7 +269,7 @@ export function DegreeQuiz() {
       if (left.current.signal.aborted) return;
       piano.play(events, cues);
       setStatus("ready");
-      setHeard(true);
+      if (markHeard) setHeard(true);
       const end = Math.max(...events.map((e) => e.time + e.duration));
       // The settings wait until the sound is over. What's shown clears on
       // a cue of its own (playShown), on the audio clock like the rest.
@@ -203,6 +294,7 @@ export function DegreeQuiz() {
     { events, shown }: Playback,
     whose: (index: number) => Degree,
     say: (index: number) => string | null = () => null,
+    markHeard = true,
   ) {
     const cues = shown.map((note, index) => ({
       time: note.start,
@@ -223,7 +315,7 @@ export function DegreeQuiz() {
         setPlayingText("");
       },
     });
-    void play(events, cues);
+    void play(events, cues, markHeard);
   }
 
   const { question, settings, lastResult, tally, withCadence } = quiz;
@@ -252,7 +344,7 @@ export function DegreeQuiz() {
     const from =
       degree === asked
         ? place
-        : nearestPlace(tonic, degree, midiOf(question.note));
+        : nearestPlace(tonic, degree, midiOf(question.note), question.register);
     playShown(resolutionPlayback(tonic, from, settings.scale), () => degree);
   }
 
@@ -289,11 +381,49 @@ export function DegreeQuiz() {
     }
   }
 
+  /**
+   * A new degree's introduction (#156): the chords, then the degree as a
+   * neighbour figure, lit on the keyboard. It isn't the question, so the
+   * answers still wait for Play question.
+   */
+  function introduce(state: DegreeQuizState, added: Degree) {
+    playShown(
+      introPlayback(
+        state.question,
+        added,
+        neighbourOf(added, state.settings.degrees),
+      ),
+      () => added,
+      () => null,
+      false,
+    );
+  }
+
+  /**
+   * The next question; first, in progressive practice, the introduction of
+   * a degree the last answer brought in, or of a new level's.
+   */
   function next() {
     const state = nextDegreeQuestion(quiz);
     setQuiz(state);
     setHeard(false);
+    if (state.introduced !== null && currentLevel(state)) {
+      introduce(state, state.introduced);
+      return;
+    }
     void play(questionEvents(state.question, state.withCadence));
+  }
+
+  function changePractice(value: "free" | "progressive") {
+    const state = setDegreeProgressive(quiz, value === "progressive");
+    if (state.question !== quiz.question) setHeard(false);
+    setQuiz(state);
+  }
+
+  function moveBy(by: 1 | -1) {
+    const state = stepDegreeBy(quiz, by);
+    setHeard(false);
+    setQuiz(state);
   }
 
   /** A new scale group brings a new question, with its chords. */
@@ -368,13 +498,19 @@ export function DegreeQuiz() {
 
   // Before an answer the keyboard shows the same keys whatever the key, so
   // where it starts can't give the key away; after it, the question's key.
-  const low = keyRange(lastResult ? tonic : "C").low;
+  const register = question.register ?? "middle";
+  const low = keyRange(lastResult ? tonic : "C", register).low;
   // Once answered, every do gets a dot: where each path ends.
   const tonics = lastResult
-    ? ([-1, 0, 1] as const).map((octave) =>
-        midiOf(placeNote(tonic, { degree: 1, octave })),
+    ? ([-1, 0, 1] as const).map(
+        (octave) =>
+          midiOf(placeNote(tonic, { degree: 1, octave })) +
+          12 * REGISTER_SHIFT[register],
       )
     : [];
+  const level = currentLevel(quiz);
+  const step = currentStep(quiz);
+  const newest = currentNewest(quiz);
   const keyName = nameKey(tonic, settings.scale);
   // The path in words, in the result that's announced once, so a screen
   // reader doesn't speak over the notes a second time.
@@ -407,8 +543,27 @@ export function DegreeQuiz() {
             {scaleLabel(settings.scale)}{" "}
             {settings.degrees.map((d) => DEGREE_INFO[d].number).join(" ")} ·{" "}
             {keySummary(settings.keyRotation)}
+            {settings.octaveRotation !== "manual"
+              ? " · octave changes"
+              : settings.octave !== "middle"
+                ? ` · ${settings.octave} octave`
+                : ""}
           </span>
         </summary>
+
+        <Segmented
+          legend="Practice"
+          name="degree-practice"
+          options={PRACTICE_OPTIONS}
+          value={quiz.progressive ? "progressive" : "free"}
+          onChange={changePractice}
+          disabled={busy}
+          hint={
+            quiz.progressive
+              ? `Starts with do, mi and so and adds the next degree as you earn points: ${RIGHT_POINTS} for each right answer, minus ${WRONG_POINTS} for each wrong one, ${TO_MOVE_UP} to move on. Each step goes through the middle, low and high octaves, then all of them, with the new degree needing ${NEWEST_ANSWERS} right in each. Levels: Major, Minor, Chromatic.`
+              : undefined
+          }
+        />
 
         <fieldset className="segmented scale-control" disabled={busy}>
           <legend>Scale</legend>
@@ -519,6 +674,51 @@ export function DegreeQuiz() {
           </fieldset>
 
           <fieldset className="key-picker" disabled={busy}>
+            <legend>Octave</legend>
+            {/* When the octave changes by itself, the app picks it. */}
+            {settings.octaveRotation === "manual" && (
+              <label>
+                Note in the
+                <select
+                  value={settings.octave}
+                  onChange={(event) => {
+                    const octave = REGISTERS.find(
+                      (r) => r === event.target.value,
+                    );
+                    if (octave) {
+                      setQuiz(changeDegreeSettings(quiz, { octave }));
+                    }
+                  }}
+                >
+                  {REGISTERS.map((r) => (
+                    <option key={r} value={r}>
+                      {OCTAVE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label>
+              Octave changes
+              <select
+                value={String(settings.octaveRotation)}
+                onChange={(event) => {
+                  const octaveRotation = parseRotation(event.target.value);
+                  if (octaveRotation !== undefined) {
+                    setQuiz(changeDegreeSettings(quiz, { octaveRotation }));
+                  }
+                }}
+              >
+                {ROTATIONS.map((r) => (
+                  <option key={r} value={String(r)}>
+                    {ROTATION_LABELS[String(r)]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+
+          <fieldset className="key-picker" disabled={busy}>
             <legend>After answering</legend>
             <label className="check">
               <input
@@ -543,6 +743,70 @@ export function DegreeQuiz() {
         choose its place in the scale.
       </p>
 
+      {level && step && (
+        <>
+          <p className="level-line">
+            Level {degreeLevelNumber(level).number} of{" "}
+            {degreeLevelNumber(level).of} · {scaleLabel(level)}
+          </p>
+          <div className="step-line">
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step down"
+              onClick={() => moveBy(-1)}
+              disabled={
+                busy ||
+                (degreePlaceOf(step, level) <= 1 && !previousDegreeLevel(level))
+              }
+            >
+              ‹
+            </button>
+            <p role="status">{stepText(level, step)}</p>
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step up"
+              onClick={() => moveBy(1)}
+              disabled={
+                busy ||
+                (degreePlaceOf(step, level) >= finalDegreePlace(level) &&
+                  !nextDegreeLevel(level))
+              }
+            >
+              ›
+            </button>
+            <CourseBar
+              steps={lastDegreeStep(level)}
+              step={step.step}
+              drills={DEGREE_DRILLS.length}
+              drill={step.drill}
+              fill={towardsMoveOn(step, level)}
+              complete={step.step >= finalDegreeStep(level)}
+            />
+          </div>
+        </>
+      )}
+      {quiz.enteredLevel && (
+        <p role="status" className="announcement">
+          Level {degreeLevelNumber(quiz.enteredLevel).number} of{" "}
+          {degreeLevelNumber(quiz.enteredLevel).of}:{" "}
+          {scaleLabel(quiz.enteredLevel)}
+        </p>
+      )}
+      {quiz.introduced !== null && level && (
+        <p role="status" className="announcement">
+          New: {degreeLabel(quiz.introduced)}
+        </p>
+      )}
+      {quiz.reached !== null && level && (
+        <p role="status" className="announcement">
+          {quiz.reached === "complete"
+            ? completedText(level, quiz.courseNext)
+            : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
+        </p>
+      )}
+
       <div className="controls">
         <button
           type="button"
@@ -562,6 +826,17 @@ export function DegreeQuiz() {
         >
           Hear the note
         </button>
+        {/* Not while a question waits for its answer: it would be a
+            reference to compare the note with. */}
+        {newest !== null && (lastResult || !heard) && (
+          <button
+            type="button"
+            className="tonal"
+            onClick={() => introduce(quiz, newest)}
+          >
+            Hear {degreeLabel(newest)}
+          </button>
+        )}
         {lastResult && (
           <button
             type="button"

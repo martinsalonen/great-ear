@@ -246,3 +246,83 @@ test("asks Chromatic's degrees from the More menu, on a phone", async ({
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("a first visit opens the course at Major's first step (#156)", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/#/degrees");
+  await expect(page.locator(".level-line")).toHaveText("Level 1 of 3 · Major");
+  const step = page.locator(".step-line p");
+  await expect(step).toHaveText("Step 1 of 5");
+  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so"]);
+  await openSettings(page);
+  await expect(page.getByRole("radio", { name: "Progressive" })).toBeChecked();
+
+  // › goes a drill at a time; the second is the low octave.
+  await page.getByRole("button", { name: "Step up" }).click();
+  await expect(step).toHaveText("Step 1 of 5 · low octave");
+  await page.getByRole("button", { name: "Step down" }).click();
+  await expect(step).toHaveText("Step 1 of 5");
+  await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
+
+  // Four drills on, step 2 brings in la, which can be heard on its own.
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("button", { name: "Step up" }).click();
+  }
+  await expect(step).toHaveText("Step 2 of 5");
+  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
+  await page.getByRole("button", { name: "Hear 6 la" }).click();
+  // After the chords, about 3.3 s in, and the piano's first load.
+  await expect(page.locator(".keyboard .lit text")).toHaveText("so", {
+    timeout: 10000,
+  });
+  await expect(page.locator(".keyboard .lit text")).toHaveText("la");
+  // It isn't the question: the answers still wait for it.
+  await expect(answers(page).first()).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("choosing degrees by hand leaves the course, keeping its place", async ({
+  page,
+}) => {
+  await page.goto("/#/degrees");
+  await page.getByRole("button", { name: "Step up" }).click();
+  await openSettings(page);
+  await page.getByRole("checkbox", { name: "7 ti" }).check();
+  await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
+  await expect(page.locator(".level-line")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Progressive" }).check();
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Step 1 of 5 · low octave",
+  );
+});
+
+test("free practice keeps the octave chosen", async ({ page }) => {
+  await page.goto("/#/degrees");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  await page
+    .getByRole("combobox", { name: "Note in the" })
+    .selectOption("high");
+  await expect(page.locator(".settings-summary")).toContainText("high octave");
+  // Saved with the other settings.
+  await page.reload();
+  await expect(page.locator(".settings-summary")).toContainText("high octave");
+});
+
+test("fits the course on a 360 px screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/#/degrees");
+  for (let i = 0; i < 6; i++) {
+    await page.getByRole("button", { name: "Step up" }).click();
+  }
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Step 2 of 5 · high octave",
+  );
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

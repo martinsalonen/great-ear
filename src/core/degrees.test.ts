@@ -22,6 +22,7 @@ import {
   placeNote,
   QUESTION_HIGH,
   QUESTION_LOW,
+  REGISTERS,
   questionPlace,
   resolution,
   semitones,
@@ -519,5 +520,95 @@ describe("stats rows", () => {
     expect(STAT_DEGREES).toHaveLength(12);
     expect(statLabel("b5")).toBe("♯4/♭5 fi/se");
     expect(statLabel("b3")).toBe("♭3 me");
+  });
+});
+
+// --- Octaves (#156) -----------------------------------------------------
+
+describe("questions in the low and high octaves", () => {
+  const windows = {
+    low: ["G2", "F#3"],
+    middle: ["G3", "F#4"],
+    high: ["G4", "F#5"],
+  } as const;
+
+  it("sound in their octave-wide window, in every group and key", () => {
+    for (const register of REGISTERS) {
+      const [low, high] = windows[register];
+      for (const scale of DEGREE_SCALES) {
+        for (const tonic of TONICS) {
+          const key = keyTonic(tonic, scale);
+          for (const degree of SCALE_DEGREES[scale]) {
+            const midi = midiOf(
+              placeNote(key, questionPlace(key, degree, register)),
+            );
+            expect(midi).toBeGreaterThanOrEqual(midiOf(low));
+            expect(midi).toBeLessThanOrEqual(midiOf(high));
+          }
+        }
+      }
+    }
+  });
+
+  it("put each degree on each of the 12 pitches once across keys", () => {
+    for (const register of REGISTERS) {
+      for (const degree of SCALE_DEGREES.chromatic) {
+        const pitches = TONICS.map((tonic) =>
+          midiOf(placeNote(tonic, questionPlace(tonic, degree, register))),
+        );
+        expect(new Set(pitches.map((m) => m % 12)).size).toBe(12);
+      }
+    }
+  });
+
+  it("keep paths and the keyboard's range in the samples", () => {
+    for (const register of REGISTERS) {
+      for (const scale of DEGREE_SCALES) {
+        for (const tonic of TONICS) {
+          const key = keyTonic(tonic, scale);
+          const { low, high } = keyRange(key, register);
+          for (const degree of SCALE_DEGREES[scale]) {
+            for (const step of resolution(
+              questionPlace(key, degree, register),
+              scale,
+            )) {
+              const midi = midiOf(placeNote(key, step));
+              expect(midi).toBeGreaterThanOrEqual(Math.max(low, midiOf("C2")));
+              expect(midi).toBeLessThanOrEqual(Math.min(high, midiOf("C6")));
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("reach the window's edges as expected (#156's review)", () => {
+    const low = resolution(questionPlace("D", 4, "low")).map((p) =>
+      placeNote("D", p),
+    );
+    expect(low).toEqual(["G2", "F#2", "E2", "D2"]);
+    const high = resolution(questionPlace("B", 5, "high")).map((p) =>
+      placeNote("B", p),
+    );
+    expect(high).toEqual(["F#5", "G#5", "A#5", "B5"]);
+  });
+
+  it("compare a chosen degree in the question's octave", () => {
+    const asked = midiOf(placeNote("C", questionPlace("C", 7, "low")));
+    const place = nearestPlace("C", 1, asked, "low");
+    expect(placeNote("C", place)).toBe("C3");
+  });
+
+  it("carry their octave", () => {
+    const q = degreeQuestion(
+      "C",
+      [1, 3],
+      fixed(0.9),
+      undefined,
+      "major",
+      "high",
+    );
+    expect(q.register).toBe("high");
+    expect(q.note).toBe("E5");
   });
 });

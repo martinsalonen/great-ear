@@ -7,6 +7,7 @@ import {
   weightOf,
   type History,
 } from "./weighting";
+import type { Degree } from "./degrees";
 
 /** A history of the given answers, each [asked, chosen], ascending. */
 function answered(...answers: [string, string][]): History {
@@ -74,5 +75,18 @@ describe("weightOf", () => {
     const history = answered(["4P", "5P"]);
     expect(weightOf(history, "descending", "4P")).toBe(1);
     expect(weightOf(history, "harmonic", "4P")).toBe(1);
+  });
+});
+
+describe("for scale degrees (#156)", () => {
+  it("weighs degrees, numbered or not, as it does intervals", () => {
+    let history: History<"degrees", Degree> = {};
+    history = recordInHistory(history, "degrees", 4, 3);
+    history = recordInHistory(history, "degrees", "b3", 3);
+    history = recordInHistory(history, "degrees", 4, 4);
+    expect(weightOf(history, "degrees", 4)).toBe(2);
+    expect(weightOf(history, "degrees", 3)).toBe(2);
+    expect(weightOf(history, "degrees", "b3")).toBe(2);
+    expect(weightOf(history, "degrees", 5)).toBe(1);
   });
 });

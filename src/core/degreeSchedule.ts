@@ -5,6 +5,7 @@ import {
   midiOf,
   nearestPlace,
   placeNote,
+  questionPlace,
   resolution,
   type Degree,
   type DegreeQuestion,
@@ -370,7 +371,12 @@ export function comparisonPlayback(
 ): Playback & { chosenSteps: number } {
   const { tonic } = question;
   const scale = question.scale ?? "major";
-  const chosenPlace = nearestPlace(tonic, chosen, midiOf(question.note));
+  const chosenPlace = nearestPlace(
+    tonic,
+    chosen,
+    midiOf(question.note),
+    question.register,
+  );
   const first = steps(tonic, resolution(chosenPlace, scale), 0);
   const end = Math.max(...first.events.map((e) => e.time + e.duration));
   const second = steps(
@@ -383,6 +389,45 @@ export function comparisonPlayback(
     shown: [...first.shown, ...second.shown],
     chosenSteps: first.shown.length,
   };
+}
+
+/**
+ * A new degree's introduction in progressive practice (#156's review): the
+ * chords, then the new degree between the nearest one already learnt, as a
+ * neighbour figure to listen to and sing (mi fa mi, do ti do), each note a
+ * quarter note, in the question's octave, lit as it sounds. It isn't a
+ * question: nothing is asked.
+ */
+export function introPlayback(
+  question: Pick<DegreeQuestion, "tonic" | "voicing" | "scale" | "register">,
+  added: Degree,
+  neighbour: Degree,
+): Playback {
+  const { tonic } = question;
+  const place = questionPlace(tonic, added, question.register);
+  const next = nearestPlace(
+    tonic,
+    neighbour,
+    midiOf(placeNote(tonic, place)),
+    question.register,
+  );
+  const figure = [next, place, next];
+  const events = [...cadenceEvents(question)];
+  const shown: Shown[] = [];
+  figure.forEach((at, index) => {
+    const time = NOTE_START + index * QUARTER;
+    const last = index === figure.length - 1;
+    const duration = last ? LAST_STEP_DURATION : QUARTER * LEGATO;
+    const note = placeNote(tonic, at);
+    events.push(event(note, time, duration));
+    shown.push({
+      midi: midiOf(note),
+      degree: at.degree,
+      start: time,
+      end: time + duration,
+    });
+  });
+  return { events, shown };
 }
 
 /** The syllable a lit key shows: "ti". */
