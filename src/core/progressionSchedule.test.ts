@@ -6,7 +6,7 @@ import {
   CHORD_SPACING,
   LAST_CHORD_DURATION,
   PHRASE_GAP,
-  comparisonPlayback,
+  answerPlayback,
   endOf,
   numeralPlayback,
   phrasesPlayback,
@@ -16,7 +16,8 @@ import {
 } from "./progressionSchedule";
 import {
   LENGTHS,
-  NUMERALS,
+  MODES,
+  MODE_NUMERALS,
   progressionQuestion,
   type ProgressionQuestion,
 } from "./progressions";
@@ -30,6 +31,7 @@ function seeded(seed = 164): () => number {
 }
 
 const C: ProgressionQuestion = {
+  mode: "major",
   tonic: "C",
   chords: ["I", "IV", "ii", "V"],
   voicing: 0,
@@ -98,13 +100,21 @@ describe("playing a progression", () => {
     const random = seeded();
     const low = midiOf("C2");
     const high = midiOf("C6");
-    for (const tonic of TONICS) {
-      for (const length of LENGTHS) {
-        for (let i = 0; i < 20; i++) {
-          const question = progressionQuestion(tonic, NUMERALS, length, random);
-          for (const { midi } of questionPlayback(question).events) {
-            expect(midi).toBeGreaterThanOrEqual(low);
-            expect(midi).toBeLessThanOrEqual(high);
+    for (const mode of MODES) {
+      for (const tonic of TONICS) {
+        for (const length of LENGTHS) {
+          for (let i = 0; i < 20; i++) {
+            const question = progressionQuestion(
+              mode,
+              tonic,
+              MODE_NUMERALS[mode],
+              length,
+              random,
+            );
+            for (const { midi } of questionPlayback(question).events) {
+              expect(midi).toBeGreaterThanOrEqual(low);
+              expect(midi).toBeLessThanOrEqual(high);
+            }
           }
         }
       }
@@ -112,57 +122,96 @@ describe("playing a progression", () => {
   });
 });
 
-describe("after an answer", () => {
-  it("plays a right slot as the chord before into it, as heard", () => {
+describe("minor keys", () => {
+  const Am: ProgressionQuestion = {
+    mode: "minor",
+    tonic: "A",
+    chords: ["i", "iv", "V", "VI"],
+    voicing: 0,
+  };
+
+  it("plays the chords of the minor key, ♭VI and ♭VII below home", () => {
+    const voiced = questionVoicing({
+      ...Am,
+      chords: ["i", "VI", "VII", "i"],
+    });
+    expect(voiced.map((v) => v.bass)).toEqual(["A2", "F2", "G2", "A2"]);
+    expect(voiced[1]?.upper.map((n) => n.replace(/\d/, "")).sort()).toEqual([
+      "A",
+      "C",
+      "F",
+    ]);
+  });
+
+  it("spells a minor key as a minor key: G♯ in C♯ minor's V, B♯ its 3rd", () => {
+    const voiced = questionVoicing({ ...Am, tonic: "Db", chords: ["i", "V"] });
+    expect(voiced[0]?.bass.replace(/\d/, "")).toBe("C#");
+    expect(voiced[1]?.upper.map((n) => n.replace(/\d/, "")).sort()).toEqual([
+      "B#",
+      "D#",
+      "G#",
+    ]);
+  });
+
+  it("plays a numeral alone, in the question's register", () => {
+    const { chords, events } = numeralPlayback(Am, "VII");
+    expect(chords.map((c) => [c.numeral, c.label])).toEqual([["VII", "♭VII"]]);
+    expect(events.map((e) => e.note.replace(/\d/, "")).sort()).toEqual([
+      "B",
+      "D",
+      "G",
+      "G",
+    ]);
+  });
+});
+
+describe("after an answer (#168: one chord at a time)", () => {
+  it("plays a slot's chord alone, as it sounded in the question", () => {
     const heard = chordsOf(questionPlayback(C).events);
     const { events, chords } = slotPlayback(C, 2);
-    expect(chords.map((c) => [c.numeral, c.slot])).toEqual([
-      ["IV", 1],
-      ["ii", 2],
+    expect(chords.map((c) => [c.numeral, c.slot, c.start])).toEqual([
+      ["ii", 2, 0],
     ]);
-    const played = chordsOf(events);
-    expect(played[0]).toEqual(heard[1]);
-    expect(played[1]).toEqual(heard[2]);
+    expect(chordsOf(events)[0]).toEqual(heard[2]);
   });
 
   it("plays the first slot alone", () => {
     expect(slotPlayback(C, 0).chords.map((c) => c.numeral)).toEqual(["I"]);
   });
 
-  it("plays a wrong slot into your chord, then the same chord into the right one", () => {
-    const { chords } = slotPlayback(C, 2, "V");
-    expect(chords.map((c) => [c.numeral, c.slot, c.label])).toEqual([
-      ["IV", 1, "You chose: V"],
-      ["V", null, null],
-      ["IV", 1, "It was: ii"],
-      ["ii", 2, null],
+  it("plays the chord a slot shows after an answer: the one you named", () => {
+    // ii was asked in slot 2; you named V there.
+    const mine = ["IV", "V", "V"] as const;
+    const { chords, events } = slotPlayback(C, 2, mine);
+    expect(chords.map((c) => [c.numeral, c.slot])).toEqual([["V", 2]]);
+    // Voiced as in "Your answer".
+    const yours = chordsOf(answerPlayback(C, mine).events);
+    expect(chordsOf(events)[0]).toEqual(yours[2]);
+  });
+
+  it("plays your answer as a progression, lighting your slots", () => {
+    const { chords } = answerPlayback(C, ["IV", "IV", "V"]);
+    expect(chords.map((c) => [c.numeral, c.slot])).toEqual([
+      ["I", 0],
+      ["IV", 1],
+      ["IV", 2],
+      ["V", 3],
     ]);
-    const second = chords[2]?.start ?? 0;
-    expect(second).toBeCloseTo(
-      CHORD_SPACING + LAST_CHORD_DURATION + PHRASE_GAP,
+    expect(chords[0]?.label).toBe("Your answer");
+    expect(chords[1]?.start).toBeCloseTo(CHORD_SPACING);
+  });
+
+  it("names the progression when it's replayed after an answer", () => {
+    expect(questionPlayback(C).chords[0]?.label).toBeNull();
+    expect(questionPlayback(C, "The progression").chords[0]?.label).toBe(
+      "The progression",
     );
   });
 
-  it("compares your progression with the one asked", () => {
-    const { chords } = comparisonPlayback(C, ["IV", "IV", "V"]);
-    expect(chords.map((c) => c.numeral)).toEqual([
-      "I",
-      "IV",
-      "IV",
-      "V",
-      "I",
-      "IV",
-      "ii",
-      "V",
-    ]);
-    expect(chords[0]?.label).toBe("Your answer");
-    expect(chords[4]?.label).toBe("The progression");
-    expect(chords.slice(4).map((c) => c.slot)).toEqual([0, 1, 2, 3]);
-  });
-
-  it("plays a numeral as I, then it", () => {
+  it("plays a numeral alone", () => {
     const { chords } = numeralPlayback(C, "vi");
-    expect(chords.map((c) => c.numeral)).toEqual(["I", "vi"]);
+    expect(chords.map((c) => c.numeral)).toEqual(["vi"]);
+    expect(endOf(numeralPlayback(C, "vi"))).toBeCloseTo(LAST_CHORD_DURATION);
   });
 });
 
@@ -186,8 +235,10 @@ describe("introducing a chord", () => {
   });
 
   it("works for every step's chords", () => {
-    for (let step = 1; step <= 5; step++) {
-      expect(chordsAt(step).length).toBeGreaterThan(2);
+    for (const mode of MODES) {
+      for (let step = 1; step <= 5; step++) {
+        expect(chordsAt(mode, step).length).toBeGreaterThan(2);
+      }
     }
   });
 });

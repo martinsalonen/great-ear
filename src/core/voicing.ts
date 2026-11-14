@@ -69,16 +69,22 @@ export function voiceNext(
   range?: { low: number; high: number },
 ): string[] {
   const before = previous.map(midiOf);
+  // Each voice's choices, with their MIDI numbers worked out once (#168:
+  // parsing them in the loop made a long test slow on CI).
   const options = chord.upper.map((interval) =>
-    [-1, 0, 1, 2].map((octave) => keyNote(tonic, interval, octave)),
+    [-1, 0, 1, 2].map((octave) => {
+      const note = keyNote(tonic, interval, octave);
+      return { note, midi: midiOf(note) };
+    }),
   );
   let best: string[] = [];
   let bestCost = [Infinity, Infinity];
   for (const a of options[0] ?? []) {
     for (const b of options[1] ?? []) {
       for (const c of options[2] ?? []) {
-        const notes = [a, b, c].sort((x, y) => midiOf(x) - midiOf(y));
-        const midis = notes.map(midiOf);
+        const placed = [a, b, c].sort((x, y) => x.midi - y.midi);
+        const notes = placed.map((p) => p.note);
+        const midis = placed.map((p) => p.midi);
         if (new Set(midis).size < midis.length) continue;
         if (range && midis.some((m) => m < range.low || m > range.high)) {
           continue;

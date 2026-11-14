@@ -18,7 +18,7 @@ const answers = (page: Page) =>
   page.getByRole("group", { name: "Answers" }).getByRole("button");
 
 const slots = (page: Page) =>
-  page.getByRole("list", { name: "The progression" }).locator(".slot");
+  page.getByRole("list", { name: "Your answer" }).locator(".slot");
 
 async function openSettings(page: Page) {
   const settings = page.locator("details.settings");
@@ -48,7 +48,7 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/progressions");
-  await expect(page.locator(".level-line")).toHaveText("Level 1 of 1 · Major");
+  await expect(page.locator(".level-line")).toHaveText("Level 1 of 2 · Major");
   const step = page.locator(".step-line p");
   await expect(step).toHaveText("Step 1 of 5 · 3 chords");
   await expect(answers(page)).toHaveText(["I", "IV", "V"]);
@@ -80,27 +80,37 @@ test("fills the slots in turn, takes one back, and marks each chord", async ({
 
   // Keys enter chords in the buttons' order; Backspace takes one back.
   await page.keyboard.press("2");
-  await expect(slots(page)).toHaveText(["I", "IV", ""]);
+  await expect(slots(page)).toHaveText(["I", "IV⌫", ""]);
   await page.keyboard.press("Backspace");
   await expect(slots(page)).toHaveText(["I", "", ""]);
+
   await answers(page).nth(2).click();
-  await expect(slots(page)).toHaveText(["I", "V", ""]);
+  await expect(slots(page)).toHaveText(["I", "V⌫", ""]);
+  // #168: the chord named last has a ⌫, which removes it.
+  await expect(page.locator(".slot-remove")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Remove chord 2, V/ }).click();
+  await expect(slots(page)).toHaveText(["I", "", ""]);
+  await answers(page).first().click();
+  await expect(slots(page)).toHaveText(["I", "I⌫", ""]);
+  await expect(page.locator("p.correct, p.wrong")).toHaveCount(0);
+  // Naming the last chord answers.
   await answers(page).nth(1).click();
 
   // Each chord is marked, and the result names the progression.
   const result = page.locator("p.correct, p.wrong");
   await expect(result).toHaveText(
-    /^(Correct|Not quite).* in [A-G](♯|♭)? major: /u,
+    /^(Correct: |Not quite: you named I – [^;]+; it was )I – [^(]+ in [A-G](♯|♭)? major \([A-G]/u,
   );
   await expect(page.locator(".slots .mark")).toHaveCount(2);
   await expect(page.getByTestId("totals")).toContainText("2 chords named");
 
-  // A chord can be heard again after the one before it.
+  // A chord can be heard again on its own (#168).
   await page.getByRole("button", { name: /^Chord 2: / }).click();
   await expect(slots(page).nth(1)).toHaveClass(/sounding/);
+  await expect(slots(page).nth(2)).not.toHaveClass(/sounding/);
 });
 
-test("compares a wrong answer with the progression", async ({ page }) => {
+test("plays your answer and the progression apart (#168)", async ({ page }) => {
   await page.goto("/#/progressions");
   await openSettings(page);
   // Free practice starts from the course's chords: I, IV and V.
@@ -111,11 +121,28 @@ test("compares a wrong answer with the progression", async ({ page }) => {
   for (let i = 0; i < 2; i++) await page.keyboard.press("1");
   await expect(page.locator("p.wrong")).toBeVisible();
   await expect(page.locator(".slots .mark").first()).toBeVisible();
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  // "Your answer" plays only what you named, and says so throughout.
+  await page.getByRole("button", { name: "Your answer", exact: true }).click();
   await expect(page.locator(".now-playing")).toHaveText("Your answer");
-  await expect(page.locator(".now-playing")).toHaveText("The progression", {
+  await expect(page.locator(".now-playing")).toHaveText("", {
     timeout: 10000,
   });
+  // Replay plays the progression, named as such.
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
+  await expect(page.locator(".now-playing")).toHaveText("The progression");
+  // C is the key for Your answer.
+  await page.keyboard.press("c");
+  await expect(page.locator(".now-playing")).toHaveText("Your answer");
+  // Under your answer, the progression, each chord playable on its own.
+  const progression = page
+    .getByRole("list", { name: "The progression" })
+    .locator(".slot");
+  await expect(progression).toHaveCount(3);
+  await expect(progression.first()).toHaveText("I");
+  await expect(progression.locator(":scope.right")).not.toHaveCount(0);
+  await progression.nth(2).click();
+  await expect(progression.nth(2)).toHaveClass(/sounding/);
+  await expect(slots(page).nth(2)).not.toHaveClass(/sounding/);
 });
 
 test("greys out what can't make a progression, and saves settings", async ({
@@ -127,18 +154,20 @@ test("greys out what can't make a progression, and saves settings", async ({
   const chip = (name: string) =>
     page
       .getByRole("group", { name: "Practise" })
-      .getByRole("checkbox", { name, exact: true });
+      .getByRole("checkbox", { name: new RegExp(`^${name},`) });
   await expect(chip("I")).toBeDisabled();
-  // Down to I, iii and vi: 5 chords can't be chosen, nor vi alone with I.
-  for (const name of ["iii", "vi"]) await chip(name).check();
-  for (const name of ["IV", "V"]) await chip(name).uncheck();
-  await expect(answers(page)).toHaveText(["I", "iii", "vi"]);
+  // Down to I, V and vi: 5 chords can't be chosen, and neither V nor vi
+  // can go, as two chords alone can't make a question (#167's review).
+  await chip("vi").check();
+  await chip("IV").uncheck();
+  await expect(answers(page)).toHaveText(["I", "V", "vi"]);
   await expect(page.getByRole("radio", { name: "4 chords" })).toBeEnabled();
   await expect(page.getByRole("radio", { name: "5 chords" })).toBeDisabled();
-  await expect(chip("iii")).toBeDisabled();
+  await expect(chip("V")).toBeDisabled();
+  await expect(chip("vi")).toBeDisabled();
   await expect(page.getByText(/^Greyed out/)).toBeVisible();
   await page.reload();
-  await expect(answers(page)).toHaveText(["I", "iii", "vi"]);
+  await expect(answers(page)).toHaveText(["I", "V", "vi"]);
   await expect(page.locator(".settings-summary")).toContainText("3 chords");
 });
 
@@ -152,17 +181,120 @@ test("fits a 360 px screen with six chords and seven answers", async ({
   for (const name of ["ii", "iii", "vi", "vii°"]) {
     await page
       .getByRole("group", { name: "Practise" })
-      .getByRole("checkbox", { name, exact: true })
+      .getByRole("checkbox", { name: new RegExp(`^${name},`) })
       .check();
   }
   await page.getByRole("radio", { name: "6 chords" }).check();
   await expect(answers(page)).toHaveCount(7);
   await expect(slots(page)).toHaveCount(6);
   await playQuestion(page);
-  for (let i = 0; i < 5; i++) await page.keyboard.press("2");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("2");
+  // Only the chord named last has the ⌫ (#168).
+  await expect(page.locator(".slot-remove")).toHaveCount(1);
+  await expect(slots(page).nth(4).locator(".slot-remove")).toHaveCount(1);
+  await page.keyboard.press("2");
   await expect(page.locator("p.correct, p.wrong")).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("practises minor keys, with their own chords and stats", async ({
+  page,
+}) => {
+  await page.goto("/#/progressions");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  await page.getByRole("radio", { name: "Minor" }).check();
+  await expect(answers(page)).toHaveText([
+    "i",
+    "♭III",
+    "iv",
+    "v",
+    "V",
+    "♭VI",
+    "♭VII",
+  ]);
+  // v and V sound alike to a screen reader by their letters alone.
+  await expect(answers(page).nth(3)).toHaveAccessibleName("v, minor five");
+  await expect(answers(page).nth(4)).toHaveAccessibleName("V, major five");
+  await expect(slots(page).first()).toHaveText("i");
+  await playQuestion(page);
+  for (let i = 0; i < 2; i++) await page.keyboard.press("4");
+  await expect(page.locator("p.correct, p.wrong")).toHaveText(
+    /^(Correct|Not quite).* in [A-G](♯|♭)? minor \([A-G](♯|♭)?m, /u,
+  );
+  await expect(page.getByTestId("totals")).toContainText(
+    "2 chords named in minor keys",
+  );
+  // Major keeps its own chords and stats.
+  await page.getByRole("radio", { name: "Major" }).check();
+  await expect(answers(page)).toHaveText(["I", "IV", "V"]);
+  await expect(page.getByTestId("totals")).toContainText(
+    "0 chords named in major keys",
+  );
+});
+
+test("the given home chord can be heard before answering", async ({ page }) => {
+  await page.goto("/#/progressions");
+  await page.getByRole("button", { name: /^Chord 1: I, major one/ }).click();
+  await expect(slots(page).first()).toHaveClass(/sounding/);
+  // That isn't the question: the answers still wait for Play.
+  await expect(answers(page).first()).toBeDisabled();
+});
+
+test("steps past Major's end into the Minor level", async ({ page }) => {
+  await page.goto("/#/progressions");
+  const up = page.getByRole("button", { name: "Step up" });
+  for (let i = 0; i < 17; i++) await up.click();
+  await expect(page.locator(".level-line")).toHaveText("Level 2 of 2 · Minor");
+  await expect(page.getByText("Level 2 of 2: Minor")).toBeVisible();
+  await expect(answers(page)).toHaveText(["i", "♭VI", "♭VII"]);
+  await page.reload();
+  await expect(page.locator(".level-line")).toHaveText("Level 2 of 2 · Minor");
+});
+
+test("keeps progress and stats from a save made before minor keys", async ({
+  page,
+}) => {
+  // A version-1 save exactly as #165 wrote it: major only.
+  const tally = Object.fromEntries(
+    ["I", "ii", "iii", "IV", "V", "vi", "vii"].map((n) => [
+      n,
+      n === "IV"
+        ? { answered: 7, correct: 5 }
+        : n === "vi"
+          ? { answered: 3, correct: 1 }
+          : { answered: 0, correct: 0 },
+    ]),
+  );
+  const save = JSON.stringify({
+    version: 1,
+    settings: { chosen: ["I", "IV", "V", "vi"], length: 4, keyRotation: 5 },
+    tally,
+    progressive: true,
+    progress: { step: 3, drill: 1, points: 9, newest: { vi: 2 } },
+    history: { major: { vi: ["vi", "ii"] } },
+  });
+  await page.goto("/#/progressions");
+  await page.evaluate((data) => {
+    localStorage.clear();
+    localStorage.setItem("ear-trainer:progressions", data);
+  }, save);
+  await page.reload();
+  // The course carries on at Major step 3, its second drill.
+  await expect(page.locator(".level-line")).toHaveText("Level 1 of 2 · Major");
+  await expect(page.locator(".step-line p")).toHaveText(
+    "Step 3 of 5 · new key · 9/24 points · vi: 2 of 5",
+  );
+  await expect(page.getByTestId("totals")).toContainText(
+    "10 chords named in major keys, 6 right",
+  );
+  // Saved again as version 2.
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("ear-trainer:progressions") ?? "{}"),
+  );
+  expect(saved.version).toBe(2);
+  expect(saved.progress.major.points).toBe(9);
 });

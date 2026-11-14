@@ -1,31 +1,46 @@
 import { NEWEST_ANSWERS, RIGHT_POINTS, WRONG_POINTS } from "./progress";
-import { NUMERALS, type Length, type Numeral } from "./progressions";
+import {
+  MODES,
+  MODE_NUMERALS,
+  type Length,
+  type Mode,
+  type Numeral,
+} from "./progressions";
 import type { Rotation } from "./quiz";
 
 /**
- * Progressive practice for chord progressions (#164): one level, Major,
- * adding one chord a step, each step drilled from short progressions in
- * one key to longer ones in a new key every question. The points rule is
- * the other courses' (+1 right, −3 wrong), with a higher target, as each
- * question has several answers.
+ * Progressive practice for chord progressions (#164, #167): two levels,
+ * Major then Minor, each adding one chord a step, each step drilled from
+ * short progressions in one key to longer ones in a new key every
+ * question. The points rule is the other courses' (+1 right, −3 wrong),
+ * with a higher target, as each question has several answers.
  */
+
+/** The levels, one after the other: a level is a key's mode. */
+export const PROGRESSION_LEVELS: readonly Mode[] = MODES;
 
 /**
- * What each step adds: I, IV and V first, one of each function (tonic,
- * predominant, dominant); then ii, which does IV's job, vi, iii, and
- * vii°, which does V's. iii and vii° are the least common in music.
+ * What each step adds. Major (#164): I, IV and V first, one of each
+ * function (tonic, predominant, dominant); then ii, which does IV's job,
+ * vi, iii, and vii°, which does V's; iii and vii° are the least common.
+ * Minor (#167), in an order chosen for this course: i, ♭VI and ♭VII, the
+ * core minor pop/rock sound; then ♭III, completing the i–♭VI–♭III–♭VII
+ * loop; iv; v, the modal dominant; and V, the major dominant, one note
+ * from v.
  */
-export const STEP_CHORDS: readonly (readonly Numeral[])[] = [
-  ["I", "IV", "V"],
-  ["ii"],
-  ["vi"],
-  ["iii"],
-  ["vii"],
-];
+export const STEP_CHORDS: Record<Mode, readonly (readonly Numeral[])[]> = {
+  major: [["I", "IV", "V"], ["ii"], ["vi"], ["iii"], ["vii"]],
+  minor: [["i", "VI", "VII"], ["III"], ["iv"], ["v"], ["V"]],
+};
 
 /** The steps with something new; the one after is "complete". */
-export const LAST_PROGRESSION_STEP = STEP_CHORDS.length;
-export const FINAL_PROGRESSION_STEP = LAST_PROGRESSION_STEP + 1;
+export function lastProgressionStep(level: Mode): number {
+  return STEP_CHORDS[level].length;
+}
+
+export function finalProgressionStep(level: Mode): number {
+  return lastProgressionStep(level) + 1;
+}
 
 /**
  * Points to move on: the other courses' 12, doubled, since one question
@@ -53,79 +68,128 @@ export const PROGRESSION_DRILLS: readonly ProgressionDrill[] = [
 
 const LAST_STEP_DRILL: ProgressionDrill = { length: 5, keyRotation: 1 };
 
-function clampStep(step: number): number {
-  return Math.min(Math.max(1, Math.round(step)), FINAL_PROGRESSION_STEP);
+function clampStep(level: Mode, step: number): number {
+  return Math.min(Math.max(1, Math.round(step)), finalProgressionStep(level));
 }
 
 /** How many drills a step has. */
-export function drillsAt(step: number): number {
-  return clampStep(step) === LAST_PROGRESSION_STEP
+export function drillsAt(level: Mode, step: number): number {
+  return clampStep(level, step) === lastProgressionStep(level)
     ? PROGRESSION_DRILLS.length + 1
     : PROGRESSION_DRILLS.length;
 }
 
-function clampDrill(step: number, drill: number): number {
-  return Math.min(Math.max(0, Math.round(drill)), drillsAt(step) - 1);
+function clampDrill(level: Mode, step: number, drill: number): number {
+  return Math.min(Math.max(0, Math.round(drill)), drillsAt(level, step) - 1);
 }
 
 /** The chords a step asks, in the answers' order. */
-export function chordsAt(step: number): Numeral[] {
-  const upTo = Math.min(clampStep(step), LAST_PROGRESSION_STEP);
-  const asked = STEP_CHORDS.slice(0, upTo).flat();
-  return NUMERALS.filter((n) => asked.includes(n));
+export function chordsAt(level: Mode, step: number): Numeral[] {
+  const upTo = Math.min(clampStep(level, step), lastProgressionStep(level));
+  const asked = STEP_CHORDS[level].slice(0, upTo).flat();
+  return MODE_NUMERALS[level].filter((n) => asked.includes(n));
 }
 
-/** The chords a step is new for: all three of step 1's; none once complete. */
-export function newestAt(step: number): Numeral[] {
-  const at = clampStep(step);
-  if (at > LAST_PROGRESSION_STEP) return [];
-  return [...(STEP_CHORDS[at - 1] ?? [])];
+/**
+ * The chords a step is new for: all three of a level's step 1; one a step
+ * after; and in Minor's last step both v and V (#167's review), so the
+ * step can't be passed without telling them apart. None once complete.
+ */
+export function newestAt(level: Mode, step: number): Numeral[] {
+  const at = clampStep(level, step);
+  if (at > lastProgressionStep(level)) return [];
+  const added = [...(STEP_CHORDS[level][at - 1] ?? [])];
+  return level === "minor" && added.includes("V") ? ["v", "V"] : added;
 }
 
 /**
  * Each step's introduction (#164's review): the new chord next to the one
  * it's easiest to mistake it for, in a short phrase, then the same phrase
- * with the new chord. Step 1 plays its three chords.
+ * with the new chord. A level's step 1 plays its three chords.
  */
 export const INTRODUCTIONS: Record<
-  number,
-  { phrases: readonly (readonly Numeral[])[]; text: string }
+  Mode,
+  readonly { phrases: readonly (readonly Numeral[])[]; text: string }[]
 > = {
-  1: {
-    phrases: [["I", "IV", "V", "I"]],
-    text: "I, IV and V: the chords on do, fa and so. Listen to the bass.",
-  },
-  2: {
-    phrases: [
-      ["I", "IV", "V"],
-      ["I", "ii", "V"],
-    ],
-    text: "IV, then ii: the chord on re. It's minor, and leads to V as IV does.",
-  },
-  3: {
-    phrases: [
-      ["I", "ii", "V"],
-      ["I", "vi", "V"],
-    ],
-    text: "ii, then vi: the chord on la. Both are minor, so listen to the bass.",
-  },
-  4: {
-    phrases: [
-      ["I", "vi", "IV"],
-      ["I", "iii", "IV"],
-    ],
-    text: "vi, then iii: the chord on mi. It's minor too.",
-  },
-  5: {
-    phrases: [
-      ["I", "IV", "V", "I"],
-      ["I", "IV", "vii", "I"],
-    ],
-    text: "V, then vii°: the chord on ti. It's diminished, and leads home as V does.",
-  },
+  major: [
+    {
+      phrases: [["I", "IV", "V", "I"]],
+      text: "I, IV and V: the chords on do, fa and so. Listen to the bass.",
+    },
+    {
+      phrases: [
+        ["I", "IV", "V"],
+        ["I", "ii", "V"],
+      ],
+      text: "IV, then ii: the chord on re. It's minor, and leads to V as IV does.",
+    },
+    {
+      phrases: [
+        ["I", "ii", "V"],
+        ["I", "vi", "V"],
+      ],
+      text: "ii, then vi: the chord on la. Both are minor, so listen to the bass.",
+    },
+    {
+      phrases: [
+        ["I", "vi", "IV"],
+        ["I", "iii", "IV"],
+      ],
+      text: "vi, then iii: the chord on mi. It's minor too.",
+    },
+    {
+      phrases: [
+        ["I", "IV", "V", "I"],
+        ["I", "IV", "vii", "I"],
+      ],
+      text: "V, then vii°: the chord on ti. It's diminished, and leads home as V does.",
+    },
+  ],
+  minor: [
+    {
+      phrases: [["i", "VI", "VII", "i"]],
+      text: "i, ♭VI and ♭VII: the minor home chord and the two major chords below it, the sound of much minor-key pop and rock.",
+    },
+    {
+      phrases: [
+        ["i", "VI", "VII", "i"],
+        ["i", "III", "VII", "i"],
+      ],
+      text: "♭VI, then ♭III: the major chord a minor 3rd above home.",
+    },
+    {
+      phrases: [
+        ["i", "VI", "VII", "i"],
+        ["i", "iv", "VII", "i"],
+      ],
+      text: "♭VI, then iv: the minor chord on the 4th.",
+    },
+    {
+      phrases: [
+        ["i", "iv", "VII"],
+        ["i", "iv", "v"],
+      ],
+      text: "♭VII, then v: the minor chord on the 5th.",
+    },
+    {
+      phrases: [
+        ["i", "iv", "v", "i"],
+        ["i", "iv", "V", "i"],
+      ],
+      text: "v, then V: the same chord made major. Only its middle note differs, and it pulls home.",
+    },
+  ],
 };
 
-/** Where you are in the course. */
+/** A step's introduction, or undefined past the last step. */
+export function introductionAt(
+  level: Mode,
+  step: number,
+): { phrases: readonly (readonly Numeral[])[]; text: string } | undefined {
+  return INTRODUCTIONS[level][step - 1];
+}
+
+/** Where you are in a level. */
 export interface ProgressionStepProgress {
   step: number;
   drill: number;
@@ -134,83 +198,129 @@ export interface ProgressionStepProgress {
   newest: Partial<Record<Numeral, number>>;
 }
 
+export type ProgressionProgress = Partial<
+  Record<Mode, ProgressionStepProgress>
+>;
+
 export function goToProgressionStep(
+  level: Mode,
   step: number,
   drill = 0,
 ): ProgressionStepProgress {
-  const at = clampStep(step);
+  const at = clampStep(level, step);
   return {
     step: at,
-    drill: at >= FINAL_PROGRESSION_STEP ? 0 : clampDrill(at, drill),
+    drill: at >= finalProgressionStep(level) ? 0 : clampDrill(level, at, drill),
     points: 0,
     newest: {},
   };
 }
 
-export const COURSE_START = goToProgressionStep(1);
+export function levelProgress(
+  progress: ProgressionProgress,
+  level: Mode,
+): ProgressionStepProgress {
+  return progress[level] ?? goToProgressionStep(level, 1);
+}
+
+export function withLevelProgress(
+  progress: ProgressionProgress,
+  level: Mode,
+  value: ProgressionStepProgress,
+): ProgressionProgress {
+  return { ...progress, [level]: value };
+}
+
+export function nextProgressionLevel(level: Mode): Mode | null {
+  return PROGRESSION_LEVELS[PROGRESSION_LEVELS.indexOf(level) + 1] ?? null;
+}
+
+export function previousProgressionLevel(level: Mode): Mode | null {
+  return PROGRESSION_LEVELS[PROGRESSION_LEVELS.indexOf(level) - 1] ?? null;
+}
 
 export function progressionDrillRules(
+  level: Mode,
   progress: ProgressionStepProgress,
 ): ProgressionDrill {
-  if (progress.step >= FINAL_PROGRESSION_STEP) return LAST_STEP_DRILL;
+  if (progress.step >= finalProgressionStep(level)) return LAST_STEP_DRILL;
   // Only the last step has a drill past PROGRESSION_DRILLS.
   return (
-    PROGRESSION_DRILLS[clampDrill(progress.step, progress.drill)] ??
+    PROGRESSION_DRILLS[clampDrill(level, progress.step, progress.drill)] ??
     LAST_STEP_DRILL
   );
 }
 
-/** Places on the course, one per drill, from 1; the last is complete. */
-export function finalProgressionPlace(): number {
+/** Places in a level, one per drill, from 1; the last is complete. */
+export function finalProgressionPlace(level: Mode): number {
   let places = 0;
-  for (let step = 1; step <= LAST_PROGRESSION_STEP; step++) {
-    places += drillsAt(step);
+  for (let step = 1; step <= lastProgressionStep(level); step++) {
+    places += drillsAt(level, step);
   }
   return places + 1;
 }
 
-export function progressionPlaceOf(progress: ProgressionStepProgress): number {
-  if (progress.step >= FINAL_PROGRESSION_STEP) return finalProgressionPlace();
-  const step = clampStep(progress.step);
+export function progressionPlaceOf(
+  level: Mode,
+  progress: ProgressionStepProgress,
+): number {
+  if (progress.step >= finalProgressionStep(level)) {
+    return finalProgressionPlace(level);
+  }
+  const step = clampStep(level, progress.step);
   let place = 0;
-  for (let s = 1; s < step; s++) place += drillsAt(s);
-  return place + clampDrill(step, progress.drill) + 1;
+  for (let s = 1; s < step; s++) place += drillsAt(level, s);
+  return place + clampDrill(level, step, progress.drill) + 1;
 }
 
-export function atProgressionPlace(place: number): ProgressionStepProgress {
-  const final = finalProgressionPlace();
+export function atProgressionPlace(
+  level: Mode,
+  place: number,
+): ProgressionStepProgress {
+  const final = finalProgressionPlace(level);
   let left = Math.min(Math.max(1, Math.round(place)), final);
-  if (left === final) return goToProgressionStep(FINAL_PROGRESSION_STEP);
-  for (let step = 1; step <= LAST_PROGRESSION_STEP; step++) {
-    if (left <= drillsAt(step)) return goToProgressionStep(step, left - 1);
-    left -= drillsAt(step);
+  if (left === final) {
+    return goToProgressionStep(level, finalProgressionStep(level));
   }
-  return goToProgressionStep(FINAL_PROGRESSION_STEP);
+  for (let step = 1; step <= lastProgressionStep(level); step++) {
+    if (left <= drillsAt(level, step)) {
+      return goToProgressionStep(level, step, left - 1);
+    }
+    left -= drillsAt(level, step);
+  }
+  return goToProgressionStep(level, finalProgressionStep(level));
 }
 
 /** Right answers each new chord still needs; empty when none. */
 export function newestStillNeeded(
+  level: Mode,
   progress: ProgressionStepProgress,
 ): { numeral: Numeral; needed: number }[] {
-  if (progress.step >= FINAL_PROGRESSION_STEP) return [];
-  return newestAt(progress.step).map((numeral) => ({
+  if (progress.step >= finalProgressionStep(level)) return [];
+  return newestAt(level, progress.step).map((numeral) => ({
     numeral,
     needed: Math.max(0, NEWEST_ANSWERS - (progress.newest[numeral] ?? 0)),
   }));
 }
 
-export function readyToMoveOn(progress: ProgressionStepProgress): boolean {
+export function readyToMoveOn(
+  level: Mode,
+  progress: ProgressionStepProgress,
+): boolean {
   return (
-    progress.step < FINAL_PROGRESSION_STEP &&
+    progress.step < finalProgressionStep(level) &&
     progress.points >= TO_MOVE_ON &&
-    newestStillNeeded(progress).every(({ needed }) => needed === 0)
+    newestStillNeeded(level, progress).every(({ needed }) => needed === 0)
   );
 }
 
 /** How far the drill is towards moving on, 0 to 1, for the progress bar. */
-export function towardsMoveOn(progress: ProgressionStepProgress): number {
-  if (progress.step >= FINAL_PROGRESSION_STEP) return 1;
-  const newest = newestStillNeeded(progress).reduce(
+export function towardsMoveOn(
+  level: Mode,
+  progress: ProgressionStepProgress,
+): number {
+  if (progress.step >= finalProgressionStep(level)) return 1;
+  const newest = newestStillNeeded(level, progress).reduce(
     (sum, { needed }) => sum + needed,
     0,
   );
@@ -226,14 +336,15 @@ export interface ChordAnswer {
 }
 
 /**
- * Adds a question's answers, one per chord after the given I. Each right
- * one is a point and each wrong one takes 3 off; a new chord's right
- * answers count towards its 5, and choosing it when it was another takes
- * one off (#164's review), so calling every minor chord ii doesn't pass.
- * Passing the drill moves to the next; after the step's last, to the next
- * step, with `added` the step whose chord it brings in.
+ * Adds a question's answers, one per chord after the given home chord.
+ * Each right one is a point and each wrong one takes 3 off; a new chord's
+ * right answers count towards its 5, and choosing it when it was another
+ * takes one off (#164's review), so calling every minor chord ii doesn't
+ * pass. Passing the drill moves to the next; after the step's last, to
+ * the next step, with `added` the step whose chord it brings in.
  */
 export function recordProgressionAnswers(
+  level: Mode,
   progress: ProgressionStepProgress,
   answers: readonly ChordAnswer[],
 ): {
@@ -242,10 +353,10 @@ export function recordProgressionAnswers(
   drillReached: number | null;
   completed: boolean;
 } {
-  const step = clampStep(progress.step);
-  const drill =
-    step >= FINAL_PROGRESSION_STEP ? 0 : clampDrill(step, progress.drill);
-  const fresh = newestAt(step);
+  const step = clampStep(level, progress.step);
+  const final = finalProgressionStep(level);
+  const drill = step >= final ? 0 : clampDrill(level, step, progress.drill);
+  const fresh = newestAt(level, step);
   let points = progress.points;
   const newest = { ...progress.newest };
   for (const { asked, chosen } of answers) {
@@ -262,16 +373,16 @@ export function recordProgressionAnswers(
   }
   const updated: ProgressionStepProgress = { step, drill, points, newest };
   const none = { added: null, drillReached: null, completed: false };
-  if (!readyToMoveOn(updated)) return { progress: updated, ...none };
-  if (drill < drillsAt(step) - 1) {
+  if (!readyToMoveOn(level, updated)) return { progress: updated, ...none };
+  if (drill < drillsAt(level, step) - 1) {
     return {
-      progress: goToProgressionStep(step, drill + 1),
+      progress: goToProgressionStep(level, step, drill + 1),
       ...none,
       drillReached: drill + 1,
     };
   }
-  const next = goToProgressionStep(step + 1);
-  const completed = next.step >= FINAL_PROGRESSION_STEP;
+  const next = goToProgressionStep(level, step + 1);
+  const completed = next.step >= final;
   return {
     progress: next,
     added: completed ? null : next.step,

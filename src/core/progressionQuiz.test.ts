@@ -1,25 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
-  FINAL_PROGRESSION_STEP,
   TO_MOVE_ON,
   chordsAt,
+  finalProgressionStep,
   goToProgressionStep,
+  lastProgressionStep,
+  newestAt,
 } from "./progressionProgress";
 import {
   DEFAULT_PROGRESSION_SETTINGS,
   canToggle,
   canUseLength,
+  changeMode,
   changeProgressionSettings,
+  chosenOf,
+  currentSlot,
   enterChord,
   fromSavedProgressions,
   nextProgressionQuestion,
   progressionTotals,
+  removeChord,
   resetProgressionTally,
   setProgressionProgressive,
   slotsToAnswer,
   startProgressionCourse,
   startProgressionQuiz,
   stepProgressionBy,
+  tallyOf,
   takeBack,
   toSavedProgressions,
   toggleNumeral,
@@ -45,7 +52,7 @@ function answerRight(state: ProgressionQuizState): ProgressionQuizState {
 /** Enters a chord other than the right one in every slot. */
 function answerWrong(state: ProgressionQuizState): ProgressionQuizState {
   return state.question.chords.slice(1).reduce((s, numeral) => {
-    const other = s.settings.chosen.find((n) => n !== numeral) ?? "I";
+    const other = chosenOf(s.settings).find((n) => n !== numeral) ?? "I";
     return enterChord(s, other);
   }, state);
 }
@@ -55,9 +62,11 @@ describe("answering a progression", () => {
     const state = startProgressionQuiz(seeded());
     const [, first, second, third] = state.question.chords as Numeral[];
     expect(slotsToAnswer(state)).toBe(3);
+    expect(currentSlot(state)).toBe(0);
     const one = enterChord(state, first ?? "I");
-    expect(one.entered).toEqual([first]);
+    expect(one.entered).toEqual([first, null, null]);
     expect(one.lastResult).toBeNull();
+    expect(currentSlot(one)).toBe(1);
     const two = enterChord(one, second ?? "I");
     const done = enterChord(two, third ?? "I");
     expect(done.entered).toEqual([]);
@@ -67,36 +76,88 @@ describe("answering a progression", () => {
     });
   });
 
-  it("takes the last chord back with Backspace, before the answer", () => {
+  it("removes any chord with its ×, and the next fills that slot (#168)", () => {
+    const state = startProgressionQuiz(seeded());
+    const two = ["IV", "V"].reduce(
+      (s, n) => enterChord(s, n as Numeral),
+      state,
+    );
+    const removed = removeChord(two, 0);
+    expect(removed.entered).toEqual([null, "V", null]);
+    expect(currentSlot(removed)).toBe(0);
+    const refilled = enterChord(removed, "I");
+    expect(refilled.entered).toEqual(["I", "V", null]);
+    expect(refilled.lastResult).toBeNull();
+    // An empty slot has nothing to remove.
+    expect(removeChord(removed, 0)).toBe(removed);
+    // The last slot filled answers, whatever order they were filled in.
+    expect(enterChord(refilled, "IV").lastResult?.chosen).toEqual([
+      "I",
+      "V",
+      "IV",
+    ]);
+  });
+
+  it("undoes the latest chord with Backspace, even in an earlier slot", () => {
+    // Codex's review of #168: name IV and V, remove IV, fill its slot
+    // with ii: Backspace removes the ii, not the V.
+    const state = startProgressionQuiz(seeded(), {
+      ...DEFAULT_PROGRESSION_SETTINGS,
+      length: 4,
+    });
+    const two = ["IV", "V"].reduce(
+      (s, n) => enterChord(s, n as Numeral),
+      state,
+    );
+    const refilled = enterChord(removeChord(two, 0), "ii");
+    expect(refilled.entered).toEqual(["ii", "V", null]);
+    const back = takeBack(refilled);
+    expect(back.entered).toEqual([null, "V", null]);
+    // Then the one before it.
+    expect(takeBack(back).entered).toEqual([null, null, null]);
+  });
+
+  it("removes the last chord named with Backspace, before the answer", () => {
     const state = enterChord(startProgressionQuiz(seeded()), "IV");
-    expect(takeBack(state).entered).toEqual([]);
-    expect(takeBack(takeBack(state)).entered).toEqual([]);
+    expect(takeBack(state).entered).toEqual([null, null, null]);
+    const back = takeBack(takeBack(state));
+    expect(back.entered).toEqual([null, null, null]);
     const answered = answerRight(startProgressionQuiz(seeded()));
     expect(takeBack(answered)).toBe(answered);
+    expect(removeChord(answered, 0)).toBe(answered);
   });
 
   it("ignores chords not being practised, and anything after the answer", () => {
     const state = startProgressionQuiz(seeded());
     expect(enterChord(state, "vii")).toBe(state);
+    // A minor chord isn't asked in major.
+    expect(enterChord(state, "VI")).toBe(state);
     const answered = answerRight(state);
     expect(enterChord(answered, "I")).toBe(answered);
   });
 
-  it("marks each chord apart, and counts each in the stats once", () => {
+  it("marks each chord apart, and counts each in its key's stats once", () => {
     const state = startProgressionQuiz(seeded(), {
       ...DEFAULT_PROGRESSION_SETTINGS,
       length: 3,
     });
     const asked = state.question.chords.slice(1) as Numeral[];
     const [a, b] = asked;
-    const wrong = state.settings.chosen.find((n) => n !== b) ?? "I";
+    const wrong = chosenOf(state.settings).find((n) => n !== b) ?? "I";
     const done = enterChord(enterChord(state, a ?? "I"), wrong);
     expect(done.lastResult?.correct).toEqual([true, false]);
-    const totals = progressionTotals(done.tally);
-    expect(totals).toEqual({ answered: 2, correct: 1 });
-    expect(done.tally[b ?? "I"].answered).toBeGreaterThanOrEqual(1);
+    expect(progressionTotals(done.tally, "major")).toEqual({
+      answered: 2,
+      correct: 1,
+    });
+    expect(progressionTotals(done.tally, "minor")).toEqual({
+      answered: 0,
+      correct: 0,
+    });
+    expect(tallyOf(done.tally, "major", b ?? "I").answered).toBeGreaterThan(0);
     expect(done.history.major?.[b ?? "I"]).toContain(wrong);
-    expect(resetProgressionTally(done).tally[b ?? "I"].answered).toBe(0);
+    const reset = resetProgressionTally(done);
+    expect(progressionTotals(reset.tally, "major").answered).toBe(0);
   });
 });
 
@@ -128,23 +189,28 @@ describe("the next question", () => {
 });
 
 describe("free practice settings", () => {
-  it("keeps I, and refuses choices that can't make the length", () => {
+  it("keeps the home chord, and refuses choices that can't make the length", () => {
     const state = startProgressionQuiz(seeded(), {
       ...DEFAULT_PROGRESSION_SETTINGS,
-      chosen: ["I", "iii", "IV", "vi"],
-      length: 5,
+      chords: {
+        ...DEFAULT_PROGRESSION_SETTINGS.chords,
+        major: ["I", "IV", "V", "vi"],
+      },
+      length: 4,
     });
     expect(canToggle(state.settings, "I")).toBe(false);
-    // I, iii and vi can't make 5 chords with every place in doubt.
-    expect(canToggle(state.settings, "IV")).toBe(false);
-    expect(toggleNumeral(state, "IV")).toBe(state);
-    expect(canToggle(state.settings, "V")).toBe(true);
-    const shorter = changeProgressionSettings(state, { length: 4 });
-    expect(canToggle(shorter.settings, "IV")).toBe(true);
-    const three = toggleNumeral(shorter, "IV");
-    expect(three.settings.chosen).toEqual(["I", "iii", "vi"]);
-    expect(canUseLength(three.settings, 5)).toBe(false);
-    expect(changeProgressionSettings(three, { length: 5 })).toBe(three);
+    // Only two chords can't make a question at all (#167's review).
+    expect(canToggle(state.settings, "IV")).toBe(true);
+    const three = toggleNumeral(state, "IV");
+    expect(chosenOf(three.settings)).toEqual(["I", "V", "vi"]);
+    expect(canToggle(three.settings, "V")).toBe(false);
+    expect(toggleNumeral(three, "V")).toBe(three);
+    // A length the chords can't make is refused, and greyed out.
+    const longest = [3, 4, 5, 6] as const;
+    const refused = longest.filter((l) => !canUseLength(three.settings, l));
+    for (const length of refused) {
+      expect(changeProgressionSettings(three, { length })).toBe(three);
+    }
   });
 
   it("replaces an unanswered question so the change is heard at once", () => {
@@ -153,18 +219,44 @@ describe("free practice settings", () => {
     expect(longer.question.chords).toHaveLength(6);
     expect(longer.question.tonic).toBe(state.question.tonic);
   });
+
+  it("switches to minor keys, each key keeping its own chords", () => {
+    const state = toggleNumeral(startProgressionQuiz(seeded()), "ii");
+    const minor = changeMode(state, "minor", seeded(3));
+    expect(minor.settings.mode).toBe("minor");
+    expect(minor.question.mode).toBe("minor");
+    expect(minor.question.chords[0]).toBe("i");
+    expect(chosenOf(minor.settings)).toEqual([
+      "i",
+      "III",
+      "iv",
+      "v",
+      "V",
+      "VI",
+      "VII",
+    ]);
+    const back = changeMode(minor, "major", seeded(4));
+    expect(chosenOf(back.settings)).toEqual(["I", "IV", "V", "vi"]);
+  });
+
+  it("answers and counts a minor question in minor's stats", () => {
+    const state = changeMode(startProgressionQuiz(seeded()), "minor", seeded());
+    const done = answerRight(state);
+    expect(done.lastResult?.correct.every(Boolean)).toBe(true);
+    expect(progressionTotals(done.tally, "minor").answered).toBe(3);
+    expect(progressionTotals(done.tally, "major").answered).toBe(0);
+  });
 });
 
 describe("the course", () => {
-  it("starts on a first visit, introducing step 1", () => {
+  it("starts on a first visit at Major, introducing step 1", () => {
     const state = startProgressionCourse(seeded());
     expect(state.progressive).toBe(true);
     expect(state.introduced).toBe(1);
-    expect(state.settings).toEqual({
-      chosen: chordsAt(1),
-      length: 3,
-      keyRotation: 5,
-    });
+    expect(state.settings.mode).toBe("major");
+    expect(chosenOf(state.settings)).toEqual(chordsAt("major", 1));
+    expect(state.settings.length).toBe(3);
+    expect(state.settings.keyRotation).toBe(5);
     expect(state.question.chords).toHaveLength(3);
   });
 
@@ -172,43 +264,83 @@ describe("the course", () => {
     let state = startProgressionCourse(seeded());
     const random = seeded(9);
     let reached: (number | "complete" | null)[] = [];
-    for (let i = 0; i < 200 && state.progress.step === 1; i++) {
+    for (let i = 0; i < 200 && state.progress.major?.step !== 2; i++) {
       state = answerRight(state);
       reached = [...reached, state.reached];
-      if (state.progress.step === 1) {
+      if (state.progress.major?.step !== 2) {
         state = nextProgressionQuestion(state, random);
       }
     }
     expect(reached).toContain(1);
     expect(reached).toContain(2);
-    expect(state.progress).toEqual(goToProgressionStep(2));
+    expect(state.progress.major).toEqual(goToProgressionStep("major", 2));
     expect(state.introduced).toBe(2);
-    expect(state.settings.chosen).toEqual(chordsAt(2));
+    expect(chosenOf(state.settings)).toEqual(chordsAt("major", 2));
     state = nextProgressionQuestion(state, random);
-    expect(state.question.chords.every((n) => chordsAt(2).includes(n))).toBe(
-      true,
-    );
+    expect(
+      state.question.chords.every((n) => chordsAt("major", 2).includes(n)),
+    ).toBe(true);
   });
 
   it("loses points for wrong answers", () => {
+    const course = startProgressionCourse(seeded());
     const state = {
-      ...startProgressionCourse(seeded()),
-      progress: { ...goToProgressionStep(1), points: 10 },
+      ...course,
+      progress: { major: { ...goToProgressionStep("major", 1), points: 10 } },
     };
     const wrong = answerWrong(state);
-    expect(wrong.progress.points).toBeLessThan(10);
+    expect(wrong.progress.major?.points).toBeLessThan(10);
   });
 
-  it("steps with ‹ and ›, to a new question", () => {
+  it("steps with ‹ and ›, past Major's end into Minor", () => {
     const state = startProgressionCourse(seeded());
     const up = stepProgressionBy(state, 1, seeded(3));
-    expect(up.progress).toEqual(goToProgressionStep(1, 1));
+    expect(up.progress.major).toEqual(goToProgressionStep("major", 1, 1));
     expect(up.settings.keyRotation).toBe(1);
     expect(stepProgressionBy(state, -1)).toBe(state);
     let end = state;
-    for (let i = 0; i < 20; i++) end = stepProgressionBy(end, 1, seeded(i));
-    expect(end.progress.step).toBe(FINAL_PROGRESSION_STEP);
+    for (let i = 0; i < 16; i++) end = stepProgressionBy(end, 1, seeded(i));
+    expect(end.progress.major?.step).toBe(finalProgressionStep("major"));
     expect(end.settings.length).toBe(5);
+    const minor = stepProgressionBy(end, 1, seeded(20));
+    expect(minor.settings.mode).toBe("minor");
+    expect(minor.enteredLevel).toBe("minor");
+    expect(minor.question.mode).toBe("minor");
+    expect(chosenOf(minor.settings)).toEqual(chordsAt("minor", 1));
+    // And back down into Major's end.
+    const back = stepProgressionBy(minor, -1, seeded(21));
+    expect(back.settings.mode).toBe("major");
+  });
+
+  it("moves on to Minor at Next once Major is complete, introducing it", () => {
+    const last = lastProgressionStep("major");
+    const course = startProgressionCourse(seeded());
+    const ready: ProgressionQuizState = {
+      ...course,
+      introduced: null,
+      progress: {
+        major: {
+          ...goToProgressionStep("major", last, 3),
+          points: TO_MOVE_ON - 1,
+          newest: Object.fromEntries(
+            newestAt("major", last).map((n) => [n, 5]),
+          ),
+        },
+      },
+    };
+    const followed = setProgressionProgressive(
+      setProgressionProgressive(ready, false),
+      true,
+      seeded(),
+    );
+    const done = answerRight(followed);
+    expect(done.reached).toBe("complete");
+    expect(done.courseNext).toBe("minor");
+    const next = nextProgressionQuestion(done, seeded(6));
+    expect(next.settings.mode).toBe("minor");
+    expect(next.enteredLevel).toBe("minor");
+    expect(next.introduced).toBe(1);
+    expect(next.question.chords[0]).toBe("i");
   });
 
   it("leaves the course when a setting is changed by hand, keeping its place", () => {
@@ -224,7 +356,20 @@ describe("the course", () => {
 describe("saving", () => {
   it("restores settings, stats and the course", () => {
     let state = answerRight(startProgressionCourse(seeded()));
-    state = { ...state, progress: { ...state.progress, points: 7 } };
+    state = {
+      ...state,
+      progress: {
+        ...state.progress,
+        major: { ...goToProgressionStep("major", 2), points: 7 },
+        minor: goToProgressionStep("minor", 3, 1),
+      },
+    };
+    // The course sets its step's chords, as it would have.
+    state = setProgressionProgressive(
+      setProgressionProgressive(state, false),
+      true,
+      seeded(),
+    );
     const saved = JSON.parse(
       JSON.stringify(toSavedProgressions(state)),
     ) as unknown;
@@ -238,34 +383,78 @@ describe("saving", () => {
 
   it("checks every part, falling back where it's wrong", () => {
     const restored = fromSavedProgressions({
-      version: 1,
-      settings: { chosen: ["vi", "bogus"], length: 9, keyRotation: 7 },
-      tally: { I: { answered: 3, correct: 5 }, V: "x" },
+      version: 2,
+      settings: {
+        mode: "dorian",
+        chords: { major: ["vi", "bogus"], minor: "x" },
+        length: 9,
+        keyRotation: 7,
+      },
+      tally: { major: { I: { answered: 3, correct: 5 }, V: "x" } },
       progressive: "yes",
-      progress: { step: 99, drill: -1, points: 1000 },
-      history: { major: { I: ["I", "zz", "V"] } },
+      progress: { major: { step: 99, drill: -1, points: 1000 } },
+      history: { major: { I: ["I", "zz", "V", "VI"] } },
     });
-    // I and vi can't make the default 4 chords, so the chords fall back too.
+    // I and vi can't make a question, so major's chords fall back too.
     expect(restored?.settings).toEqual(DEFAULT_PROGRESSION_SETTINGS);
-    expect(restored?.tally.I).toEqual({ answered: 3, correct: 3 });
-    expect(restored?.tally.V).toEqual({ answered: 0, correct: 0 });
+    expect(restored?.tally.major.I).toEqual({ answered: 3, correct: 3 });
+    expect(restored?.tally.major.V).toBeUndefined();
     expect(restored?.progressive).toBe(false);
-    expect(restored?.progress.step).toBe(FINAL_PROGRESSION_STEP);
+    expect(restored?.progress.major?.step).toBe(finalProgressionStep("major"));
     expect(restored?.history).toEqual({ major: { I: ["I", "V"] } });
-    expect(fromSavedProgressions({ version: 2 })).toBeNull();
+    expect(fromSavedProgressions({ version: 3 })).toBeNull();
     expect(fromSavedProgressions(undefined)).toBeNull();
   });
 
   it("keeps a saved course's points within the target", () => {
     const restored = fromSavedProgressions({
-      version: 1,
+      version: 2,
       progressive: true,
-      progress: { step: 2, drill: 1, points: 1000, newest: { ii: 9, V: 3 } },
+      progress: {
+        major: { step: 2, drill: 1, points: 1000, newest: { ii: 9, V: 3 } },
+      },
     });
-    expect(restored?.progress).toEqual({
-      ...goToProgressionStep(2, 1),
+    expect(restored?.progress.major).toEqual({
+      ...goToProgressionStep("major", 2, 1),
       points: TO_MOVE_ON,
       newest: { ii: 5 },
     });
+  });
+
+  it("reads a version-1 save (#164) as Major's", () => {
+    const restored = fromSavedProgressions(
+      {
+        version: 1,
+        settings: {
+          chosen: ["I", "ii", "IV", "V", "vi", "vii"],
+          length: 5,
+          keyRotation: 10,
+        },
+        tally: {
+          I: { answered: 4, correct: 3 },
+          vi: { answered: 2, correct: 1 },
+        },
+        progressive: true,
+        progress: { step: 3, drill: 1, points: 9, newest: { vi: 2 } },
+        history: { major: { vi: ["vi", "ii"] } },
+      },
+      seeded(),
+    );
+    expect(restored?.settings.mode).toBe("major");
+    expect(restored?.tally.major).toEqual({
+      I: { answered: 4, correct: 3 },
+      vi: { answered: 2, correct: 1 },
+    });
+    expect(restored?.tally.minor).toEqual({});
+    expect(restored?.progressive).toBe(true);
+    expect(restored?.progress.major).toEqual({
+      ...goToProgressionStep("major", 3, 1),
+      points: 9,
+      newest: { vi: 2 },
+    });
+    expect(restored?.progress.minor).toBeUndefined();
+    expect(restored?.history).toEqual({ major: { vi: ["vi", "ii"] } });
+    // The course sets its step's chords, as on the other pages.
+    expect(restored?.settings.chords.major).toEqual(chordsAt("major", 3));
   });
 });

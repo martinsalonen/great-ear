@@ -1,14 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { NEWEST_ANSWERS, RIGHT_POINTS, WRONG_POINTS } from "../core/progress";
 import {
-  FINAL_PROGRESSION_STEP,
-  INTRODUCTIONS,
-  LAST_PROGRESSION_STEP,
   PROGRESSION_DRILLS,
+  PROGRESSION_LEVELS,
   TO_MOVE_ON,
   drillsAt,
   finalProgressionPlace,
+  finalProgressionStep,
+  introductionAt,
+  lastProgressionStep,
   newestStillNeeded,
+  nextProgressionLevel,
+  previousProgressionLevel,
   progressionPlaceOf,
   towardsMoveOn,
   type ProgressionStepProgress,
@@ -16,24 +19,29 @@ import {
 import {
   canToggle,
   canUseLength,
+  changeMode,
   changeProgressionSettings,
+  chosenOf,
+  currentProgressionLevel,
+  currentProgressionStep,
+  currentSlot,
   enterChord,
   fromSavedProgressions,
   nextProgressionQuestion,
   progressionTotals,
   resetProgressionTally,
   setProgressionProgressive,
-  slotsToAnswer,
   startProgressionCourse,
   stepProgressionBy,
   takeBack,
   toSavedProgressions,
+  tallyOf,
   toggleNumeral,
   type ProgressionQuizState,
   type ProgressionTally,
 } from "../core/progressionQuiz";
 import {
-  comparisonPlayback,
+  answerPlayback,
   endOf,
   numeralPlayback,
   phrasesPlayback,
@@ -42,11 +50,14 @@ import {
   type Playback,
 } from "../core/progressionSchedule";
 import {
+  HOME,
   LENGTHS,
-  NUMERALS,
+  MODE_NUMERALS,
   chordName,
-  majorKeyName,
+  keyLabel,
   numeralLabel,
+  numeralName,
+  type Mode,
   type Numeral,
 } from "../core/progressions";
 import { ROTATIONS, type Rotation } from "../core/quiz";
@@ -67,10 +78,20 @@ const SETTINGS_OPEN = "progressions-settings-open";
 
 type PianoStatus = "idle" | "loading" | "ready" | "error";
 
+/** The slot rows: your answer, and after a wrong one the progression's. */
+type Row = "mine" | "asked";
+
 const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
   { value: "free", label: "Free" },
   { value: "progressive", label: "Progressive" },
 ];
+
+const MODE_OPTIONS: { value: Mode; label: string }[] = [
+  { value: "major", label: "Major" },
+  { value: "minor", label: "Minor" },
+];
+
+const LEVEL_LABELS: Record<Mode, string> = { major: "Major", minor: "Minor" };
 
 const ROTATION_LABELS: Record<string, string> = {
   manual: "Never",
@@ -99,14 +120,18 @@ function wideScreen(): boolean {
 }
 
 /** "Step 2 of 5 · new key · 4/24 points · ii: 1 of 5". */
-function stepText(progress: ProgressionStepProgress): string {
+function stepText(level: Mode, progress: ProgressionStepProgress): string {
   const { step, points } = progress;
-  if (step >= FINAL_PROGRESSION_STEP) return "Major complete";
-  const where = `Step ${step} of ${LAST_PROGRESSION_STEP} · ${DRILL_NAMES[progress.drill] ?? ""}`;
+  if (step >= finalProgressionStep(level)) {
+    return `${LEVEL_LABELS[level]} complete`;
+  }
+  const where = `Step ${step} of ${lastProgressionStep(level)} · ${DRILL_NAMES[progress.drill] ?? ""}`;
   const started =
     points > 0 || Object.values(progress.newest).some((n) => (n ?? 0) > 0);
   if (!started) return where;
-  const counts = newestStillNeeded(progress).filter(({ needed }) => needed > 0);
+  const counts = newestStillNeeded(level, progress).filter(
+    ({ needed }) => needed > 0,
+  );
   const counted = `${where} · ${points}/${TO_MOVE_ON} points`;
   return counts.length
     ? `${counted} · ${counts
@@ -119,8 +144,9 @@ function stepText(progress: ProgressionStepProgress): string {
 }
 
 /**
- * The chord-progressions exercise (#164): a progression plays in a major
- * key, starting on I, and you name each chord after it.
+ * The chord-progressions exercise (#164, #167): a progression plays in a
+ * major or minor key, starting on its home chord, and you name each chord
+ * after it.
  */
 export function ProgressionQuiz() {
   const [quiz, setQuiz] = useState<ProgressionQuizState>(
@@ -133,8 +159,10 @@ export function ProgressionQuiz() {
   const [heard, setHeard] = useState(false);
   const [status, setStatus] = useState<PianoStatus>("idle");
   const [busy, setBusy] = useState(false);
-  // The slot sounding, outlined, and the line under the slots.
+  // The slot sounding, outlined, and the line under the slots; after a
+  // wrong answer, in which row: yours or the progression's (#168).
   const [sounding, setSounding] = useState<number | null>(null);
+  const [soundRow, setSoundRow] = useState<Row>("mine");
   const [playingText, setPlayingText] = useState("");
   const endTimer = useRef<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(() => {
@@ -162,7 +190,8 @@ export function ProgressionQuiz() {
    * what's heard where the playback names it; `markHeard` lets the
    * answers in.
    */
-  async function play(playback: Playback, markHeard = true) {
+  async function play(playback: Playback, markHeard = true, row: Row = "mine") {
+    setSoundRow(row);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
     setSounding(null);
@@ -201,7 +230,19 @@ export function ProgressionQuiz() {
   }
 
   const { question, settings, lastResult, tally, entered } = quiz;
-  const step = quiz.progressive ? quiz.progress : null;
+  const level = currentProgressionLevel(quiz);
+  const step = currentProgressionStep(quiz);
+  const chosen = chosenOf(settings);
+  const { mode } = settings;
+  const home = HOME[question.mode];
+  // Before the answer: the slot the next chord goes in, and the one named
+  // last, which has the ×.
+  const current = currentSlot(quiz);
+  const latest = quiz.named[quiz.named.length - 1];
+  // After a wrong answer, a second row shows the progression (#168).
+  const twoRows = !!lastResult && !lastResult.correct.every(Boolean);
+  const lit = (row: Row, slot: number) =>
+    sounding === slot && (row === soundRow || !twoRows) ? "sounding" : null;
 
   // The introduction waiting before the course's first question: Play
   // plays it first, then the question.
@@ -220,12 +261,17 @@ export function ProgressionQuiz() {
       introduce(quiz, waiting);
       return;
     }
-    void play(questionPlayback(question));
+    // After an answer, said apart from "Your answer", in its own row.
+    void play(
+      questionPlayback(question, lastResult ? "The progression" : undefined),
+      true,
+      "asked",
+    );
   }
 
   /** A step's introduction: its phrases, each chord named. */
   function introduce(state: ProgressionQuizState, at: number) {
-    const intro = INTRODUCTIONS[at];
+    const intro = introductionAt(state.settings.mode, at);
     if (!intro) return;
     void play(phrasesPlayback(state.question, intro.phrases), false);
   }
@@ -234,9 +280,10 @@ export function ProgressionQuiz() {
     setQuiz(enterChord(quiz, numeral));
   }
 
-  function compare() {
+  /** After a wrong answer: the progression as you answered it (#168). */
+  function hearAnswer() {
     if (!lastResult) return;
-    void play(comparisonPlayback(question, lastResult.chosen));
+    void play(answerPlayback(question, lastResult.chosen));
   }
 
   function next() {
@@ -274,16 +321,19 @@ export function ProgressionQuiz() {
     }
     switch (shortcut.kind) {
       case "answer": {
-        const numeral = settings.chosen[shortcut.index];
+        const numeral = chosen[shortcut.index];
         if (!heard || numeral === undefined) return;
         if (lastResult) void play(numeralPlayback(question, numeral));
         else enter(numeral);
         break;
       }
-      case "back":
-        if (lastResult || entered.length === 0) return;
-        setQuiz(takeBack(quiz));
+      case "back": {
+        if (lastResult) return;
+        const back = takeBack(quiz);
+        if (back === quiz) return;
+        setQuiz(back);
         break;
+      }
       case "play":
         playQuestion();
         break;
@@ -292,7 +342,7 @@ export function ProgressionQuiz() {
         break;
       case "compare":
         if (!lastResult || lastResult.correct.every(Boolean)) return;
-        compare();
+        hearAnswer();
         break;
     }
     event.preventDefault();
@@ -310,30 +360,29 @@ export function ProgressionQuiz() {
     };
   }, []);
 
-  const keyName = majorKeyName(question.tonic);
+  const keyName = keyLabel(question.mode, question.tonic);
+  const name = (n: Numeral) => chordName(question.mode, question.tonic, n);
   const asked = question.chords;
   const allRight = lastResult?.correct.every(Boolean) ?? false;
-  const wrongSlots = lastResult
-    ? lastResult.correct.flatMap((right, index) => (right ? [] : [index + 1]))
-    : [];
-  const progressionText = `${asked.map(numeralLabel).join(" – ")} in ${keyName}: ${asked
-    .map((n) => chordName(question.tonic, n))
-    .join(", ")}`;
-  const mistakes = wrongSlots
-    .map((slot) => {
-      const it = asked[slot] ?? "I";
-      const mine = lastResult?.chosen[slot - 1] ?? "I";
-      return `chord ${slot + 1} was ${numeralLabel(it)} (${chordName(question.tonic, it)}), you chose ${numeralLabel(mine)}`;
-    })
-    .join("; ");
-  const total = progressionTotals(tally);
+  // The result in one line (#168): your progression beside the real one,
+  // which the two rows show chord by chord.
+  const progressionText = `${asked.map(numeralLabel).join(" – ")} in ${keyName} (${asked
+    .map(name)
+    .join(", ")})`;
+  const yoursText = lastResult
+    ? [home, ...lastResult.chosen].map(numeralLabel).join(" – ")
+    : "";
+  const total = progressionTotals(tally, mode);
   // Choices greyed out because the chords left couldn't make a progression.
   const someBlocked =
     !quiz.progressive &&
-    (NUMERALS.some((n) => n !== "I" && !canToggle(settings, n)) ||
+    (MODE_NUMERALS[mode].some(
+      (n) => n !== HOME[mode] && !canToggle(settings, n),
+    ) ||
       LENGTHS.some((length) => !canUseLength(settings, length)));
   const summary = [
-    settings.chosen.map(numeralLabel).join(" "),
+    LEVEL_LABELS[mode],
+    chosen.map(numeralLabel).join(" "),
     `${settings.length} chords`,
     settings.keyRotation === "manual"
       ? "key stays"
@@ -370,20 +419,30 @@ export function ProgressionQuiz() {
           disabled={busy}
           hint={
             quiz.progressive
-              ? `Starts with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each new chord needs ${NEWEST_ANSWERS} right in each.`
+              ? `Starts in major keys with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each new chord needs ${NEWEST_ANSWERS} right in each. Levels: Major, then Minor.`
               : undefined
           }
+        />
+
+        <Segmented
+          legend="Key"
+          name="progression-mode"
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={(value) => update(changeMode(quiz, value))}
+          disabled={busy}
         />
 
         <fieldset className="segmented" disabled={busy}>
           <legend>Chords</legend>
           <div className="interval-chips" role="group" aria-label="Practise">
-            {NUMERALS.map((numeral) => {
-              const checked = settings.chosen.includes(numeral);
+            {MODE_NUMERALS[mode].map((numeral) => {
+              const checked = chosen.includes(numeral);
               return (
                 <label key={numeral} className="chip">
                   <input
                     type="checkbox"
+                    aria-label={numeralName(numeral)}
                     checked={checked}
                     disabled={!canToggle(settings, numeral)}
                     onChange={() => update(toggleNumeral(quiz, numeral))}
@@ -394,8 +453,9 @@ export function ProgressionQuiz() {
             })}
           </div>
           <p className="segmented-hint">
-            Upper case is a major chord, lower case minor, ° diminished. I
-            always starts the progression.
+            {mode === "major"
+              ? "Upper case is a major chord, lower case minor, ° diminished. I always starts the progression."
+              : "Upper case is a major chord, lower case minor; ♭ means the chord's root is a semitone below the major scale's. i always starts the progression."}
           </p>
         </fieldset>
 
@@ -453,98 +513,120 @@ export function ProgressionQuiz() {
         </div>
       </details>
 
-      <p>Listen to the progression and name each chord after the first, I.</p>
+      <p>
+        Listen to the progression and name each chord after the first,{" "}
+        {numeralLabel(home)}.
+      </p>
 
-      {step && (
+      {level && step && (
         <>
-          <p className="level-line">Level 1 of 1 · Major</p>
+          <p className="level-line">
+            Level {PROGRESSION_LEVELS.indexOf(level) + 1} of{" "}
+            {PROGRESSION_LEVELS.length} · {LEVEL_LABELS[level]}
+          </p>
           <div className="step-line">
             <button
               type="button"
               className="step-button"
               aria-label="Step down"
               onClick={() => update(stepProgressionBy(quiz, -1))}
-              disabled={busy || progressionPlaceOf(step) <= 1}
+              disabled={
+                busy ||
+                (progressionPlaceOf(level, step) <= 1 &&
+                  !previousProgressionLevel(level))
+              }
             >
               ‹
             </button>
-            <p role="status">{stepText(step)}</p>
+            <p role="status">{stepText(level, step)}</p>
             <button
               type="button"
               className="step-button"
               aria-label="Step up"
               onClick={() => update(stepProgressionBy(quiz, 1))}
               disabled={
-                busy || progressionPlaceOf(step) >= finalProgressionPlace()
+                busy ||
+                (progressionPlaceOf(level, step) >=
+                  finalProgressionPlace(level) &&
+                  !nextProgressionLevel(level))
               }
             >
               ›
             </button>
             <CourseBar
-              steps={LAST_PROGRESSION_STEP}
+              steps={lastProgressionStep(level)}
               step={step.step}
               drills={PROGRESSION_DRILLS.length}
-              drillsAt={drillsAt}
+              drillsAt={(at) => drillsAt(level, at)}
               drill={step.drill}
-              fill={towardsMoveOn(step)}
-              complete={step.step >= FINAL_PROGRESSION_STEP}
+              fill={towardsMoveOn(level, step)}
+              complete={step.step >= finalProgressionStep(level)}
             />
           </div>
         </>
       )}
-      {quiz.introduced !== null && step && (
+      {quiz.enteredLevel && (
         <p role="status" className="announcement">
-          New: {INTRODUCTIONS[quiz.introduced]?.text}
+          Level {PROGRESSION_LEVELS.indexOf(quiz.enteredLevel) + 1} of{" "}
+          {PROGRESSION_LEVELS.length}: {LEVEL_LABELS[quiz.enteredLevel]}
         </p>
       )}
-      {quiz.reached !== null && step && (
+      {quiz.introduced !== null && level && (
+        <p role="status" className="announcement">
+          New: {introductionAt(level, quiz.introduced)?.text}
+        </p>
+      )}
+      {quiz.reached !== null && level && (
         <p role="status" className="announcement">
           {quiz.reached === "complete"
-            ? "Major complete!"
+            ? quiz.courseNext
+              ? `Level up! ${LEVEL_LABELS[level]} complete. Next: ${LEVEL_LABELS[quiz.courseNext]}.`
+              : `${LEVEL_LABELS[level]} complete!`
             : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
         </p>
       )}
 
+      {twoRows && (
+        <p className="slots-label" aria-hidden="true">
+          Your answer
+        </p>
+      )}
       <ol
         className="slots"
-        aria-label="The progression"
+        aria-label="Your answer"
         style={{ "--slots": asked.length } as React.CSSProperties}
       >
         {asked.map((numeral, slot) => {
           if (slot === 0) {
-            const className = [
-              "slot",
-              "given",
-              sounding === 0 ? "sounding" : null,
-            ]
+            const className = ["slot", "given", lit("mine", 0)]
               .filter(Boolean)
               .join(" ");
+            // Tappable before an answer too, to hear home again (#167's
+            // review); that doesn't count as hearing the question.
             return (
               <li key={slot}>
-                {lastResult ? (
-                  <button
-                    type="button"
-                    className={className}
-                    onClick={() => void play(slotPlayback(question, 0))}
-                    aria-label={`Chord 1, I, given. Play`}
-                  >
-                    I
-                  </button>
-                ) : (
-                  <span className={className} aria-label="Chord 1: I, given">
-                    I
-                  </span>
-                )}
+                <button
+                  type="button"
+                  className={className}
+                  onClick={() =>
+                    void play(slotPlayback(question, 0), heard || !!lastResult)
+                  }
+                  aria-label={`Chord 1: ${numeralName(numeral)}, given. Play`}
+                >
+                  {numeralLabel(numeral)}
+                </button>
               </li>
             );
           }
           if (!lastResult) {
-            const chosen = entered[slot - 1];
-            const current = slot - 1 === entered.length;
+            // The chord named last has a ⌫ to remove it, as Backspace
+            // does (#168); the next chord named goes in the first empty
+            // slot.
+            const entry = entered[slot - 1];
             const className = [
               "slot",
-              current ? "current" : null,
-              sounding === slot ? "sounding" : null,
+              slot - 1 === current ? "current" : null,
+              lit("mine", slot),
             ]
               .filter(Boolean)
               .join(" ");
@@ -552,9 +634,20 @@ export function ProgressionQuiz() {
               <li key={slot}>
                 <span
                   className={className}
-                  aria-label={`Chord ${slot + 1}: ${chosen ? numeralLabel(chosen) : "not named yet"}`}
+                  aria-label={`Chord ${slot + 1}: ${entry ? numeralName(entry) : "not named yet"}`}
                 >
-                  {chosen ? numeralLabel(chosen) : ""}
+                  {entry ? numeralLabel(entry) : ""}
+                  {entry && slot - 1 === latest && (
+                    <button
+                      type="button"
+                      className="slot-remove"
+                      aria-keyshortcuts="Backspace"
+                      onClick={() => setQuiz(takeBack(quiz))}
+                      aria-label={`Remove chord ${slot + 1}, ${numeralName(entry)}`}
+                    >
+                      ⌫
+                    </button>
+                  )}
                 </span>
               </li>
             );
@@ -564,7 +657,7 @@ export function ProgressionQuiz() {
           const className = [
             "slot",
             right ? "right" : "picked",
-            sounding === slot ? "sounding" : null,
+            lit("mine", slot),
           ]
             .filter(Boolean)
             .join(" ");
@@ -574,14 +667,12 @@ export function ProgressionQuiz() {
                 type="button"
                 className={className}
                 onClick={() =>
-                  void play(
-                    slotPlayback(question, slot, right ? undefined : mine),
-                  )
+                  void play(slotPlayback(question, slot, lastResult.chosen))
                 }
                 aria-label={
                   right
-                    ? `Chord ${slot + 1}: ${numeralLabel(numeral)}, right. Play`
-                    : `Chord ${slot + 1}: you chose ${numeralLabel(mine)}, it was ${numeralLabel(numeral)}. Play both`
+                    ? `Chord ${slot + 1}: ${numeralName(numeral)}, right. Play it`
+                    : `Chord ${slot + 1}: you chose ${numeralName(mine)}; it was ${numeralName(numeral)}. Play your chord`
                 }
               >
                 {numeralLabel(mine)}
@@ -593,10 +684,44 @@ export function ProgressionQuiz() {
           );
         })}
       </ol>
-      {lastResult && (
-        <p className="slot-answer" aria-hidden="true">
-          {asked.map(numeralLabel).join(" – ")}
-        </p>
+      {twoRows && lastResult && (
+        <>
+          <p className="slots-label" aria-hidden="true">
+            The progression
+          </p>
+          <ol
+            className="slots"
+            aria-label="The progression"
+            style={{ "--slots": asked.length } as React.CSSProperties}
+          >
+            {asked.map((numeral, slot) => {
+              // The chords you missed, in the right answer's colour.
+              const missed = slot > 0 && !lastResult.correct[slot - 1];
+              const className = [
+                "slot",
+                slot === 0 ? "given" : null,
+                missed ? "right" : null,
+                lit("asked", slot),
+              ]
+                .filter(Boolean)
+                .join(" ");
+              return (
+                <li key={slot}>
+                  <button
+                    type="button"
+                    className={className}
+                    onClick={() =>
+                      void play(slotPlayback(question, slot), true, "asked")
+                    }
+                    aria-label={`Chord ${slot + 1} of the progression: ${numeralName(numeral)}. Play it`}
+                  >
+                    {numeralLabel(numeral)}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
       {/* Always there, so the page doesn't jump as sounds start and end. */}
       <p role="status" className="now-playing">
@@ -617,11 +742,11 @@ export function ProgressionQuiz() {
           <button
             type="button"
             className="tonal"
-            onClick={compare}
+            onClick={hearAnswer}
             data-key="C"
             aria-keyshortcuts="C"
           >
-            Compare
+            Your answer
           </button>
         )}
         {lastResult && (
@@ -645,7 +770,7 @@ export function ProgressionQuiz() {
       )}
 
       <div className="answers" role="group" aria-label="Answers">
-        {settings.chosen.map((numeral, index) => (
+        {chosen.map((numeral, index) => (
           <button
             key={numeral}
             type="button"
@@ -656,6 +781,7 @@ export function ProgressionQuiz() {
                 : enter(numeral)
             }
             disabled={!heard}
+            aria-label={numeralName(numeral)}
             aria-keyshortcuts={String(index + 1)}
           >
             <span className="answer-label" data-key={String(index + 1)}>
@@ -666,10 +792,10 @@ export function ProgressionQuiz() {
       </div>
       {!lastResult && (
         <p className="hint">
-          Listen to the bass: it's the chord's root.
-          {entered.length > 0 &&
-            entered.length < slotsToAnswer(quiz) &&
-            " Backspace takes the last one back."}
+          Use the first chord as home. Listen to the bass: it's the chord's
+          root.
+          {entered.some(Boolean) &&
+            " Tap ⌫ (or press Backspace) to remove the last chord."}
         </p>
       )}
 
@@ -677,19 +803,20 @@ export function ProgressionQuiz() {
         <p role="status" className={allRight ? "correct" : "wrong"}>
           {allRight
             ? `Correct: ${progressionText}.`
-            : `Not quite: ${mistakes}. ${progressionText}.`}
+            : `Not quite: you named ${yoursText}; it was ${progressionText}.`}
         </p>
       )}
       {lastResult && (
         <p className="hint">
-          Tap a chord above to hear it after the one before; a numeral below
-          plays I, then it.
+          {allRight
+            ? "Tap a chord above to hear it again, or a numeral below to hear that chord."
+            : "Replay plays the progression, Your answer what you named. Tap any chord above, or a numeral below, to hear it."}
         </p>
       )}
 
       <h3>Your stats</h3>
       <p data-testid="totals">
-        {total.answered} chords named, {total.correct} right (
+        {total.answered} chords named in {mode} keys, {total.correct} right (
         {accuracy(total.correct, total.answered)}%)
       </p>
       {total.answered > 0 && !confirmingReset && (
@@ -731,10 +858,10 @@ export function ProgressionQuiz() {
             </tr>
           </thead>
           <tbody>
-            {NUMERALS.map((numeral) => (
+            {MODE_NUMERALS[mode].map((numeral) => (
               <tr key={numeral}>
                 <th scope="row">{numeralLabel(numeral)}</th>
-                <td>{tallyText(tally[numeral])}</td>
+                <td>{tallyText(tallyOf(tally, mode, numeral))}</td>
               </tr>
             ))}
           </tbody>

@@ -1,8 +1,10 @@
 import { Interval } from "tonal";
 import { keyNote, midiOf, tonicNote, type Voicing } from "./degrees";
 import {
+  HOME,
   NUMERAL_INFO,
   keyChord,
+  spelledTonic,
   type Numeral,
   type ProgressionQuestion,
 } from "./progressions";
@@ -57,7 +59,8 @@ export interface Playback {
 /**
  * The bass: the root an octave below the chords, on the side of the
  * tonic's bass it's nearest, so it moves within a 6th: ii, iii and IV
- * above it, V, vi and vii° below.
+ * above it, V, vi and vii° below; in minor ♭III and iv above, v, V, ♭VI
+ * and ♭VII below.
  */
 function bassOf(tonic: string, numeral: Numeral): string {
   const { interval } = NUMERAL_INFO[numeral];
@@ -107,9 +110,14 @@ export function voiced(
   }));
 }
 
+/** The question's key, spelled as the key is (C♯ minor, not D♭). */
+function keyOf(question: Pick<ProgressionQuestion, "mode" | "tonic">): string {
+  return spelledTonic(question.mode, question.tonic);
+}
+
 /** The question's chords as they sound. */
 export function questionVoicing(question: ProgressionQuestion): Voiced[] {
-  return voiced(question.tonic, question.chords, question.voicing);
+  return voiced(keyOf(question), question.chords, question.voicing);
 }
 
 function event(note: string, time: number, duration: number): NoteEvent {
@@ -159,84 +167,87 @@ function phrases(parts: readonly Part[]): Playback {
   return { events, chords };
 }
 
-/** The question: its chords, CHORD_SPACING apart. */
-export function questionPlayback(question: ProgressionQuestion): Playback {
+/**
+ * The question: its chords, CHORD_SPACING apart. After an answer, Replay
+ * says so: "The progression", against "Your answer".
+ */
+export function questionPlayback(
+  question: ProgressionQuestion,
+  label?: string,
+): Playback {
   return phrases([
     {
       chords: questionVoicing(question),
       slots: question.chords.map((_, index) => index),
+      ...(label !== undefined && { label }),
     },
   ]);
 }
 
 /**
- * After an answer, one slot (#164's review): the chord before it, as in the
- * question, into the chord there. For a wrong answer, into the chord
- * chosen first, then, after a pause, the same chord before into the right
- * one, so there's one difference to listen for. The first slot, the given
- * I, plays alone.
+ * One slot's chord alone: before an answer, the given home chord as the
+ * question played it; after one, the chord the slot shows, which is the
+ * one you named (#168), voiced as in "Your answer". Martin found the chord
+ * before it, and your chord against the right one (#164's and #167's
+ * reviews), confusing in use; Replay and "Your answer" compare whole
+ * progressions instead.
  */
 export function slotPlayback(
   question: ProgressionQuestion,
   slot: number,
-  chosen?: Numeral,
+  chosen?: readonly Numeral[],
 ): Playback {
-  const heard = questionVoicing(question);
-  const here = heard[slot];
+  const chords = chosen
+    ? voiced(
+        keyOf(question),
+        [question.chords[0] ?? HOME[question.mode], ...chosen],
+        question.voicing,
+      )
+    : questionVoicing(question);
+  const here = chords[slot];
   if (!here) return { events: [], chords: [] };
-  const before = heard[slot - 1];
-  if (!before) return phrases([{ chords: [here], slots: [slot] }]);
-  const right: Part = { chords: [before, here], slots: [slot - 1, slot] };
-  if (chosen === undefined || chosen === here.numeral) {
-    return phrases([right]);
-  }
-  const [mine] = voiced(question.tonic, [chosen], question.voicing, [
-    ...before.upper,
-  ]);
+  return phrases([{ chords: [here], slots: [slot] }]);
+}
+
+/**
+ * After an answer: the progression as you answered it, from the same
+ * first chord, each chord lighting its slot, which shows your answer.
+ */
+export function answerPlayback(
+  question: ProgressionQuestion,
+  chosen: readonly Numeral[],
+): Playback {
+  const mine = voiced(
+    keyOf(question),
+    [question.chords[0] ?? HOME[question.mode], ...chosen],
+    question.voicing,
+  );
   return phrases([
     {
-      chords: mine ? [before, mine] : [before],
-      slots: [slot - 1, null],
-      label: `You chose: ${NUMERAL_INFO[chosen].label}`,
-    },
-    {
-      ...right,
-      label: `It was: ${NUMERAL_INFO[here.numeral].label}`,
+      chords: mine,
+      slots: mine.map((_, index) => index),
+      label: "Your answer",
     },
   ]);
 }
 
 /**
- * After a wrong answer: the progression as you answered it, then as it
- * was, from the same first chord.
+ * Tapping a numeral after an answer: just that chord, in the key, voiced
+ * on from the home chord so it sits where the question's chords do.
  */
-export function comparisonPlayback(
-  question: ProgressionQuestion,
-  chosen: readonly Numeral[],
-): Playback {
-  const mine = voiced(
-    question.tonic,
-    [question.chords[0] ?? "I", ...chosen],
-    question.voicing,
-  );
-  return phrases([
-    { chords: mine, label: "Your answer" },
-    {
-      chords: questionVoicing(question),
-      slots: question.chords.map((_, index) => index),
-      label: "The progression",
-    },
-  ]);
-}
-
-/** Tapping a numeral after an answer: I, then that chord, in the key. */
 export function numeralPlayback(
   question: ProgressionQuestion,
   numeral: Numeral,
 ): Playback {
-  return phrases([
-    { chords: voiced(question.tonic, ["I", numeral], question.voicing) },
-  ]);
+  const [home] = questionVoicing(question);
+  const [chord] = voiced(
+    keyOf(question),
+    [numeral],
+    question.voicing,
+    home ? [...home.upper] : undefined,
+  );
+  if (!chord) return { events: [], chords: [] };
+  return phrases([{ chords: [chord], label: NUMERAL_INFO[numeral].label }]);
 }
 
 /**
@@ -244,12 +255,12 @@ export function numeralPlayback(
  * introduction in the course. Each chord is named as it sounds.
  */
 export function phrasesPlayback(
-  question: Pick<ProgressionQuestion, "tonic" | "voicing">,
+  question: Pick<ProgressionQuestion, "mode" | "tonic" | "voicing">,
   groups: readonly (readonly Numeral[])[],
 ): Playback {
   const played = phrases(
     groups.map((numerals) => ({
-      chords: voiced(question.tonic, numerals, question.voicing),
+      chords: voiced(keyOf(question), numerals, question.voicing),
     })),
   );
   return {

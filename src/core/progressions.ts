@@ -1,146 +1,303 @@
-import { Chord as TonalChord, Interval, Key } from "tonal";
-import { VOICINGS, displayNote, type Voicing } from "./degrees";
+import { Chord as TonalChord, Interval, Note } from "tonal";
+import { VOICINGS, displayNote, keyTonic, type Voicing } from "./degrees";
 import type { Tonic } from "./intervals";
 import { simple, type Chord } from "./voicing";
 
 /**
- * Chord progressions (#164): a short progression in a major key, starting
- * on I, and you name each chord after it by its Roman numeral. Root
- * position only, so a chord's numeral is the scale degree in the bass.
+ * Chord progressions (#164, #167): a short progression in a major or minor
+ * key, starting on its home chord, and you name each chord after it by its
+ * Roman numeral. Root position only, so a chord's numeral is the scale
+ * degree in the bass.
  */
 
-/** The chords of a major key, by Roman numeral; "vii" is vii°. */
-export const NUMERALS = ["I", "ii", "iii", "IV", "V", "vi", "vii"] as const;
+/** A progression's key: major (#164) or minor (#167). */
+export const MODES = ["major", "minor"] as const;
 
-export type Numeral = (typeof NUMERALS)[number];
+export type Mode = (typeof MODES)[number];
+
+/** A major key's chords, by Roman numeral; "vii" is vii°. */
+export const MAJOR_NUMERALS = [
+  "I",
+  "ii",
+  "iii",
+  "IV",
+  "V",
+  "vi",
+  "vii",
+] as const;
+
+/**
+ * A minor key's chords for pop, rock and indie songwriters (#167): natural
+ * minor's, with both v and V (is that E or Em?), and without ii°, rare in
+ * pop and rock. "III", "VI" and "VII" are ♭III, ♭VI and ♭VII.
+ */
+export const MINOR_NUMERALS = [
+  "i",
+  "III",
+  "iv",
+  "v",
+  "V",
+  "VI",
+  "VII",
+] as const;
+
+export type Numeral =
+  (typeof MAJOR_NUMERALS)[number] | (typeof MINOR_NUMERALS)[number];
+
+/** Each key's chords, in the answers' order. */
+export const MODE_NUMERALS: Record<Mode, readonly Numeral[]> = {
+  major: MAJOR_NUMERALS,
+  minor: MINOR_NUMERALS,
+};
+
+/** Each key's home chord, which every progression starts on. */
+export const HOME: Record<Mode, Numeral> = { major: "I", minor: "i" };
 
 export type TriadQuality = "major" | "minor" | "diminished";
 
 export const NUMERAL_INFO: Record<
   Numeral,
   {
-    /** As shown: upper case major, lower case minor, ° diminished. */
+    /**
+     * As shown: upper case major, lower case minor, ° diminished; in minor,
+     * ♭ where the root is below the major scale's, as pop/rock writing has
+     * it.
+     */
     label: string;
+    /** For screen readers, which read "v" and "V" alike (#167's review). */
+    spoken: string;
     /** The root, as an interval above the tonic. */
     interval: string;
     quality: TriadQuality;
-    /** The root's solfège name, as the scale-degree page says it. */
-    syllable: string;
   }
 > = {
-  I: { label: "I", interval: "1P", quality: "major", syllable: "do" },
-  ii: { label: "ii", interval: "2M", quality: "minor", syllable: "re" },
-  iii: { label: "iii", interval: "3M", quality: "minor", syllable: "mi" },
-  IV: { label: "IV", interval: "4P", quality: "major", syllable: "fa" },
-  V: { label: "V", interval: "5P", quality: "major", syllable: "so" },
-  vi: { label: "vi", interval: "6M", quality: "minor", syllable: "la" },
-  vii: { label: "vii°", interval: "7M", quality: "diminished", syllable: "ti" },
+  I: { label: "I", spoken: "major one", interval: "1P", quality: "major" },
+  ii: { label: "ii", spoken: "minor two", interval: "2M", quality: "minor" },
+  iii: {
+    label: "iii",
+    spoken: "minor three",
+    interval: "3M",
+    quality: "minor",
+  },
+  IV: { label: "IV", spoken: "major four", interval: "4P", quality: "major" },
+  V: { label: "V", spoken: "major five", interval: "5P", quality: "major" },
+  vi: { label: "vi", spoken: "minor six", interval: "6M", quality: "minor" },
+  vii: {
+    label: "vii°",
+    spoken: "diminished seven",
+    interval: "7M",
+    quality: "diminished",
+  },
+  i: { label: "i", spoken: "minor one", interval: "1P", quality: "minor" },
+  III: {
+    label: "♭III",
+    spoken: "major flat three",
+    interval: "3m",
+    quality: "major",
+  },
+  iv: { label: "iv", spoken: "minor four", interval: "4P", quality: "minor" },
+  v: { label: "v", spoken: "minor five", interval: "5P", quality: "minor" },
+  VI: {
+    label: "♭VI",
+    spoken: "major flat six",
+    interval: "6m",
+    quality: "major",
+  },
+  VII: {
+    label: "♭VII",
+    spoken: "major flat seven",
+    interval: "7m",
+    quality: "major",
+  },
 };
 
 export function numeralLabel(numeral: Numeral): string {
   return NUMERAL_INFO[numeral].label;
 }
 
+/** "V, major five": what a screen reader says for a numeral. */
+export function numeralName(numeral: Numeral): string {
+  return `${NUMERAL_INFO[numeral].label}, ${NUMERAL_INFO[numeral].spoken}`;
+}
+
 /**
- * Which chord can follow which (#164): the classical phrase model, tonic →
- * predominant → dominant → tonic, with the common pop moves. Every chord
- * has at least two, so the next chord is never certain. A chord can also
- * be struck again (`canFollow`).
+ * Which chord can follow which, per key. Every chord has at least two, so
+ * the next chord is never certain. A chord can also be struck again
+ * (`canFollow`).
  */
-export const MOVES: Record<Numeral, readonly Numeral[]> = {
-  I: ["ii", "iii", "IV", "V", "vi", "vii"],
-  // ii → I is a pop move.
-  ii: ["V", "vii", "I"],
-  iii: ["vi", "IV", "ii"],
-  // IV → I is the plagal cadence.
-  IV: ["V", "vii", "ii", "I"],
-  // V → vi is the deceptive cadence, V → IV a rock move.
-  V: ["I", "vi", "IV"],
-  vi: ["ii", "IV", "V"],
-  // vii° → iii as in a chain of falling fifths.
-  vii: ["I", "iii"],
+export const MOVES: Record<
+  Mode,
+  Partial<Record<Numeral, readonly Numeral[]>>
+> = {
+  // #164: the classical phrase model, tonic → predominant → dominant →
+  // tonic, with the common pop moves.
+  major: {
+    I: ["ii", "iii", "IV", "V", "vi", "vii"],
+    // ii → I is a pop move.
+    ii: ["V", "vii", "I"],
+    iii: ["vi", "IV", "ii"],
+    // IV → I is the plagal cadence.
+    IV: ["V", "vii", "ii", "I"],
+    // V → vi is the deceptive cadence, V → IV a rock move.
+    V: ["I", "vi", "IV"],
+    vi: ["ii", "IV", "V"],
+    // vii° → iii as in a chain of falling fifths.
+    vii: ["I", "iii"],
+  },
+  // #167: built so the common minor pop/rock progressions all happen:
+  // i–♭VI–♭VII–i, i–♭VI–♭III–♭VII, i–♭III–♭VI–V, i–♭VII–♭VI–V
+  // (Andalusian), i–iv–v and i–iv–V. Every chord that can go to V can go
+  // to v (the review), so the bass alone never tells them apart.
+  minor: {
+    i: ["III", "iv", "v", "V", "VI", "VII"],
+    III: ["VI", "VII", "iv"],
+    iv: ["i", "v", "V", "VI", "VII"],
+    v: ["i", "VI", "iv"],
+    // V → ♭VI is the deceptive cadence.
+    V: ["i", "VI"],
+    VI: ["VII", "III", "iv", "v", "V", "i"],
+    VII: ["i", "III", "VI"],
+  },
 };
 
-/** How many chords a progression has, the given I included. */
+/** How many chords a progression has, the given home chord included. */
 export const LENGTHS = [3, 4, 5, 6] as const;
 
 export type Length = (typeof LENGTHS)[number];
 
 /**
- * Whether `next` can follow the chords so far: the first is always I; then
- * a move from MOVES, or the same chord struck again, but never three times
- * in a row (#164's review: without repeats, a chord could often be worked
- * out from its neighbours).
+ * Whether `next` can follow the chords so far: the first is always the
+ * home chord; then a move from MOVES, or the same chord struck again, but
+ * never three times in a row (#164's review: without repeats, a chord
+ * could often be worked out from its neighbours).
  */
-export function canFollow(before: readonly Numeral[], next: Numeral): boolean {
+export function canFollow(
+  mode: Mode,
+  before: readonly Numeral[],
+  next: Numeral,
+): boolean {
   const last = before[before.length - 1];
-  if (last === undefined) return next === "I";
+  if (last === undefined) return next === HOME[mode];
   if (next === last) return before[before.length - 2] !== last;
-  return MOVES[last].includes(next);
+  return MOVES[mode][last]?.includes(next) ?? false;
 }
 
-/**
- * How many ways the chords so far can go on for `remaining` more chords,
- * from `chosen`.
- */
-function completions(
+/** Every progression of a length from `chosen` that keeps the rules. */
+function allProgressions(
+  mode: Mode,
   chosen: readonly Numeral[],
-  before: readonly Numeral[],
-  remaining: number,
-): number {
-  if (remaining <= 0) return 1;
-  let ways = 0;
-  for (const next of chosen) {
-    if (canFollow(before, next)) {
-      // Only the last two chords matter to what follows.
-      ways += completions(chosen, [...before.slice(-1), next], remaining - 1);
+  length: number,
+): Numeral[][] {
+  const out: Numeral[][] = [];
+  const walk = (so: Numeral[]) => {
+    if (so.length === length) {
+      out.push(so);
+      return;
     }
-  }
-  return ways;
+    for (const next of chosen) {
+      if (canFollow(mode, so, next)) walk([...so, next]);
+    }
+  };
+  if (chosen.includes(HOME[mode])) walk([]);
+  return out;
 }
 
 /** How many different progressions of a length the chords can make. */
 export function progressionCount(
+  mode: Mode,
   chosen: readonly Numeral[],
   length: number,
 ): number {
-  if (!chosen.includes("I")) return 0;
-  return completions(chosen, ["I"], length - 1);
+  return allProgressions(mode, chosen, length).length;
+}
+
+const asked = new Map<string, Numeral[][]>();
+
+/**
+ * The progressions that can be asked: those that keep the rules, less any
+ * that pass a spot where only one chord could come next (#167's review),
+ * so no answer follows from the ones before it. With I and V only, I–I
+ * must go on to V, as a chord can't sound three times: those go. Dropping
+ * some can leave others with a single way on, so it repeats until none
+ * do. Worked out once per choice.
+ */
+export function askable(
+  mode: Mode,
+  chosen: readonly Numeral[],
+  length: number,
+): Numeral[][] {
+  const key = `${mode}|${[...chosen].sort().join(" ")}|${length}`;
+  const known = asked.get(key);
+  if (known) return known;
+  let kept = allProgressions(mode, chosen, length);
+  for (;;) {
+    // For each beginning, the chords that can come next among those kept.
+    const nexts = new Map<string, Set<Numeral>>();
+    for (const chords of kept) {
+      for (let place = 1; place < length; place++) {
+        const start = chords.slice(0, place).join(" ");
+        const next = chords[place];
+        if (next === undefined) continue;
+        const set = nexts.get(start) ?? new Set<Numeral>();
+        set.add(next);
+        nexts.set(start, set);
+      }
+    }
+    const open = kept.filter((chords) => {
+      for (let place = 1; place < length; place++) {
+        const start = chords.slice(0, place).join(" ");
+        if ((nexts.get(start)?.size ?? 0) < 2) return false;
+      }
+      return true;
+    });
+    if (open.length === kept.length) break;
+    kept = open;
+  }
+  asked.set(key, kept);
+  return kept;
 }
 
 /**
  * The chords each place of a progression can have, over every progression
- * of the length from `chosen`: place 0 is always I.
+ * that can be asked: place 0 is always the home chord.
  */
 export function chordsByPlace(
+  mode: Mode,
   chosen: readonly Numeral[],
   length: number,
 ): Set<Numeral>[] {
   const places = Array.from({ length }, () => new Set<Numeral>());
-  const walk = (so: readonly Numeral[]) => {
-    if (so.length === length) {
-      so.forEach((numeral, index) => places[index]?.add(numeral));
-      return;
-    }
-    for (const next of chosen) {
-      if (canFollow(so, next)) walk([...so, next]);
-    }
-  };
-  if (chosen.includes("I")) walk([]);
+  for (const chords of askable(mode, chosen, length)) {
+    chords.forEach((numeral, index) => places[index]?.add(numeral));
+  }
   return places;
 }
 
+/** `canMake`'s answers, worked out once per choice, as `askable`'s are. */
+const makes = new Map<string, boolean>();
+
 /**
- * Whether the chords can make questions of a length: progressions of it,
- * with at least two chords possible in every place answered, so no answer
- * is known before it's heard (Codex's review of #165: I and vi alone at 3
- * chords made only I–I–vi and I–vi–vi, so the last was always vi).
+ * Whether the chords can make questions of a length: progressions that can
+ * be asked, with at least two chords possible in every place answered, so
+ * no answer is known before it's heard (Codex's review of #165: I and vi
+ * alone at 3 chords made only I–I–vi and I–vi–vi), and none that follows
+ * from the chords before it (#167's review).
  */
-export function canMake(chosen: readonly Numeral[], length: number): boolean {
-  if (progressionCount(chosen, length) === 0) return false;
-  return chordsByPlace(chosen, length)
-    .slice(1)
-    .every((place) => place.size >= 2);
+export function canMake(
+  mode: Mode,
+  chosen: readonly Numeral[],
+  length: number,
+): boolean {
+  const key = `${mode}|${[...chosen].sort().join(" ")}|${length}`;
+  const known = makes.get(key);
+  if (known !== undefined) return known;
+  const result =
+    askable(mode, chosen, length).length > 0 &&
+    chordsByPlace(mode, chosen, length)
+      .slice(1)
+      .every((place) => place.size >= 2);
+  makes.set(key, result);
+  return result;
 }
 
 /** Calls `random` and checks it returned a number in [0, 1). */
@@ -171,52 +328,65 @@ function pickWeighted<T>(
 }
 
 /**
- * A progression from I: each next chord at random among those that can
- * follow and still reach the length, as likely as its weight (the ones
- * you miss more often). It can end on any chord, so the last never
- * answers itself.
+ * A progression from the home chord: each next chord at random among those
+ * an askable progression has there, as likely as its weight (the ones you
+ * miss more often). It can end on any chord, so the last never answers
+ * itself.
  */
 export function progressionChords(
+  mode: Mode,
   chosen: readonly Numeral[],
   length: number,
   random: () => number = Math.random,
   weight: (numeral: Numeral) => number = () => 1,
 ): Numeral[] {
-  if (!canMake(chosen, length)) {
+  if (!canMake(mode, chosen, length)) {
     throw new RangeError(`can't make ${length} chords from ${chosen.join()}`);
   }
-  const chords: Numeral[] = ["I"];
+  let options = askable(mode, chosen, length);
+  const chords: Numeral[] = [HOME[mode]];
   while (chords.length < length) {
-    const remaining = length - chords.length - 1;
-    const options = chosen.filter(
-      (next) =>
-        canFollow(chords, next) &&
-        completions(chosen, [...chords.slice(-1), next], remaining) > 0,
-    );
-    chords.push(pickWeighted(options, weight, random));
+    const place = chords.length;
+    const nexts = new Set(options.map((c) => c[place]));
+    // In the answers' order, so a seeded test always picks alike.
+    const ordered = chosen.filter((n) => nexts.has(n));
+    const next = pickWeighted(ordered, weight, random);
+    chords.push(next);
+    options = options.filter((c) => c[place] === next);
   }
   return chords;
 }
 
 export interface ProgressionQuestion {
-  /** The key, by its major-key name. */
+  mode: Mode;
+  /** The key, by its major-key name; `spelledTonic` spells it for minor. */
   tonic: Tonic;
-  /** The chords in order; the first, I, is given. */
+  /** The chords in order; the first, the home chord, is given. */
   chords: readonly Numeral[];
   /** How the first chord is voiced: so, do or mi on top. */
   voicing: Voicing;
 }
 
 export function progressionQuestion(
+  mode: Mode,
   tonic: Tonic,
   chosen: readonly Numeral[],
   length: number,
   random: () => number = Math.random,
   weight?: (numeral: Numeral) => number,
 ): ProgressionQuestion {
-  const chords = progressionChords(chosen, length, random, weight);
+  const chords = progressionChords(mode, chosen, length, random, weight);
   const voicing = VOICINGS[Math.floor(draw(random) * VOICINGS.length)] ?? 0;
-  return { tonic, chords, voicing };
+  return { mode, tonic, chords, voicing };
+}
+
+/**
+ * The key's tonic, spelled as the key is: a major key by its usual name,
+ * a minor key as the scale-degree page spells it, so C♯ minor rather than
+ * D♭ minor (#167).
+ */
+export function spelledTonic(mode: Mode, tonic: string): string {
+  return mode === "minor" ? keyTonic(tonic, "minor") : tonic;
 }
 
 /**
@@ -241,24 +411,46 @@ export function keyChord(numeral: Numeral): Chord {
   };
 }
 
-/** Tonal's name for a chord of the key: "Am", "Bdim", "E#dim". */
-function triadName(tonic: string, numeral: Numeral): string {
-  const name = Key.majorKey(tonic).triads[NUMERALS.indexOf(numeral)];
-  if (!name) throw new RangeError(`no ${numeral} in ${tonic}`);
-  return name;
+const TONAL_TYPE: Record<TriadQuality, string> = {
+  major: "M",
+  minor: "m",
+  diminished: "dim",
+};
+
+/** A chord's root in the key, spelled for it: E♯ for vii° in F♯ major. */
+function rootOf(mode: Mode, tonic: string, numeral: Numeral): string {
+  const root = Note.transpose(
+    spelledTonic(mode, tonic),
+    NUMERAL_INFO[numeral].interval,
+  );
+  if (!root) throw new RangeError(`no ${numeral} in ${tonic}`);
+  return root;
 }
 
-/** A chord's notes in the key, spelled for it, root first: E♯ G♯ B. */
-export function triadNotes(tonic: string, numeral: Numeral): string[] {
-  return TonalChord.get(triadName(tonic, numeral)).notes;
+/**
+ * A chord's notes in the key, spelled for it, root first, from Tonal: E♯
+ * G♯ B for vii° in F♯ major; G♯ B♯ D♯ for V in C♯ minor.
+ */
+export function triadNotes(
+  mode: Mode,
+  tonic: string,
+  numeral: Numeral,
+): string[] {
+  return TonalChord.getChord(
+    TONAL_TYPE[NUMERAL_INFO[numeral].quality],
+    rootOf(mode, tonic, numeral),
+  ).notes;
 }
 
-/** A chord's name for reading: "Am", "B°", "F♯". */
-export function chordName(tonic: string, numeral: Numeral): string {
-  return displayNote(triadName(tonic, numeral).replace(/dim$/, "°"));
+/** A chord's name for reading: "Am", "B°", "F♯", "G♯m". */
+export function chordName(mode: Mode, tonic: string, numeral: Numeral): string {
+  const suffix = { major: "", minor: "m", diminished: "°" }[
+    NUMERAL_INFO[numeral].quality
+  ];
+  return displayNote(rootOf(mode, tonic, numeral)) + suffix;
 }
 
-/** "C major", "F♯ major". */
-export function majorKeyName(tonic: string): string {
-  return `${displayNote(tonic)} major`;
+/** "C major", "C♯ minor". */
+export function keyLabel(mode: Mode, tonic: string): string {
+  return `${displayNote(spelledTonic(mode, tonic))} ${mode}`;
 }

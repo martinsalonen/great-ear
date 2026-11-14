@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { NEWEST_ANSWERS } from "./progress";
 import {
-  FINAL_PROGRESSION_STEP,
-  INTRODUCTIONS,
-  LAST_PROGRESSION_STEP,
+  PROGRESSION_LEVELS,
   TO_MOVE_ON,
   atProgressionPlace,
   chordsAt,
   drillsAt,
   finalProgressionPlace,
+  finalProgressionStep,
   goToProgressionStep,
+  introductionAt,
+  lastProgressionStep,
   newestAt,
+  nextProgressionLevel,
+  previousProgressionLevel,
   progressionDrillRules,
   progressionPlaceOf,
   readyToMoveOn,
@@ -22,101 +25,164 @@ import { canFollow, type Numeral } from "./progressions";
 
 const right = (asked: Numeral): ChordAnswer => ({ asked, chosen: asked });
 
-describe("the course's steps", () => {
-  it("starts with I, IV and V and adds ii, vi, iii, vii°", () => {
-    expect(chordsAt(1)).toEqual(["I", "IV", "V"]);
-    expect(chordsAt(2)).toEqual(["I", "ii", "IV", "V"]);
-    expect(chordsAt(3)).toEqual(["I", "ii", "IV", "V", "vi"]);
-    expect(chordsAt(5)).toEqual(["I", "ii", "iii", "IV", "V", "vi", "vii"]);
-    expect(chordsAt(FINAL_PROGRESSION_STEP)).toEqual(chordsAt(5));
+describe("the course's levels and steps", () => {
+  it("has Major, then Minor", () => {
+    expect(PROGRESSION_LEVELS).toEqual(["major", "minor"]);
+    expect(nextProgressionLevel("major")).toBe("minor");
+    expect(nextProgressionLevel("minor")).toBeNull();
+    expect(previousProgressionLevel("minor")).toBe("major");
   });
 
-  it("counts all three of step 1's chords as new, then one a step", () => {
-    expect(newestAt(1)).toEqual(["I", "IV", "V"]);
-    expect(newestAt(3)).toEqual(["vi"]);
-    expect(newestAt(FINAL_PROGRESSION_STEP)).toEqual([]);
+  it("starts Major with I, IV and V and adds ii, vi, iii, vii°", () => {
+    expect(chordsAt("major", 1)).toEqual(["I", "IV", "V"]);
+    expect(chordsAt("major", 2)).toEqual(["I", "ii", "IV", "V"]);
+    expect(chordsAt("major", 3)).toEqual(["I", "ii", "IV", "V", "vi"]);
+    expect(chordsAt("major", 5)).toEqual([
+      "I",
+      "ii",
+      "iii",
+      "IV",
+      "V",
+      "vi",
+      "vii",
+    ]);
+    expect(chordsAt("major", finalProgressionStep("major"))).toEqual(
+      chordsAt("major", 5),
+    );
+  });
+
+  it("starts Minor with i, ♭VI and ♭VII and adds ♭III, iv, v, V", () => {
+    expect(chordsAt("minor", 1)).toEqual(["i", "VI", "VII"]);
+    expect(chordsAt("minor", 2)).toEqual(["i", "III", "VI", "VII"]);
+    expect(chordsAt("minor", 4)).toEqual(["i", "III", "iv", "v", "VI", "VII"]);
+    expect(chordsAt("minor", 5)).toEqual([
+      "i",
+      "III",
+      "iv",
+      "v",
+      "V",
+      "VI",
+      "VII",
+    ]);
+  });
+
+  it("counts step 1's chords as new, then one a step, and v and V together", () => {
+    expect(newestAt("major", 1)).toEqual(["I", "IV", "V"]);
+    expect(newestAt("major", 3)).toEqual(["vi"]);
+    expect(newestAt("minor", 1)).toEqual(["i", "VI", "VII"]);
+    expect(newestAt("minor", 4)).toEqual(["v"]);
+    // #167's review: the V step can't pass without telling v from V.
+    expect(newestAt("minor", 5)).toEqual(["v", "V"]);
+    expect(newestAt("major", finalProgressionStep("major"))).toEqual([]);
   });
 
   it("drills 3 chords in one key, then a new key, then 4, and 5 at the end", () => {
-    const rules = (step: number, drill: number) =>
-      progressionDrillRules(goToProgressionStep(step, drill));
-    expect([0, 1, 2].map((d) => rules(1, d))).toEqual([
-      { length: 3, keyRotation: 5 },
-      { length: 3, keyRotation: 1 },
-      { length: 4, keyRotation: 1 },
-    ]);
-    expect(drillsAt(1)).toBe(3);
-    expect(drillsAt(LAST_PROGRESSION_STEP)).toBe(4);
-    expect(rules(LAST_PROGRESSION_STEP, 3)).toEqual({
-      length: 5,
-      keyRotation: 1,
-    });
-    // A drill past a step's last is its last.
-    expect(goToProgressionStep(1, 3).drill).toBe(2);
+    for (const level of PROGRESSION_LEVELS) {
+      const rules = (step: number, drill: number) =>
+        progressionDrillRules(level, goToProgressionStep(level, step, drill));
+      expect([0, 1, 2].map((d) => rules(1, d))).toEqual([
+        { length: 3, keyRotation: 5 },
+        { length: 3, keyRotation: 1 },
+        { length: 4, keyRotation: 1 },
+      ]);
+      expect(drillsAt(level, 1)).toBe(3);
+      expect(drillsAt(level, lastProgressionStep(level))).toBe(4);
+      expect(rules(lastProgressionStep(level), 3)).toEqual({
+        length: 5,
+        keyRotation: 1,
+      });
+      // A drill past a step's last is its last.
+      expect(goToProgressionStep(level, 1, 3).drill).toBe(2);
+    }
   });
 
   it("introduces each step's chords in phrases that keep the rules", () => {
-    for (let step = 1; step <= LAST_PROGRESSION_STEP; step++) {
-      const intro = INTRODUCTIONS[step];
-      expect(intro, `step ${step}`).toBeDefined();
-      for (const phrase of intro?.phrases ?? []) {
-        expect(phrase.every((n, i) => canFollow(phrase.slice(0, i), n))).toBe(
-          true,
-        );
-        expect(phrase.every((n) => chordsAt(step).includes(n))).toBe(true);
+    for (const level of PROGRESSION_LEVELS) {
+      for (let step = 1; step <= lastProgressionStep(level); step++) {
+        const intro = introductionAt(level, step);
+        expect(intro, `${level} step ${step}`).toBeDefined();
+        for (const phrase of intro?.phrases ?? []) {
+          expect(
+            phrase.every((n, i) => canFollow(level, phrase.slice(0, i), n)),
+            phrase.join(" "),
+          ).toBe(true);
+          expect(phrase.every((n) => chordsAt(level, step).includes(n))).toBe(
+            true,
+          );
+        }
+        // The last phrase has the new chord in it.
+        const last = intro?.phrases[intro.phrases.length - 1] ?? [];
+        if (step > 1) {
+          const added = chordsAt(level, step).filter(
+            (n) => !chordsAt(level, step - 1).includes(n),
+          );
+          for (const numeral of added) expect(last).toContain(numeral);
+        }
       }
-      // The last phrase has the new chord in it.
-      const last = intro?.phrases[intro.phrases.length - 1] ?? [];
-      for (const added of step === 1 ? [] : newestAt(step)) {
-        expect(last).toContain(added);
-      }
+      expect(
+        introductionAt(level, finalProgressionStep(level)),
+      ).toBeUndefined();
     }
   });
 });
 
 describe("places on the course", () => {
   it("numbers every drill, the last step's four included", () => {
-    expect(finalProgressionPlace()).toBe(4 * 3 + 4 + 1);
-    expect(progressionPlaceOf(goToProgressionStep(2, 1))).toBe(5);
-    expect(atProgressionPlace(5)).toEqual(goToProgressionStep(2, 1));
-    expect(atProgressionPlace(16)).toEqual(goToProgressionStep(5, 3));
-    expect(atProgressionPlace(17).step).toBe(FINAL_PROGRESSION_STEP);
-    for (let place = 1; place <= finalProgressionPlace(); place++) {
-      expect(progressionPlaceOf(atProgressionPlace(place))).toBe(place);
+    expect(finalProgressionPlace("major")).toBe(4 * 3 + 4 + 1);
+    expect(
+      progressionPlaceOf("major", goToProgressionStep("major", 2, 1)),
+    ).toBe(5);
+    expect(atProgressionPlace("major", 5)).toEqual(
+      goToProgressionStep("major", 2, 1),
+    );
+    expect(atProgressionPlace("major", 16)).toEqual(
+      goToProgressionStep("major", 5, 3),
+    );
+    expect(atProgressionPlace("major", 17).step).toBe(
+      finalProgressionStep("major"),
+    );
+    for (const level of PROGRESSION_LEVELS) {
+      for (let place = 1; place <= finalProgressionPlace(level); place++) {
+        expect(
+          progressionPlaceOf(level, atProgressionPlace(level, place)),
+        ).toBe(place);
+      }
     }
   });
 });
 
 describe("moving on", () => {
   it("needs 24 points and 5 right on each new chord", () => {
-    let progress = goToProgressionStep(2);
+    let progress = goToProgressionStep("major", 2);
     // 24 right answers on known chords: points, but ii still needs 5.
     for (let i = 0; i < 12; i++) {
-      progress = recordProgressionAnswers(progress, [
+      progress = recordProgressionAnswers("major", progress, [
         right("IV"),
         right("V"),
       ]).progress;
     }
     expect(progress.points).toBe(TO_MOVE_ON);
-    expect(readyToMoveOn(progress)).toBe(false);
-    expect(towardsMoveOn(progress)).toBeCloseTo(1 - 5 / TO_MOVE_ON);
+    expect(readyToMoveOn("major", progress)).toBe(false);
+    expect(towardsMoveOn("major", progress)).toBeCloseTo(1 - 5 / TO_MOVE_ON);
     for (let i = 0; i < NEWEST_ANSWERS - 1; i++) {
-      progress = recordProgressionAnswers(progress, [right("ii")]).progress;
+      progress = recordProgressionAnswers("major", progress, [
+        right("ii"),
+      ]).progress;
     }
-    const result = recordProgressionAnswers(progress, [right("ii")]);
+    const result = recordProgressionAnswers("major", progress, [right("ii")]);
     expect(result.drillReached).toBe(1);
-    expect(result.progress).toEqual(goToProgressionStep(2, 1));
+    expect(result.progress).toEqual(goToProgressionStep("major", 2, 1));
   });
 
   it("scores each chord: +1 right, −3 wrong, within 0 and 24", () => {
-    const start = goToProgressionStep(1);
-    const { progress } = recordProgressionAnswers(start, [
+    const start = goToProgressionStep("major", 1);
+    const { progress } = recordProgressionAnswers("major", start, [
       right("IV"),
       right("V"),
       { asked: "I", chosen: "IV" },
     ]);
     expect(progress.points).toBe(0);
-    const more = recordProgressionAnswers({ ...start, points: 5 }, [
+    const more = recordProgressionAnswers("major", { ...start, points: 5 }, [
       right("IV"),
       { asked: "V", chosen: "IV" },
     ]);
@@ -124,44 +190,74 @@ describe("moving on", () => {
   });
 
   it("takes one off a new chord's count when it's chosen wrongly", () => {
-    const start = { ...goToProgressionStep(3), newest: { vi: 3 } };
-    const { progress } = recordProgressionAnswers(start, [
+    const start = { ...goToProgressionStep("major", 3), newest: { vi: 3 } };
+    const { progress } = recordProgressionAnswers("major", start, [
       { asked: "ii", chosen: "vi" },
     ]);
     expect(progress.newest.vi).toBe(2);
     // Never below 0, and a known chord chosen wrongly takes nothing.
-    const none = recordProgressionAnswers(goToProgressionStep(3), [
-      { asked: "ii", chosen: "vi" },
-      { asked: "vi", chosen: "IV" },
-    ]);
+    const none = recordProgressionAnswers(
+      "major",
+      goToProgressionStep("major", 3),
+      [
+        { asked: "ii", chosen: "vi" },
+        { asked: "vi", chosen: "IV" },
+      ],
+    );
     expect(none.progress.newest.vi ?? 0).toBe(0);
+  });
+
+  it("counts v and V both ways in Minor's last step", () => {
+    const start = {
+      ...goToProgressionStep("minor", 5),
+      newest: { v: 3, V: 3 },
+    };
+    const { progress } = recordProgressionAnswers("minor", start, [
+      { asked: "V", chosen: "v" },
+      { asked: "v", chosen: "V" },
+      right("V"),
+    ]);
+    expect(progress.newest).toEqual({ v: 2, V: 3 });
+    // Both need 5: V's alone isn't enough.
+    const ready = {
+      ...goToProgressionStep("minor", 5),
+      points: TO_MOVE_ON,
+      newest: { V: 5, v: 4 },
+    };
+    expect(readyToMoveOn("minor", ready)).toBe(false);
   });
 
   it("goes on to the next step after its last drill, naming it", () => {
     const ready = {
-      ...goToProgressionStep(1, 2),
+      ...goToProgressionStep("major", 1, 2),
       points: TO_MOVE_ON - 1,
       newest: { I: 5, IV: 5, V: 5 },
     };
-    const result = recordProgressionAnswers(ready, [right("V")]);
-    expect(result.progress).toEqual(goToProgressionStep(2));
+    const result = recordProgressionAnswers("major", ready, [right("V")]);
+    expect(result.progress).toEqual(goToProgressionStep("major", 2));
     expect(result.added).toBe(2);
   });
 
-  it("completes the course after the last step's fourth drill", () => {
-    const ready = {
-      ...goToProgressionStep(LAST_PROGRESSION_STEP, 3),
-      points: TO_MOVE_ON - 1,
-      newest: { vii: 5 },
-    };
-    const result = recordProgressionAnswers(ready, [right("I")]);
-    expect(result.completed).toBe(true);
-    expect(result.added).toBeNull();
-    expect(result.progress.step).toBe(FINAL_PROGRESSION_STEP);
-    expect(towardsMoveOn(result.progress)).toBe(1);
-    // Complete stays complete.
-    const again = recordProgressionAnswers(result.progress, [right("I")]);
-    expect(again.progress.step).toBe(FINAL_PROGRESSION_STEP);
-    expect(again.completed).toBe(false);
+  it("completes a level after the last step's fourth drill", () => {
+    for (const level of PROGRESSION_LEVELS) {
+      const last = lastProgressionStep(level);
+      const ready = {
+        ...goToProgressionStep(level, last, 3),
+        points: TO_MOVE_ON - 1,
+        newest: Object.fromEntries(newestAt(level, last).map((n) => [n, 5])),
+      };
+      const home: Numeral = level === "major" ? "I" : "i";
+      const result = recordProgressionAnswers(level, ready, [right(home)]);
+      expect(result.completed).toBe(true);
+      expect(result.added).toBeNull();
+      expect(result.progress.step).toBe(finalProgressionStep(level));
+      expect(towardsMoveOn(level, result.progress)).toBe(1);
+      // Complete stays complete.
+      const again = recordProgressionAnswers(level, result.progress, [
+        right(home),
+      ]);
+      expect(again.progress.step).toBe(finalProgressionStep(level));
+      expect(again.completed).toBe(false);
+    }
   });
 });

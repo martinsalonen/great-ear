@@ -1420,7 +1420,8 @@ footer p {
   border: 2px solid var(--outline-var);
   border-radius: var(--radius-s);
   background: var(--surface);
-  font-size: 1.15rem;
+  /* A little smaller on a phone, where six chords share the row. */
+  font-size: clamp(0.95rem, 4.2vw, 1.15rem);
   font-weight: 600;
 }
 
@@ -1449,16 +1450,45 @@ footer p {
   box-shadow: 0 0 0 3px var(--primary);
 }
 
+/* In the corner, so even ♭VII with six chords on a phone stays clear. */
 .slot .mark {
-  right: 0.3rem;
-  font-size: 0.85rem;
+  top: 0.1rem;
+  right: 0.25rem;
+  transform: none;
+  font-size: 0.75rem;
+  line-height: 1.2;
 }
 
-.slot-answer {
-  margin: 0.25rem 0 0;
+/*
+ * The ⌫ on the chord named last, before the answer (#168): a small pill
+ * over the tile's top edge, so it never covers the chord's name. It
+ * removes that chord, as Backspace does.
+ */
+.slot-remove {
+  position: absolute;
+  top: -0.7rem;
+  right: 0.15rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  height: 1.5rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--outline-var);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--on);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+/* After a wrong answer, a caption over each row: yours, the progression. */
+.slots-label {
+  margin: 0.75rem 0 -0.6rem;
   color: var(--on-var);
   font-size: 0.85rem;
-  text-align: center;
+  font-weight: 600;
 }
 
 .slots li > .slot {
