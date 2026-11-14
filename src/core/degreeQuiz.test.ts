@@ -536,3 +536,16 @@ describe("saving the course", () => {
     expect(restored?.history).toEqual({ degrees: { 3: [3, 5] } });
   });
 });
+
+describe("resetting the stats", () => {
+  it("clears the recent answers too, keeping the course's place", () => {
+    let state = startDegreeCourse(seeded());
+    state = answerDegree(state, state.question.place.degree === 1 ? 3 : 1);
+    state = stepDegreeBy(nextDegreeQuestion(state, seeded()), 1, seeded());
+    expect(Object.keys(state.history)).not.toHaveLength(0);
+    const reset = resetDegreeTally(state);
+    expect(reset.history).toEqual({});
+    expect(reset.tally).toEqual(emptyTallies());
+    expect(reset.progress).toEqual(state.progress);
+  });
+});

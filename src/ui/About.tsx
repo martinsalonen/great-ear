@@ -547,14 +547,16 @@ export function About() {
           <ul>
             <li>
               <strong>Nothing about you.</strong> No accounts, no ads and no
-              tracking. Your settings and stats are saved in your browser, on
-              your device only, and never sent anywhere; you can reset them any
-              time. Safari on iPhones and iPads clears a site's saved data after
-              about a week of using Safari without visiting it, so they may
-              start over then. Adding the app to the Home Screen (Share, then
-              Add to Home Screen) runs it as an app of its own, which WebKit
-              says isn't cleared this way; on an iPhone it keeps its own stats,
-              apart from Safari's, so it starts afresh. The server and
+              tracking. Your settings, stats, progress through the courses and
+              recent answers (which decide what to ask more often) are saved in
+              your browser, on your device only, and never sent anywhere. Reset
+              stats clears the stats and recent answers; your place in a course
+              stays. Safari on iPhones and iPads clears a site's saved data
+              after about a week of using Safari without visiting it, so they
+              may start over then. Adding the app to the Home Screen (Share,
+              then Add to Home Screen) runs it as an app of its own, which
+              WebKit says isn't cleared this way; on an iPhone it keeps its own
+              stats, apart from Safari's, so it starts afresh. The server and
               Cloudflare keep ordinary access logs for security; nothing is used
               to follow or profile you.
             </li>

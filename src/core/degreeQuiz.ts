@@ -595,8 +595,13 @@ export function changeDegreeSettings(
   };
 }
 
+/**
+ * Resets the stats: the tallies, and the recent answers that decide which
+ * degrees come up more often, as the interval page's reset does (they're
+ * stats too). The course's progress stays.
+ */
 export function resetDegreeTally(state: DegreeQuizState): DegreeQuizState {
-  return { ...state, tally: emptyTallies() };
+  return { ...state, tally: emptyTallies(), history: {} };
 }
 
 /** All answers together. */
