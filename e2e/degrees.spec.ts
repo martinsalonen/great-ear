@@ -267,20 +267,12 @@ test("a first visit opens the course at Major's first step (#156)", async ({
   await expect(step).toHaveText("Step 1 of 5");
   await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
 
-  // Four drills on, step 2 brings in la, which can be heard on its own.
+  // Four drills on, step 2 brings in la.
   for (let i = 0; i < 4; i++) {
     await page.getByRole("button", { name: "Step up" }).click();
   }
   await expect(step).toHaveText("Step 2 of 5");
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
-  await page.getByRole("button", { name: "Hear 6 la" }).click();
-  // After the chords, about 3.3 s in, and the piano's first load.
-  await expect(page.locator(".keyboard .lit text")).toHaveText("so", {
-    timeout: 10000,
-  });
-  await expect(page.locator(".keyboard .lit text")).toHaveText("la");
-  // It isn't the question: the answers still wait for it.
-  await expect(answers(page).first()).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -325,4 +317,66 @@ test("fits the course on a 360 px screen", async ({ page }) => {
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("introduces a new degree at Next, with its path home (#156)", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // A course one right answer from step 2: Major step 1's last drill.
+  const save = JSON.stringify({
+    version: 1,
+    settings: {
+      scale: "major",
+      degrees: [1, 3, 5],
+      keyRotation: 1,
+      cadence: "every",
+      resolution: true,
+      octave: "middle",
+      octaveRotation: 1,
+    },
+    tally: {},
+    progressive: true,
+    progress: { major: { step: 1, drill: 3, points: 11, newest: 0 } },
+    history: {},
+  });
+  const fresh = async () => {
+    await page.evaluate((data) => {
+      localStorage.clear();
+      localStorage.setItem("ear-trainer:degrees", data);
+    }, save);
+    await page.reload();
+  };
+  await page.goto("/#/degrees");
+  await fresh();
+
+  // Learn the degree asked, then load afresh: the seed asks it again.
+  await page.getByRole("button", { name: "Play question" }).click();
+  await answers(page).first().click();
+  const text = await page.locator("p.correct, p.wrong").textContent();
+  const asked = /^(?:Correct: |Not quite: it was )(\d \w+) \(/.exec(
+    text ?? "",
+  )?.[1];
+  expect(asked).toBeTruthy();
+  await fresh();
+  await page.getByRole("button", { name: "Play question" }).click();
+  await answers(page)
+    .getByText(asked ?? "", { exact: true })
+    .click();
+  await expect(page.locator(".step-line p")).toHaveText("Step 2 of 5");
+  await expect(page.getByText("New: 6 la")).toBeVisible();
+
+  // Next introduces la: the chords, then la and its path home, lit.
+  await page.getByRole("button", { name: "Next question" }).click();
+  const lit = page.locator(".keyboard .lit text");
+  await expect(lit).toHaveText("la", { timeout: 10000 });
+  await expect(lit).toHaveText("ti");
+  await expect(lit).toHaveText("do");
+  // It isn't the question: the answers wait for Play question.
+  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
+  await expect(answers(page).first()).toBeDisabled();
+  await page.getByRole("button", { name: "Play question" }).click();
+  await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
+  expect(errors).toEqual([]);
 });

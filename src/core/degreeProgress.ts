@@ -1,6 +1,5 @@
 import {
   SCALE_DEGREES,
-  semitones,
   type Degree,
   type DegreeScale,
   type Register,
@@ -298,31 +297,4 @@ export function degreeLevelNumber(level: DegreeLevel): {
     number: DEGREE_LEVELS.indexOf(level) + 1,
     of: DEGREE_LEVELS.length,
   };
-}
-
-/**
- * The degree a new one is introduced next to (#156's review): the nearest
- * one already learnt, as a neighbour figure to listen to and sing (mi fa
- * mi, do ti do). Do counts above as well as below, so ti's neighbour is
- * the do above. On a tie, the lower one.
- */
-export function neighbourOf(added: Degree, known: readonly Degree[]): Degree {
-  const pitch = semitones(added);
-  let best: { degree: Degree; distance: number; at: number } | null = null;
-  for (const degree of known) {
-    if (degree === added) continue;
-    const places = degree === 1 ? [semitones(degree), 12] : [semitones(degree)];
-    for (const at of places) {
-      const distance = Math.abs(at - pitch);
-      if (
-        best === null ||
-        distance < best.distance ||
-        (distance === best.distance && at < best.at)
-      ) {
-        best = { degree, distance, at };
-      }
-    }
-  }
-  if (best === null) throw new RangeError("no degree learnt yet");
-  return best.degree;
 }

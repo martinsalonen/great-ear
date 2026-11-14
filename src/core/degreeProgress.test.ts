@@ -11,7 +11,6 @@ import {
   finalDegreeStep,
   goToDegreeStep,
   lastDegreeStep,
-  neighbourOf,
   newestAt,
   nextDegreeLevel,
   previousDegreeLevel,
@@ -168,19 +167,5 @@ describe("levels", () => {
     expect(nextDegreeLevel("chromatic")).toBeNull();
     expect(previousDegreeLevel("minor")).toBe("major");
     expect(previousDegreeLevel("major")).toBeNull();
-  });
-});
-
-describe("neighbourOf", () => {
-  it("is the nearest degree learnt, the lower on a tie, do also above", () => {
-    expect(neighbourOf(6, [1, 3, 5])).toBe(5);
-    expect(neighbourOf(2, [1, 3, 5, 6])).toBe(1);
-    expect(neighbourOf(4, [1, 2, 3, 5, 6])).toBe(3);
-    expect(neighbourOf(7, [1, 2, 3, 4, 5, 6])).toBe(1);
-    expect(neighbourOf("b7", [1, "b3", 5])).toBe(1);
-    expect(neighbourOf(4, [1, "b3", 5, "b7"])).toBe("b3");
-    expect(neighbourOf(2, [1, "b3", 4, 5, "b7"])).toBe("b3");
-    expect(neighbourOf("b6", [1, 2, "b3", 4, 5, "b7"])).toBe(5);
-    expect(neighbourOf("b7", [1, 2, 3, 4, 5, 6, 7])).toBe(6);
   });
 });

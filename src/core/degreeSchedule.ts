@@ -393,41 +393,30 @@ export function comparisonPlayback(
 
 /**
  * A new degree's introduction in progressive practice (#156's review): the
- * chords, then the new degree between the nearest one already learnt, as a
- * neighbour figure to listen to and sing (mi fa mi, do ti do), each note a
- * quarter note, in the question's octave, lit as it sounds. It isn't a
- * question: nothing is asked.
+ * chords, then the new degree on its own and its path to do, as after a
+ * right answer ("la | la — ti do"), in the question's octave, lit as it
+ * sounds. It lands on do, and the path is the one to sing later. (A
+ * neighbour figure, so la so, came first; Martin found it didn't sound
+ * natural, as it never came home.) It isn't a question: nothing is asked.
  */
 export function introPlayback(
   question: Pick<DegreeQuestion, "tonic" | "voicing" | "scale" | "register">,
   added: Degree,
-  neighbour: Degree,
 ): Playback {
   const { tonic } = question;
   const place = questionPlace(tonic, added, question.register);
-  const next = nearestPlace(
-    tonic,
-    neighbour,
-    midiOf(placeNote(tonic, place)),
-    question.register,
-  );
-  const figure = [next, place, next];
-  const events = [...cadenceEvents(question)];
-  const shown: Shown[] = [];
-  figure.forEach((at, index) => {
-    const time = NOTE_START + index * QUARTER;
-    const last = index === figure.length - 1;
-    const duration = last ? LAST_STEP_DURATION : QUARTER * LEGATO;
-    const note = placeNote(tonic, at);
-    events.push(event(note, time, duration));
-    shown.push({
-      midi: midiOf(note),
-      degree: at.degree,
-      start: time,
-      end: time + duration,
-    });
-  });
-  return { events, shown };
+  const reply = rightAnswerPlayback(tonic, place, true, question.scale);
+  return {
+    events: [
+      ...cadenceEvents(question),
+      ...reply.events.map((e) => ({ ...e, time: e.time + NOTE_START })),
+    ],
+    shown: reply.shown.map((s) => ({
+      ...s,
+      start: s.start + NOTE_START,
+      end: s.end + NOTE_START,
+    })),
+  };
 }
 
 /** The syllable a lit key shows: "ti". */

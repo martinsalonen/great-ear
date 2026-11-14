@@ -5,7 +5,6 @@ import {
   changeDegreeSettings,
   changeScale,
   currentLevel,
-  currentNewest,
   currentStep,
   setDegreeProgressive,
   startDegreeCourse,
@@ -27,7 +26,6 @@ import {
   finalDegreePlace,
   finalDegreeStep,
   lastDegreeStep,
-  neighbourOf,
   newestAt,
   newestStillNeeded,
   nextDegreeLevel,
@@ -382,17 +380,13 @@ export function DegreeQuiz() {
   }
 
   /**
-   * A new degree's introduction (#156): the chords, then the degree as a
-   * neighbour figure, lit on the keyboard. It isn't the question, so the
+   * A new degree's introduction (#156): the chords, then the degree and
+   * its path to do, lit on the keyboard. It isn't the question, so the
    * answers still wait for Play question.
    */
   function introduce(state: DegreeQuizState, added: Degree) {
     playShown(
-      introPlayback(
-        state.question,
-        added,
-        neighbourOf(added, state.settings.degrees),
-      ),
+      introPlayback(state.question, added),
       () => added,
       () => null,
       false,
@@ -510,7 +504,6 @@ export function DegreeQuiz() {
     : [];
   const level = currentLevel(quiz);
   const step = currentStep(quiz);
-  const newest = currentNewest(quiz);
   const keyName = nameKey(tonic, settings.scale);
   // The path in words, in the result that's announced once, so a screen
   // reader doesn't speak over the notes a second time.
@@ -826,17 +819,6 @@ export function DegreeQuiz() {
         >
           Hear the note
         </button>
-        {/* Not while a question waits for its answer: it would be a
-            reference to compare the note with. */}
-        {newest !== null && (lastResult || !heard) && (
-          <button
-            type="button"
-            className="tonal"
-            onClick={() => introduce(quiz, newest)}
-          >
-            Hear {degreeLabel(newest)}
-          </button>
-        )}
         {lastResult && (
           <button
             type="button"

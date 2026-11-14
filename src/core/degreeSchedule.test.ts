@@ -430,31 +430,38 @@ describe("paths in other groups", () => {
 });
 
 describe("introPlayback (#156)", () => {
-  it("plays the chords, then the new degree between its neighbour", () => {
+  it("plays the chords, then the degree and its path to do", () => {
     const question = { tonic: "C", voicing: 0, scale: "major" } as const;
-    const { events, shown } = introPlayback(question, 4, 3);
-    const figure = events.filter((e) => e.time >= NOTE_START);
-    expect(figure.map((e) => e.note)).toEqual(["E4", "F4", "E4"]);
-    expect(figure.map((e) => e.time)).toEqual([
-      NOTE_START,
-      NOTE_START + QUARTER,
-      NOTE_START + 2 * QUARTER,
-    ]);
+    const { events, shown } = introPlayback(question, 4);
+    const after = events.filter((e) => e.time >= NOTE_START);
+    expect(after.map((e) => e.note)).toEqual(["F4", "F4", "E4", "D4", "C4"]);
+    // Timed as the reply to a right answer, from the note's moment.
+    const reply = rightAnswerPlayback("C", { degree: 4, octave: 0 }, true);
+    expect(after.map((e) => e.time)).toEqual(
+      reply.events.map((e) => e.time + NOTE_START),
+    );
     expect(events.filter((e) => e.time < NOTE_START)).toEqual(
       cadenceEvents(question),
     );
-    expect(shown.map((s) => s.degree)).toEqual([3, 4, 3]);
+    expect(shown.map((s) => s.degree)).toEqual([4, 4, 3, 2, 1]);
+    expect(shown[0]?.start).toBe(NOTE_START);
   });
 
-  it("goes to the do above for ti, in the question's octave", () => {
-    const { events } = introPlayback(
+  it("follows the group, in the question's octave", () => {
+    const low = introPlayback(
       { tonic: "C", voicing: 1, scale: "major", register: "low" },
       7,
-      1,
     );
     expect(
-      events.filter((e) => e.time >= NOTE_START).map((e) => e.note),
-    ).toEqual(["C3", "B2", "C3"]);
+      low.events.filter((e) => e.time >= NOTE_START).map((e) => e.note),
+    ).toEqual(["B2", "B2", "C3"]);
+    const minor = introPlayback(
+      { tonic: "A", voicing: 0, scale: "minor" },
+      "b6",
+    );
+    expect(
+      minor.events.filter((e) => e.time >= NOTE_START).map((e) => e.note),
+    ).toEqual(["F4", "F4", "G4", "A4"]);
   });
 });
 
