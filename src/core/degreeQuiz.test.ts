@@ -549,3 +549,32 @@ describe("resetting the stats", () => {
     expect(reset.progress).toEqual(state.progress);
   });
 });
+
+describe("a completed level in a save", () => {
+  it("moves on to the next level at Next, after a reload", () => {
+    let state = startDegreeCourse(seeded());
+    state = {
+      ...state,
+      progress: { major: { step: 5, drill: 3, points: 11, newest: 5 } },
+    };
+    state = answerRight(state);
+    expect(state.courseNext).toBe("minor");
+    const restored = fromSavedDegrees(
+      JSON.parse(JSON.stringify(toSavedDegrees(state))),
+      seeded(),
+    );
+    expect(restored?.courseNext).toBe("minor");
+    const next = nextDegreeQuestion(restored!, seeded());
+    expect(currentLevel(next)).toBe("minor");
+  });
+
+  it("stays put when the last level is complete", () => {
+    const restored = fromSavedDegrees({
+      version: 1,
+      progressive: true,
+      settings: { scale: "chromatic" },
+      progress: { chromatic: { step: 6 } },
+    });
+    expect(restored?.courseNext).toBeNull();
+  });
+});

@@ -197,7 +197,17 @@ export function startDegreeQuiz(
     enteredLevel: null,
     history: course.history,
   };
-  return course.progressive ? setDegreeProgressive(state, true, random) : state;
+  if (!course.progressive) return state;
+  const started = setDegreeProgressive(state, true, random);
+  // A level completed before a reload moves on at the next Next, as it
+  // would have without one: answers can't complete it again, so without
+  // this the course would be stuck there (found in Codex's review of the
+  // chords course, #162).
+  const level = currentLevel(started);
+  const done =
+    level !== null &&
+    levelProgress(started.progress, level).step >= finalDegreeStep(level);
+  return done ? { ...started, courseNext: nextDegreeLevel(level) } : started;
 }
 
 /**
