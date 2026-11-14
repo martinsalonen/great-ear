@@ -1395,3 +1395,73 @@ footer p {
 .share-icon {
   vertical-align: -0.2em;
 }
+
+/*
+ * Chord progressions (#164): the progression's chords, a tile a slot, the
+ * given I first. The slot being filled is outlined with a dashed line;
+ * after an answer each tile is a button that plays it.
+ */
+.slots {
+  display: grid;
+  grid-template-columns: repeat(var(--slots, 4), minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0 0.25rem;
+  border: 2px solid var(--outline-var);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.slot.given {
+  background: var(--container);
+}
+
+.slot.current {
+  border-style: dashed;
+  border-color: var(--primary);
+}
+
+.slot.right {
+  border-color: transparent;
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.slot.picked {
+  border-color: var(--bad-line);
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.slot.sounding {
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+.slot .mark {
+  right: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.slot-answer {
+  margin: 0.25rem 0 0;
+  color: var(--on-var);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.slots li > .slot {
+  box-sizing: border-box;
+  width: 100%;
+}

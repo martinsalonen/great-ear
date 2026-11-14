@@ -5,7 +5,13 @@
  * change of fragment is a new history entry.
  */
 export type Route =
-  "home" | "intervals" | "degrees" | "chords" | "about" | "changes";
+  | "home"
+  | "intervals"
+  | "degrees"
+  | "chords"
+  | "progressions"
+  | "about"
+  | "changes";
 
 /** The link to each page. */
 export const ROUTE_HASHES: Record<Route, string> = {
@@ -13,6 +19,7 @@ export const ROUTE_HASHES: Record<Route, string> = {
   intervals: "#/intervals",
   degrees: "#/degrees",
   chords: "#/chords",
+  progressions: "#/progressions",
   about: "#/about",
   changes: "#/changes",
 };
@@ -23,6 +30,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   intervals: "Intervals · Great Ear",
   degrees: "Scale degrees · Great Ear",
   chords: "Chords · Great Ear",
+  progressions: "Chord progressions · Great Ear",
   about: "How is this built? · Great Ear",
   changes: "What's new · Great Ear",
 };

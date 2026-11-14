@@ -68,6 +68,7 @@ export function CourseBar({
   steps,
   step,
   drills,
+  drillsAt,
   drill,
   fill,
   complete,
@@ -78,6 +79,8 @@ export function CourseBar({
   step: number;
   /** How many drills each step has. */
   drills: number;
+  /** A step's drills, where steps differ (#164's last step has one more). */
+  drillsAt?: (step: number) => number;
   /** The current drill, from 0. */
   drill: number;
   /** How far the current drill is towards moving on, 0 to 1. */
@@ -94,7 +97,7 @@ export function CourseBar({
             key={at}
             className={["step", current || complete ? "open" : "dot"].join(" ")}
           >
-            {Array.from({ length: drills }, (_, d) => {
+            {Array.from({ length: drillsAt?.(at) ?? drills }, (_, d) => {
               const filled =
                 passed || (current && d < drill)
                   ? 1

@@ -6,6 +6,7 @@ import {
   degreeKey,
   degreeShortcutFor,
   keyLabel,
+  progressionShortcutFor,
   shortcutFor,
   type KeyPress,
 } from "./shortcuts";
@@ -184,5 +185,31 @@ describe("chordShortcutFor (#161)", () => {
     expect(chordShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
     expect(chordShortcutFor(press("Space"))).toEqual({ kind: "next" });
     expect(chordShortcutFor(press("Digit1", { metaKey: true }))).toBeNull();
+  });
+});
+
+describe("progressionShortcutFor (#164)", () => {
+  it("enters with 1 to 7, takes back with Backspace, plays with A", () => {
+    expect(progressionShortcutFor(press("Digit1"))).toEqual({
+      kind: "answer",
+      index: 0,
+    });
+    expect(progressionShortcutFor(press("Numpad7"))).toEqual({
+      kind: "answer",
+      index: 6,
+    });
+    expect(progressionShortcutFor(press("Digit8"))).toBeNull();
+    expect(progressionShortcutFor(press("Backspace"))).toEqual({
+      kind: "back",
+    });
+    expect(progressionShortcutFor(press("KeyA"))).toEqual({ kind: "play" });
+    expect(progressionShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
+    expect(progressionShortcutFor(press("Enter"))).toEqual({ kind: "next" });
+    expect(
+      progressionShortcutFor(press("Backspace", { repeat: true })),
+    ).toBeNull();
+    expect(
+      progressionShortcutFor(press("Digit1", { ctrlKey: true })),
+    ).toBeNull();
   });
 });

@@ -11,9 +11,9 @@ import {
   type DegreeQuestion,
   type Place,
   type DegreeScale,
-  type Voicing,
 } from "./degrees";
 import type { NoteEvent } from "./schedule";
+import { simple, voiceLead, type Chord } from "./voicing";
 
 /**
  * What the scale-degree exercise plays (#153, #155): the chords that set
@@ -58,23 +58,6 @@ export const NOTE_DURATION = 1;
  * softer than a single note, and the chords stay behind the note asked.
  */
 export const CHORD_VELOCITY = 0.5;
-
-/**
- * A chord of the progression that sets the key: its root and three upper
- * notes, as intervals above the tonic, and how many beats it lasts if not
- * one (the last chord always lasts two).
- */
-interface Chord {
-  root: string;
-  upper: readonly [string, string, string];
-  beats?: number;
-}
-
-/** An interval within the octave: "4P" for "11P", "1P" for "8P". */
-function simple(interval: string): string {
-  const reduced = Interval.simplify(interval);
-  return reduced === "8P" ? "1P" : reduced;
-}
 
 /**
  * A chord on a note of the key: `root` is its interval above the tonic,
@@ -147,75 +130,6 @@ export const PEDAL: ReadonlySet<DegreeScale> = new Set([
 
 /** How long the chords last, in beats: the same for every group. */
 const BEATS = 5;
-
-/**
- * The upper notes of each chord, as notes. The first chord is the tonic
- * chord with so, do or mi on top, depending on the voicing; after it, each
- * voice moves as little as it can, as a pianist would play it: the
- * placement with the least movement in all, then the smallest single
- * move.
- */
-function voiceLead(
-  tonic: string,
-  chords: readonly Chord[],
-  voicing: Voicing,
-): string[][] {
-  const [first, ...rest] = chords;
-  if (!first) return [];
-  const [root, third, fifth] = first.upper;
-  const opening: [string, number][][] = [
-    [
-      [root, 0],
-      [third, 0],
-      [fifth, 0],
-    ],
-    [
-      [third, 0],
-      [fifth, 0],
-      [root, 1],
-    ],
-    [
-      [fifth, 0],
-      [root, 1],
-      [third, 1],
-    ],
-  ];
-  const start = (opening[voicing] ?? []).map(([interval, octave]) =>
-    keyNote(tonic, interval, octave),
-  );
-  const result = [start];
-  let previous = start.map(midiOf);
-  for (const chord of rest) {
-    const options = chord.upper.map((interval) =>
-      [-1, 0, 1, 2].map((octave) => keyNote(tonic, interval, octave)),
-    );
-    let best: string[] = [];
-    let bestCost = [Infinity, Infinity];
-    for (const a of options[0] ?? []) {
-      for (const b of options[1] ?? []) {
-        for (const c of options[2] ?? []) {
-          const notes = [a, b, c].sort((x, y) => midiOf(x) - midiOf(y));
-          const midis = notes.map(midiOf);
-          const moves = midis.map((m, v) => Math.abs(m - (previous[v] ?? m)));
-          const cost = [
-            moves.reduce((sum, m) => sum + m, 0),
-            Math.max(...moves),
-          ];
-          const better =
-            (cost[0] ?? 0) < (bestCost[0] ?? 0) ||
-            (cost[0] === bestCost[0] && (cost[1] ?? 0) < (bestCost[1] ?? 0));
-          if (better) {
-            best = notes;
-            bestCost = cost;
-          }
-        }
-      }
-    }
-    result.push(best);
-    previous = best.map(midiOf);
-  }
-  return result;
-}
 
 function event(
   note: string,

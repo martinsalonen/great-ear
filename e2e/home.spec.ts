@@ -9,11 +9,11 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
     .getByRole("region", { name: "Exercises" })
     .getByRole("listitem");
   await expect(exercises).toHaveCount(4);
-  await expect(page.getByText("Coming soon")).toHaveCount(1);
-  // Only the finished exercises are links.
+  // Every exercise is finished (#164), so each one is a link.
+  await expect(page.getByText("Coming soon")).toHaveCount(0);
   await expect(
     page.getByRole("region", { name: "Exercises" }).getByRole("link"),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
   await expect(page).toHaveURL(/#\/intervals$/);

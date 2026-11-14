@@ -9,6 +9,7 @@ import { ChordQuiz } from "./ChordQuiz";
 import { DegreeQuiz } from "./DegreeQuiz";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
+import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
 
 /** The current page, following the URL fragment as it changes. */
@@ -111,6 +112,8 @@ export function App() {
               <DegreeQuiz />
             ) : route === "chords" ? (
               <ChordQuiz />
+            ) : route === "progressions" ? (
+              <ProgressionQuiz />
             ) : route === "changes" ? (
               <Changes />
             ) : (

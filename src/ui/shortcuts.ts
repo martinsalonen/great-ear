@@ -183,3 +183,36 @@ export function chordShortcutFor(press: KeyPress): ChordShortcut | null {
   if (digit) return { kind: "answer", index: Number(digit) - 1 };
   return CHORD_OTHER_KEYS[press.code] ?? null;
 }
+
+/** What a key asks the chord-progressions exercise to do (#164). */
+export type ProgressionShortcut =
+  | { kind: "answer"; index: number }
+  | { kind: "back" }
+  | { kind: "play" }
+  | { kind: "next" }
+  | { kind: "compare" };
+
+const PROGRESSION_OTHER_KEYS: Record<string, ProgressionShortcut> = {
+  Backspace: { kind: "back" },
+  KeyA: { kind: "play" },
+  Space: { kind: "next" },
+  Enter: { kind: "next" },
+  NumpadEnter: { kind: "next" },
+  KeyC: { kind: "compare" },
+};
+
+/**
+ * The chord-progressions exercise's shortcut for a key press, or null:
+ * number keys 1 to 7 enter a chord in the buttons' order, Backspace takes
+ * the last back, the others as on the interval page.
+ */
+export function progressionShortcutFor(
+  press: KeyPress,
+): ProgressionShortcut | null {
+  if (press.ctrlKey || press.metaKey || press.altKey || press.repeat) {
+    return null;
+  }
+  const digit = /^(?:Digit|Numpad)([1-7])$/.exec(press.code)?.[1];
+  if (digit) return { kind: "answer", index: Number(digit) - 1 };
+  return PROGRESSION_OTHER_KEYS[press.code] ?? null;
+}

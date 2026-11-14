@@ -22,8 +22,12 @@ describe("parseRoute", () => {
     expect(parseRoute("#/changes")).toBe("changes");
   });
 
+  it("finds the chord-progressions page", () => {
+    expect(parseRoute("#/progressions")).toBe("progressions");
+  });
+
   it("falls back to the home page for anything unknown", () => {
-    expect(parseRoute("#/progressions")).toBe("home");
+    expect(parseRoute("#/rhythm")).toBe("home");
     expect(parseRoute("#/Intervals")).toBe("home");
     expect(parseRoute("#intervals")).toBe("home");
   });

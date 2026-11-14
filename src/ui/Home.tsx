@@ -25,6 +25,7 @@ const EXERCISES: Exercise[] = [
     title: "Chord progressions",
     description:
       "Hear a short progression in a key and name its chords, such as I–IV–V–I.",
+    href: ROUTE_HASHES.progressions,
   },
   {
     title: "Functional ear training",
