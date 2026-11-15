@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * The scale-degree exercise (#153). Each test gives the page the same
@@ -396,6 +396,9 @@ test("lays the answers out as tiles, at most four in a row (#172)", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/degrees");
+  // The build line arrives a moment after the page and moves everything
+  // down; the rows are measured once it's there.
+  await expect(page.locator(".build")).toBeVisible();
   expect(await answerRows(page)).toEqual([3]);
 
   // Five are three and two, not four and one stretched across the page.
@@ -430,6 +433,26 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   const asked = await learnAsked(page);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  // The page at rest, at its top. The build line arrives a moment after
+  // the page and moves everything down, and learnAsked's clicks and reload
+  // can leave the page scrolled: the bar is then where it rests above the
+  // stats, not at the bottom of the screen.
+  await expect(page.locator(".build")).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  /** Where something is on the page, however far the page is scrolled. */
+  const onPage = async (locator: Locator) => {
+    const box = await locator.boundingBox();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    return box && { ...box, y: Math.round(box.y + scrolled) };
+  };
+  /**
+   * Where something is on the screen with the page at its top: for the
+   * bar and its buttons, which stay at the bottom of the screen.
+   */
+  const onScreen = async (locator: Locator) => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    return locator.boundingBox();
+  };
 
   // Every button is there from the start; those for after an answer wait.
   await expect(button("Hear the note")).toBeEnabled();
@@ -451,10 +474,15 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   const group = page.getByRole("group", { name: "Answers" });
   const keyboard = page.locator(".keyboard");
   const before = {
-    answers: await group.boundingBox(),
-    keyboard: await keyboard.boundingBox(),
-    path: await button("Path to do").boundingBox(),
+    answers: await onPage(group),
+    keyboard: await onPage(keyboard),
+    bar: await onScreen(page.locator(".action-bar")),
+    path: await onScreen(button("Path to do")),
   };
+  expect(before.answers).not.toBeNull();
+  expect(before.keyboard).not.toBeNull();
+  expect(before.bar).not.toBeNull();
+  expect(before.path).not.toBeNull();
 
   // A wrong answer: the result takes the instruction's place, and neither
   // the answers, the keyboard nor the buttons move.
@@ -462,9 +490,14 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   await answers(page).getByText(wrong, { exact: true }).click();
   await expect(page.locator(".result-slot p.wrong")).toBeVisible();
   await expect(page.locator(".result-slot .intro")).toHaveCount(0);
-  expect(await group.boundingBox()).toEqual(before.answers);
-  expect(await keyboard.boundingBox()).toEqual(before.keyboard);
-  expect(await button("Path to do").boundingBox()).toEqual(before.path);
+  expect(await onPage(group)).toEqual(before.answers);
+  expect(await onPage(keyboard)).toEqual(before.keyboard);
+  // The bar is still at the bottom of the screen, its buttons where they
+  // were.
+  const barAfter = await onScreen(page.locator(".action-bar"));
+  expect(barAfter).toEqual(before.bar);
+  expect(Math.round((barAfter?.y ?? 0) + (barAfter?.height ?? 0))).toBe(700);
+  expect(await onScreen(button("Path to do"))).toEqual(before.path);
   await expect(button("Path to do")).toBeEnabled();
   await expect(button("Compare")).toBeEnabled();
 
