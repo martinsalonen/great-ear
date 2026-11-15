@@ -78,8 +78,9 @@ import { accuracy } from "../core/stats";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { CourseBar, Segmented } from "./course";
+import { DegreeTiles } from "./DegreeTiles";
 import { Keyboard, type LitKey } from "./Keyboard";
-import { askedDegree, degreeKey, degreeShortcutFor } from "./shortcuts";
+import { askedDegree, degreeShortcutFor } from "./shortcuts";
 import {
   DEGREES_KEY,
   loadPreference,
@@ -191,23 +192,6 @@ const MORE_SCALES = DEGREE_SCALES.filter((s) => s !== "major" && s !== "minor");
 /** The settings start open on a wide screen, folded on a phone. */
 function wideScreen(): boolean {
   return window.matchMedia("(min-width: 40rem)").matches;
-}
-
-/**
- * A play triangle, drawn rather than typed: iPhones show the ▶ character as
- * a colourful emoji.
- */
-function PlayIcon() {
-  return (
-    <svg
-      className="play-icon"
-      viewBox="0 0 10 12"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M0 0v12l10-6z" fill="currentColor" />
-    </svg>
-  );
 }
 
 /**
@@ -513,12 +497,14 @@ export function DegreeQuiz() {
       : `Path to do: ${resolution(place, settings.scale)
           .map(({ degree }) => DEGREE_INFO[degree].syllable)
           .join(" → ")}.`;
+
   const total = degreeTotals(tally);
   const more = settings.scale !== "major" && settings.scale !== "minor";
   const askedRows = settings.degrees.map(statDegree);
+  const result = lastResult ? { asked, chosen: lastResult.chosen } : null;
 
   return (
-    <section aria-labelledby="degrees-heading">
+    <section aria-labelledby="degrees-heading" className="degree-page">
       <h2 id="degrees-heading">Scale degrees</h2>
 
       <details
@@ -731,13 +717,8 @@ export function DegreeQuiz() {
         </div>
       </details>
 
-      <p>
-        The chords set up a home note called do. Listen to the single note, then
-        choose its place in the scale.
-      </p>
-
       {level && step && (
-        <>
+        <div className="course">
           <p className="level-line">
             Level {degreeLevelNumber(level).number} of{" "}
             {degreeLevelNumber(level).of} · {scaleLabel(level)}
@@ -778,7 +759,7 @@ export function DegreeQuiz() {
               complete={step.step >= finalDegreeStep(level)}
             />
           </div>
-        </>
+        </div>
       )}
       {quiz.enteredLevel && (
         <p role="status" className="announcement">
@@ -800,118 +781,35 @@ export function DegreeQuiz() {
         </p>
       )}
 
-      <div className="controls">
-        <button
-          type="button"
-          className={heard ? "tonal" : "filled"}
-          onClick={playQuestion}
-          data-key="A"
-          aria-keyshortcuts="A"
-        >
-          {heard ? "Replay question" : "Play question"}
-        </button>
-        <button
-          type="button"
-          className="tonal"
-          onClick={playNote}
-          data-key="N"
-          aria-keyshortcuts="N"
-        >
-          Hear the note
-        </button>
-        {lastResult && (
-          <button
-            type="button"
-            className="tonal"
-            onClick={() => hear(asked)}
-            data-key="P"
-            aria-keyshortcuts="P"
-          >
-            Path to do
-          </button>
-        )}
-        {lastResult && !lastResult.correct && (
-          <button
-            type="button"
-            className="tonal"
-            onClick={() => compare(lastResult.chosen)}
-            data-key="C"
-            aria-keyshortcuts="C"
-          >
-            Compare
-          </button>
-        )}
-        {lastResult && (
-          <button
-            type="button"
-            className="filled"
-            onClick={next}
-            data-key="Space"
-            aria-keyshortcuts="Space Enter"
-          >
-            Next question
-          </button>
+      {/* What to do, then how it went, in the same place, so the answers
+          and the keyboard under it don't move at an answer. */}
+      <div className="result-slot">
+        {lastResult ? (
+          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
+            {lastResult.correct
+              ? `Correct: ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). ${path}`
+              : `Not quite: it was ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). You chose ${degreeLabel(lastResult.chosen)}. ${path}`}
+          </p>
+        ) : (
+          <p className="intro">
+            The chords set up a home note called do. Listen to the single note,
+            then choose its place in the scale.
+          </p>
         )}
       </div>
+
+      <DegreeTiles
+        degrees={settings.degrees}
+        disabled={!heard}
+        result={result}
+        sounding={sounding}
+        onPick={(degree) => (lastResult ? hear(degree) : answer(degree))}
+      />
 
       {status === "loading" && <p role="status">Loading piano…</p>}
       {status === "error" && (
         <p role="alert">
           Couldn't load the piano sounds. Check your connection and try again.
-        </p>
-      )}
-
-      <div className="answers" role="group" aria-label="Answers">
-        {settings.degrees.map((degree) => {
-          const mark = !lastResult
-            ? null
-            : degree === asked
-              ? "✓"
-              : degree === lastResult.chosen
-                ? "✗"
-                : null;
-          const className = [
-            "answer",
-            mark === "✓" ? "right" : mark === "✗" ? "picked" : null,
-            lastResult && sounding === degree ? "sounding" : null,
-          ]
-            .filter(Boolean)
-            .join(" ");
-          return (
-            <button
-              key={degree}
-              type="button"
-              className={className}
-              onClick={() => (lastResult ? hear(degree) : answer(degree))}
-              disabled={!heard}
-              aria-pressed={lastResult?.chosen === degree}
-              aria-keyshortcuts={degreeKey(degree)}
-            >
-              <span
-                className={
-                  lastResult ? "answer-label" : "answer-label before-answer"
-                }
-                data-key={degreeKey(degree)}
-              >
-                {lastResult && <PlayIcon />}
-                {degreeLabel(degree)}
-              </span>
-              {mark && (
-                <span className="mark" aria-hidden="true">
-                  {" "}
-                  {mark}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {lastResult && (
-        <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
-          {lastResult.correct
-            ? `Correct: ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). ${path}`
-            : `Not quite: it was ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). You chose ${degreeLabel(lastResult.chosen)}. ${path}`}
         </p>
       )}
 
@@ -925,6 +823,67 @@ export function DegreeQuiz() {
           Listen back, then sing the steps to do. Tap a degree to hear its path.
         </p>
       )}
+
+      {/* Every button in one bar, which stays at the bottom of the screen
+          while the exercise is in view, where a thumb reaches it. */}
+      <div className="action-bar">
+        {/* All three are always there, so nothing moves after an answer. */}
+        <div className="controls trio">
+          <button
+            type="button"
+            className="tonal"
+            onClick={playNote}
+            data-key="N"
+            aria-keyshortcuts="N"
+          >
+            Hear the note
+          </button>
+          <button
+            type="button"
+            className="tonal"
+            onClick={() => hear(asked)}
+            disabled={!lastResult}
+            data-key="P"
+            aria-keyshortcuts="P"
+          >
+            Path to do
+          </button>
+          <button
+            type="button"
+            className="tonal"
+            onClick={() => {
+              if (lastResult) compare(lastResult.chosen);
+            }}
+            disabled={!lastResult || lastResult.correct}
+            data-key="C"
+            aria-keyshortcuts="C"
+          >
+            Compare
+          </button>
+        </div>
+        <div className="controls action-row">
+          <button
+            type="button"
+            className={heard ? "tonal" : "filled"}
+            onClick={playQuestion}
+            data-key="A"
+            aria-keyshortcuts="A"
+          >
+            {heard ? "Replay question" : "Play question"}
+          </button>
+          {lastResult && (
+            <button
+              type="button"
+              className="filled"
+              onClick={next}
+              data-key="Space"
+              aria-keyshortcuts="Space Enter"
+            >
+              Next question
+            </button>
+          )}
+        </div>
+      </div>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

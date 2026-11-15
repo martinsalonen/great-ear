@@ -380,3 +380,112 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
   expect(errors).toEqual([]);
 });
+
+/** How many answers each row has, top to bottom: [4, 3] for seven. */
+async function answerRows(page: Page): Promise<number[]> {
+  const rows = new Map<number, number>();
+  for (const answer of await answers(page).all()) {
+    const y = Math.round((await answer.boundingBox())?.y ?? 0);
+    rows.set(y, (rows.get(y) ?? 0) + 1);
+  }
+  return [...rows.entries()].sort(([a], [b]) => a - b).map(([, n]) => n);
+}
+
+test("lays the answers out as tiles, at most four in a row (#172)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/degrees");
+  expect(await answerRows(page)).toEqual([3]);
+
+  // Five are three and two, not four and one stretched across the page.
+  await openSettings(page);
+  await page.getByRole("checkbox", { name: "2 re" }).check();
+  await page.getByRole("checkbox", { name: "6 la" }).check();
+  await expect(answers(page)).toHaveCount(5);
+  expect(await answerRows(page)).toEqual([3, 2]);
+
+  await page.getByRole("checkbox", { name: "4 fa" }).check();
+  await page.getByRole("checkbox", { name: "7 ti" }).check();
+  await expect(answers(page)).toHaveCount(7);
+  expect(await answerRows(page)).toEqual([4, 3]);
+
+  // The number sits over the syllable; the tile still reads "7 ti".
+  const number = await page
+    .locator(".tiles .degree-number")
+    .last()
+    .boundingBox();
+  const syllable = await page
+    .locator(".tiles .degree-syllable")
+    .last()
+    .boundingBox();
+  expect(syllable?.y).toBeGreaterThan(number?.y ?? 0);
+  await expect(answers(page).last()).toHaveText("7 ti");
+});
+
+test("keeps the buttons and the answers in place through a question, on a phone (#172)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const asked = await learnAsked(page);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+
+  // Every button is there from the start; those for after an answer wait.
+  await expect(button("Hear the note")).toBeEnabled();
+  await expect(button("Path to do")).toBeDisabled();
+  await expect(button("Compare")).toBeDisabled();
+  await expect(button("Next question")).toHaveCount(0);
+
+  // The bar is at the bottom of the screen, though the page goes on under it.
+  await expect(button("Play question")).toBeInViewport({ ratio: 1 });
+  const bar = await page.locator(".action-bar").boundingBox();
+  expect(Math.round((bar?.y ?? 0) + (bar?.height ?? 0))).toBe(700);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeGreaterThan(700);
+
+  await button("Play question").click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(page.locator(".result-slot .intro")).toBeVisible();
+  const group = page.getByRole("group", { name: "Answers" });
+  const keyboard = page.locator(".keyboard");
+  const before = {
+    answers: await group.boundingBox(),
+    keyboard: await keyboard.boundingBox(),
+    path: await button("Path to do").boundingBox(),
+  };
+
+  // A wrong answer: the result takes the instruction's place, and neither
+  // the answers, the keyboard nor the buttons move.
+  const wrong = asked === "1 do" ? "3 mi" : "1 do";
+  await answers(page).getByText(wrong, { exact: true }).click();
+  await expect(page.locator(".result-slot p.wrong")).toBeVisible();
+  await expect(page.locator(".result-slot .intro")).toHaveCount(0);
+  expect(await group.boundingBox()).toEqual(before.answers);
+  expect(await keyboard.boundingBox()).toEqual(before.keyboard);
+  expect(await button("Path to do").boundingBox()).toEqual(before.path);
+  await expect(button("Path to do")).toBeEnabled();
+  await expect(button("Compare")).toBeEnabled();
+
+  // The question can still be replayed, beside Next question.
+  const replay = await button("Replay question").boundingBox();
+  const next = await button("Next question").boundingBox();
+  expect(replay?.y).toBe(next?.y);
+  expect(next?.x).toBeGreaterThan(replay?.x ?? 0);
+
+  // Next brings the instruction back, and the later buttons wait again.
+  await button("Next question").click();
+  await expect(page.locator(".result-slot .intro")).toBeVisible();
+  await expect(button("Path to do")).toBeDisabled();
+  await expect(button("Next question")).toHaveCount(0);
+});
+
+test("offers Compare only after a wrong answer (#172)", async ({ page }) => {
+  const asked = await learnAsked(page);
+  await page.getByRole("button", { name: "Play question" }).click();
+  await answers(page).getByText(asked, { exact: true }).click();
+  await expect(page.locator("p.correct")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Path to do" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Compare" })).toBeDisabled();
+});

@@ -1495,3 +1495,237 @@ footer p {
   box-sizing: border-box;
   width: 100%;
 }
+
+/*
+ * The scale-degree page (#172): kept short, so the answers, the
+ * result and the keyboard fit a phone's screen together. The settings fold
+ * into one line, the level and step share two lines between their buttons,
+ * what to do and how it went share one place, and every button is in a bar
+ * at the bottom of the screen.
+ */
+
+/* The settings, folded: one line, cut short if it's too long. */
+.degree-page .settings {
+  margin-bottom: 0.75rem;
+}
+
+.degree-page .settings summary {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 0.875rem;
+  color: var(--on);
+}
+
+.degree-page .settings-summary {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--on-var);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The level and the step between the step buttons, the bar under them. */
+.degree-page .course {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.degree-page .step-line {
+  display: contents;
+}
+
+.degree-page .level-line {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  margin: 0;
+}
+
+.degree-page .step-line p {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  font-size: 0.85rem;
+}
+
+.degree-page .step-line .step-button {
+  grid-row: 1 / span 2;
+  min-height: 2.75rem;
+}
+
+.degree-page .step-line .step-button:first-child {
+  grid-column: 1;
+}
+
+.degree-page .step-line .step-button:not(:first-child) {
+  grid-column: 3;
+}
+
+.degree-page .ladder-bar {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 0.4rem;
+}
+
+/* Hear the note, Path to do and Compare, a third of the row each. */
+.degree-page .trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0.5rem 0;
+}
+
+.degree-page .trio button {
+  padding-left: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .degree-page .trio button {
+    padding-right: 0.25rem;
+  }
+}
+
+/* What to do, then how it went, in one place of a steady height, so the
+   answers and the keyboard under it don't move at an answer: room for a
+   result of three lines on a phone, and of two on a wider screen. */
+.result-slot {
+  display: grid;
+  align-items: center;
+  min-height: 6.1rem;
+  margin: 0.5rem 0;
+}
+
+@media (min-width: 40rem) {
+  .result-slot {
+    min-height: 4.6rem;
+  }
+}
+
+.result-slot p {
+  margin: 0;
+}
+
+.result-slot .intro {
+  font-size: 0.95rem;
+  color: var(--on-var);
+}
+
+.degree-page .keyboard {
+  margin-top: 0.5rem;
+}
+
+/* Every button in one bar, at the bottom of the screen while the exercise
+   is in view, where a thumb reaches it. */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+/* What scrolls under it fades out, rather than being cut off. */
+.action-bar::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 0.75rem;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+  pointer-events: none;
+}
+
+.action-bar .controls {
+  margin: 0;
+}
+
+/* Replay and Next stay side by side, on a narrow phone too, where their
+   names take two lines. A button alone in the row takes all of it. */
+.controls.action-row {
+  flex-wrap: nowrap;
+}
+
+.action-row button {
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  line-height: 1.2;
+}
+
+.action-row > :only-child {
+  flex: 1;
+}
+
+/* The answers: tiles, up to four in a row (answerLayout.ts), the last
+   row's widened to fill it. Each has its number over its syllable. */
+.answers.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.tiles .answer {
+  flex: 1 1 calc(25% - 0.5rem);
+  flex-direction: column;
+  justify-content: center;
+  min-height: 4rem;
+  padding: 0;
+  text-align: center;
+}
+
+.tiles[data-columns="3"] .answer {
+  flex-basis: calc(33.3% - 0.5rem);
+}
+
+.tiles[data-columns="2"] .answer {
+  flex-basis: calc(50% - 0.5rem);
+}
+
+.tiles .answer-label {
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.1;
+}
+
+.tiles .degree-number {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.tiles .degree-syllable {
+  font-size: 0.875rem;
+}
+
+/* After an answer: the play icon in the tile's top left corner, the ✓ or
+   ✗ in its bottom right, clear of the shortcut key at the top right. */
+.tiles .play-icon {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  width: 0.5rem;
+  height: 0.6rem;
+}
+
+.tiles .mark {
+  top: auto;
+  right: 0.5rem;
+  bottom: 0.3rem;
+  transform: none;
+  font-size: 0.9rem;
+  line-height: 1;
+}
