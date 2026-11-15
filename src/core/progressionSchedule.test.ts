@@ -3,9 +3,14 @@ import { midiOf } from "./degrees";
 import { TONICS } from "./intervals";
 import { chordsAt } from "./progressionProgress";
 import {
+  BASS_VELOCITY,
   CHORD_SPACING,
+  CHORD_VELOCITY,
+  HELD,
   LAST_CHORD_DURATION,
   PHRASE_GAP,
+  SPEEDS,
+  SPEED_SPACING,
   answerPlayback,
   endOf,
   numeralPlayback,
@@ -119,6 +124,66 @@ describe("playing a progression", () => {
         }
       }
     }
+  });
+});
+
+describe("a clearer bass and a slower start (#170)", () => {
+  it("strikes the bass harder than the notes above it, in every playback", () => {
+    const playbacks = [
+      questionPlayback(C),
+      questionPlayback(C, undefined, "slow"),
+      answerPlayback(C, ["IV", "IV", "V"]),
+      slotPlayback(C, 2),
+      numeralPlayback(C, "vi"),
+      phrasesPlayback(C, [["I", "IV", "V"]]),
+    ];
+    expect(BASS_VELOCITY).toBeGreaterThan(CHORD_VELOCITY);
+    for (const { events, chords } of playbacks) {
+      for (const chord of chords) {
+        const notes = events
+          .filter((e) => e.time === chord.start)
+          .sort((a, b) => a.midi - b.midi);
+        expect(notes).toHaveLength(4);
+        // The lowest note is the bass.
+        expect(notes[0]?.velocity).toBe(BASS_VELOCITY);
+        for (const upper of notes.slice(1)) {
+          expect(upper.velocity).toBe(CHORD_VELOCITY);
+        }
+      }
+    }
+  });
+
+  it("spaces the chords by the speed, each held a little short of the next", () => {
+    expect(SPEED_SPACING.slow).toBeGreaterThan(SPEED_SPACING.medium);
+    expect(SPEED_SPACING.medium).toBeGreaterThan(SPEED_SPACING.fast);
+    for (const speed of SPEEDS) {
+      const spacing = SPEED_SPACING[speed];
+      const { events, chords } = questionPlayback(C, undefined, speed);
+      expect(chords.map((c) => c.start)).toEqual([
+        0,
+        spacing,
+        2 * spacing,
+        3 * spacing,
+      ]);
+      const first = events.find((e) => e.time === 0);
+      expect(first?.duration).toBeCloseTo(spacing * HELD);
+      // The last chord rings on, longer than the ones before at any speed.
+      expect(LAST_CHORD_DURATION).toBeGreaterThan(spacing * HELD);
+      expect(endOf(questionPlayback(C, undefined, speed))).toBeCloseTo(
+        3 * spacing + LAST_CHORD_DURATION,
+      );
+    }
+    // Without a speed: fast, as before #170.
+    expect(questionPlayback(C).chords[1]?.start).toBe(SPEED_SPACING.fast);
+  });
+
+  it("plays your answer and introductions at the speed given", () => {
+    expect(answerPlayback(C, ["IV", "IV", "V"], "slow").chords[1]?.start).toBe(
+      SPEED_SPACING.slow,
+    );
+    expect(
+      phrasesPlayback(C, [["I", "IV", "V"]], "slow").chords[1]?.start,
+    ).toBe(SPEED_SPACING.slow);
   });
 });
 

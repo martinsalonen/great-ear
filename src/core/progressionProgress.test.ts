@@ -80,16 +80,18 @@ describe("the course's levels and steps", () => {
     for (const level of PROGRESSION_LEVELS) {
       const rules = (step: number, drill: number) =>
         progressionDrillRules(level, goToProgressionStep(level, step, drill));
+      // Slow at first, faster through the drills (#170).
       expect([0, 1, 2].map((d) => rules(1, d))).toEqual([
-        { length: 3, keyRotation: 5 },
-        { length: 3, keyRotation: 1 },
-        { length: 4, keyRotation: 1 },
+        { length: 3, keyRotation: 5, speed: "slow" },
+        { length: 3, keyRotation: 1, speed: "medium" },
+        { length: 4, keyRotation: 1, speed: "fast" },
       ]);
       expect(drillsAt(level, 1)).toBe(3);
       expect(drillsAt(level, lastProgressionStep(level))).toBe(4);
       expect(rules(lastProgressionStep(level), 3)).toEqual({
         length: 5,
         keyRotation: 1,
+        speed: "fast",
       });
       // A drill past a step's last is its last.
       expect(goToProgressionStep(level, 1, 3).drill).toBe(2);

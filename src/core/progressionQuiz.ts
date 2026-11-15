@@ -33,6 +33,7 @@ import {
   type Numeral,
   type ProgressionQuestion,
 } from "./progressions";
+import type { Speed } from "./progressionSchedule";
 import { ROTATIONS, newestBoost, type Rotation } from "./quiz";
 import { HISTORY, recordInHistory, weightOf, type History } from "./weighting";
 
@@ -53,6 +54,20 @@ export interface ProgressionSettings {
   length: Length;
   /** How often the key changes by itself. */
   keyRotation: Rotation;
+}
+
+/**
+ * Free practice's speed: medium. The course paces each drill itself
+ * (#170); a Speed setting was tried, and Martin had it removed.
+ */
+export const FREE_SPEED: Speed = "medium";
+
+/** How fast the chords come: the course drill's speed, or free practice's. */
+export function speedOf(state: ProgressionQuizState): Speed {
+  const level = currentProgressionLevel(state);
+  if (!level) return FREE_SPEED;
+  return progressionDrillRules(level, levelProgress(state.progress, level))
+    .speed;
 }
 
 /** The chords asked in the settings' mode. */
@@ -102,6 +117,11 @@ export function tallyOf(
 export interface ProgressionResult {
   chosen: readonly Numeral[];
   correct: readonly boolean[];
+  /**
+   * The speed the question was heard at, for the replays after it: the
+   * answer may move the course on to a faster drill (#171's review).
+   */
+  speed: Speed;
 }
 
 /** Each chord's last answers per mode (weighting.ts). */
@@ -345,7 +365,7 @@ function answerProgression(
     ...state,
     entered: [],
     named: [],
-    lastResult: { chosen, correct },
+    lastResult: { chosen, correct, speed: speedOf(state) },
     tally: { ...state.tally, [mode]: tallies },
     history,
     introduced: null,

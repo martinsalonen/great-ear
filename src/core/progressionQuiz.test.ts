@@ -9,6 +9,7 @@ import {
 } from "./progressionProgress";
 import {
   DEFAULT_PROGRESSION_SETTINGS,
+  FREE_SPEED,
   canToggle,
   canUseLength,
   changeMode,
@@ -22,6 +23,7 @@ import {
   removeChord,
   resetProgressionTally,
   setProgressionProgressive,
+  speedOf,
   slotsToAnswer,
   startProgressionCourse,
   startProgressionQuiz,
@@ -73,6 +75,7 @@ describe("answering a progression", () => {
     expect(done.lastResult).toEqual({
       chosen: [first, second, third],
       correct: [true, true, true],
+      speed: FREE_SPEED,
     });
   });
 
@@ -257,6 +260,15 @@ describe("the course", () => {
     expect(chosenOf(state.settings)).toEqual(chordsAt("major", 1));
     expect(state.settings.length).toBe(3);
     expect(state.settings.keyRotation).toBe(5);
+    // Each step starts slow and speeds up through its drills (#170).
+    expect(speedOf(state)).toBe("slow");
+    expect(speedOf(stepProgressionBy(state, 1, seeded(1)))).toBe("medium");
+    expect(
+      speedOf(stepProgressionBy(stepProgressionBy(state, 1), 1, seeded(1))),
+    ).toBe("fast");
+    // Free practice plays at one speed, with no setting for it.
+    expect(speedOf(setProgressionProgressive(state, false))).toBe(FREE_SPEED);
+    expect(FREE_SPEED).toBe("medium");
     expect(state.question.chords).toHaveLength(3);
   });
 
@@ -280,6 +292,27 @@ describe("the course", () => {
     expect(
       state.question.chords.every((n) => chordsAt("major", 2).includes(n)),
     ).toBe(true);
+  });
+
+  it("replays an answered question at the speed it was heard at", () => {
+    // #171's review: the answer that passes a drill moves the course on
+    // to a faster one, but the replays compare with what was heard.
+    const course = startProgressionCourse(seeded());
+    const ready: ProgressionQuizState = {
+      ...course,
+      progress: {
+        major: {
+          ...goToProgressionStep("major", 1, 0),
+          points: TO_MOVE_ON - 1,
+          newest: { I: 5, IV: 5, V: 5 },
+        },
+      },
+    };
+    expect(speedOf(ready)).toBe("slow");
+    const done = answerRight(ready);
+    expect(done.reached).toBe(1);
+    expect(speedOf(done)).toBe("medium");
+    expect(done.lastResult?.speed).toBe("slow");
   });
 
   it("loses points for wrong answers", () => {

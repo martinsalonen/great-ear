@@ -17,19 +17,46 @@ import { voiceLead, voiceNext } from "./voicing";
  */
 
 /**
- * From one chord to the next: 0.8 s, 75 beats a minute. The plan's pilot
- * setting was a second (#164); a little faster by ear.
+ * How fast the chords come (#170): the course starts each step slow and
+ * speeds up through its drills; free practice plays at one fixed speed
+ * (`FREE_SPEED`, progressionQuiz.ts).
  */
-export const CHORD_SPACING = 0.8;
+export const SPEEDS = ["slow", "medium", "fast"] as const;
+
+export type Speed = (typeof SPEEDS)[number];
+
 /**
- * How long a chord sounds: a little short of the next, so a chord struck
- * again is heard as struck again.
+ * From one chord to the next, by speed. Fast, 0.8 s (75 beats a minute),
+ * was #164's only speed, tuned by ear from a 1 s pilot; it felt hard to
+ * keep up with (#170). Slow and medium were 1.25 s and 1 s at first, and
+ * a tiny bit faster by ear.
  */
-export const CHORD_DURATION = 0.72;
+export const SPEED_SPACING: Record<Speed, number> = {
+  slow: 1.1,
+  medium: 0.95,
+  fast: 0.8,
+};
+
+/** The spacing when none is given: fast, as #164 and #168 played. */
+export const CHORD_SPACING = SPEED_SPACING.fast;
+/**
+ * How long a chord sounds, against its spacing: a little short of the
+ * next, so a chord struck again is heard as struck again.
+ */
+export const HELD = 0.9;
+export const CHORD_DURATION = CHORD_SPACING * HELD;
 /** The last chord of a phrase rings on (1.6 s at first, by ear). */
 export const LAST_CHORD_DURATION = 1.2;
-/** Four notes together, each softer than a single note. */
-export const CHORD_VELOCITY = 0.5;
+/**
+ * How hard the upper notes are struck: three together, each softer than a
+ * single note.
+ */
+export const CHORD_VELOCITY = 0.45;
+/**
+ * The bass, struck harder (#170): the page says to listen to it, but at
+ * the upper notes' strength it was covered by them, low on the piano.
+ */
+export const BASS_VELOCITY = 0.75;
 /** The silence between two phrases compared. */
 export const PHRASE_GAP = 0.8;
 
@@ -120,14 +147,13 @@ export function questionVoicing(question: ProgressionQuestion): Voiced[] {
   return voiced(keyOf(question), question.chords, question.voicing);
 }
 
-function event(note: string, time: number, duration: number): NoteEvent {
-  return {
-    note,
-    midi: midiOf(note),
-    time,
-    duration,
-    velocity: CHORD_VELOCITY,
-  };
+function event(
+  note: string,
+  time: number,
+  duration: number,
+  velocity: number,
+): NoteEvent {
+  return { note, midi: midiOf(note), time, duration, velocity };
 }
 
 /** One phrase of chords, `start` seconds in. */
@@ -139,18 +165,20 @@ interface Part {
   label?: string;
 }
 
-/** Phrases one after another, a pause between them. */
-function phrases(parts: readonly Part[]): Playback {
+/** Phrases one after another, a pause between them, at a speed. */
+function phrases(parts: readonly Part[], speed: Speed = "fast"): Playback {
+  const spacing = SPEED_SPACING[speed];
   const events: NoteEvent[] = [];
   const chords: Playback["chords"] = [];
   let time = 0;
   for (const part of parts) {
     part.chords.forEach((chord, index) => {
       const last = index === part.chords.length - 1;
-      const start = time + index * CHORD_SPACING;
-      const duration = last ? LAST_CHORD_DURATION : CHORD_DURATION;
-      for (const note of [chord.bass, ...chord.upper]) {
-        events.push(event(note, start, duration));
+      const start = time + index * spacing;
+      const duration = last ? LAST_CHORD_DURATION : spacing * HELD;
+      events.push(event(chord.bass, start, duration, BASS_VELOCITY));
+      for (const note of chord.upper) {
+        events.push(event(note, start, duration, CHORD_VELOCITY));
       }
       chords.push({
         start,
@@ -160,28 +188,30 @@ function phrases(parts: readonly Part[]): Playback {
       });
     });
     time +=
-      (part.chords.length - 1) * CHORD_SPACING +
-      LAST_CHORD_DURATION +
-      PHRASE_GAP;
+      (part.chords.length - 1) * spacing + LAST_CHORD_DURATION + PHRASE_GAP;
   }
   return { events, chords };
 }
 
 /**
- * The question: its chords, CHORD_SPACING apart. After an answer, Replay
+ * The question: its chords, at the speed set. After an answer, Replay
  * says so: "The progression", against "Your answer".
  */
 export function questionPlayback(
   question: ProgressionQuestion,
   label?: string,
+  speed?: Speed,
 ): Playback {
-  return phrases([
-    {
-      chords: questionVoicing(question),
-      slots: question.chords.map((_, index) => index),
-      ...(label !== undefined && { label }),
-    },
-  ]);
+  return phrases(
+    [
+      {
+        chords: questionVoicing(question),
+        slots: question.chords.map((_, index) => index),
+        ...(label !== undefined && { label }),
+      },
+    ],
+    speed,
+  );
 }
 
 /**
@@ -216,19 +246,23 @@ export function slotPlayback(
 export function answerPlayback(
   question: ProgressionQuestion,
   chosen: readonly Numeral[],
+  speed?: Speed,
 ): Playback {
   const mine = voiced(
     keyOf(question),
     [question.chords[0] ?? HOME[question.mode], ...chosen],
     question.voicing,
   );
-  return phrases([
-    {
-      chords: mine,
-      slots: mine.map((_, index) => index),
-      label: "Your answer",
-    },
-  ]);
+  return phrases(
+    [
+      {
+        chords: mine,
+        slots: mine.map((_, index) => index),
+        label: "Your answer",
+      },
+    ],
+    speed,
+  );
 }
 
 /**
@@ -257,11 +291,13 @@ export function numeralPlayback(
 export function phrasesPlayback(
   question: Pick<ProgressionQuestion, "mode" | "tonic" | "voicing">,
   groups: readonly (readonly Numeral[])[],
+  speed?: Speed,
 ): Playback {
   const played = phrases(
     groups.map((numerals) => ({
       chords: voiced(keyOf(question), numerals, question.voicing),
     })),
+    speed,
   );
   return {
     ...played,

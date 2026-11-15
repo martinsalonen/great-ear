@@ -6,6 +6,7 @@ import {
   type Mode,
   type Numeral,
 } from "./progressions";
+import type { Speed } from "./progressionSchedule";
 import type { Rotation } from "./quiz";
 
 /**
@@ -52,21 +53,28 @@ export const TO_MOVE_ON = 24;
 export interface ProgressionDrill {
   length: Length;
   keyRotation: Rotation;
+  /** How fast the chords come (#170). */
+  speed: Speed;
 }
 
 /**
  * Each step's drills (#164's review): 3 chords with the key kept for 5
  * questions, then a new key every question, at 3 chords and at 4, so a
  * remembered pitch can't stand in for hearing the key. The last step adds
- * 5 chords.
+ * 5 chords. Each step starts slow and speeds up through its drills (#170),
+ * as the length grows.
  */
 export const PROGRESSION_DRILLS: readonly ProgressionDrill[] = [
-  { length: 3, keyRotation: 5 },
-  { length: 3, keyRotation: 1 },
-  { length: 4, keyRotation: 1 },
+  { length: 3, keyRotation: 5, speed: "slow" },
+  { length: 3, keyRotation: 1, speed: "medium" },
+  { length: 4, keyRotation: 1, speed: "fast" },
 ];
 
-const LAST_STEP_DRILL: ProgressionDrill = { length: 5, keyRotation: 1 };
+const LAST_STEP_DRILL: ProgressionDrill = {
+  length: 5,
+  keyRotation: 1,
+  speed: "fast",
+};
 
 function clampStep(level: Mode, step: number): number {
   return Math.min(Math.max(1, Math.round(step)), finalProgressionStep(level));

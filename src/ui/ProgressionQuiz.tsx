@@ -31,6 +31,7 @@ import {
   progressionTotals,
   resetProgressionTally,
   setProgressionProgressive,
+  speedOf,
   startProgressionCourse,
   stepProgressionBy,
   takeBack,
@@ -263,7 +264,12 @@ export function ProgressionQuiz() {
     }
     // After an answer, said apart from "Your answer", in its own row.
     void play(
-      questionPlayback(question, lastResult ? "The progression" : undefined),
+      questionPlayback(
+        question,
+        lastResult ? "The progression" : undefined,
+        // After an answer, at the speed it was heard at.
+        lastResult?.speed ?? speedOf(quiz),
+      ),
       true,
       "asked",
     );
@@ -273,7 +279,8 @@ export function ProgressionQuiz() {
   function introduce(state: ProgressionQuizState, at: number) {
     const intro = introductionAt(state.settings.mode, at);
     if (!intro) return;
-    void play(phrasesPlayback(state.question, intro.phrases), false);
+    // Introductions slow, so each chord can be heard (#170).
+    void play(phrasesPlayback(state.question, intro.phrases, "slow"), false);
   }
 
   function enter(numeral: Numeral) {
@@ -283,7 +290,7 @@ export function ProgressionQuiz() {
   /** After a wrong answer: the progression as you answered it (#168). */
   function hearAnswer() {
     if (!lastResult) return;
-    void play(answerPlayback(question, lastResult.chosen));
+    void play(answerPlayback(question, lastResult.chosen, lastResult.speed));
   }
 
   function next() {
@@ -295,7 +302,7 @@ export function ProgressionQuiz() {
       introduce(state, state.introduced);
       return;
     }
-    void play(questionPlayback(state.question));
+    void play(questionPlayback(state.question, undefined, speedOf(state)));
   }
 
   function update(state: ProgressionQuizState) {
