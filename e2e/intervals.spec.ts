@@ -929,12 +929,24 @@ test("after the last step, changes the root and then the octave", async ({
   expect(errors).toEqual([]);
 });
 
-test("the step line keeps the buttons still on a 360 px phone (#148)", async ({
+test("the step line keeps the answers still on a 360 px phone (#148)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const stepLine = page.locator(".step-line p");
-  const play = page.getByRole("button", { name: "Play" });
+  /**
+   * How far the first answer is below the page's heading: the step line is
+   * between them. Until #174 the test watched the Play button, which was
+   * under the step line then and is now in the bar at the bottom of the
+   * screen. Measured from the heading, so it doesn't matter whether the
+   * build line above it has arrived yet.
+   */
+  const answersBelowHeading = () =>
+    page.evaluate(() => {
+      const top = (selector: string) =>
+        document.querySelector(selector)?.getBoundingClientRect().top ?? NaN;
+      return top('[aria-label="Answers"] button') - top("h2");
+    });
 
   /** Loads a save at this place on Chromatic's ladder. */
   async function loadAt(place: object): Promise<void> {
@@ -966,7 +978,8 @@ test("the step line keeps the buttons still on a 360 px phone (#148)", async ({
   // The shortest line: step 1, nothing counted yet.
   await loadAt({ step: 1, drill: 0, points: 0, newest: 0 });
   await expect(stepLine).toHaveText("Step 1 of 11");
-  const shortest = (await play.boundingBox())?.y;
+  const shortest = await answersBelowHeading();
+  expect(shortest).toBeGreaterThan(0);
 
   // The longest: the longest interval name that can be new, in a named
   // drill, with both counts.
@@ -975,7 +988,7 @@ test("the step line keeps the buttons still on a 360 px phone (#148)", async ({
     "Step 3 of 11 · every octave · 11/12 points · Perfect 4ths: 2 of 5",
   );
   expect(await lines()).toBeLessThanOrEqual(2);
-  expect((await play.boundingBox())?.y).toBe(shortest);
+  expect(await answersBelowHeading()).toBe(shortest);
 });
 
 test("after completing a group, moves on to the next", async ({ page }) => {
@@ -1864,4 +1877,78 @@ test.describe("on a phone-sized screen", () => {
     await summary.click();
     await expect(octave).toBeVisible();
   });
+});
+
+/**
+ * With the page at its top: how far the answers are below the heading,
+ * where the button bar's bottom edge is on the screen, and how tall the
+ * page is. Measured from the heading, so it doesn't matter whether the
+ * build line above it has arrived yet.
+ */
+function tidyLayout(page: Page) {
+  return page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const rect = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect();
+    return {
+      answersBelowHeading: Math.round(
+        (rect('[aria-label="Answers"]')?.top ?? NaN) - (rect("h2")?.top ?? NaN),
+      ),
+      barBottom: Math.round(rect(".action-bar")?.bottom ?? NaN),
+      pageHeight: document.documentElement.scrollHeight,
+    };
+  });
+}
+
+test("keeps the answers in place, with the buttons in a bar at the bottom, on a phone (#174)", async ({
+  page,
+}) => {
+  // A short screen, so the page is sure to be taller than it.
+  await page.setViewportSize({ width: 390, height: 520 });
+  await page.goto("/#/intervals");
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const bar = page.locator(".action-bar");
+  const slot = page.locator(".result-slot");
+
+  // Before an answer: what to do, and only Play in the bar.
+  await expect(slot.locator(".intro")).toHaveText(/name the interval\.$/);
+  await expect(bar.getByRole("button")).toHaveText(["Play"]);
+  await bar.getByRole("button", { name: "Play" }).click();
+  await expect(answers.first()).toBeEnabled();
+  const before = await tidyLayout(page);
+  // The bar is at the bottom of the screen, though the page goes on under it.
+  expect(before.pageHeight).toBeGreaterThan(520);
+  expect(before.barBottom).toBe(520);
+
+  // An answer: the result takes the instruction's place, Next joins the
+  // bar, and the answers stay where they were.
+  await answers.first().click();
+  await expect(slot.getByText(/^(Correct|Not quite):/)).toBeVisible();
+  await expect(slot.locator(".intro")).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Next" })).toBeVisible();
+  const after = await tidyLayout(page);
+  expect(after.answersBelowHeading).toBe(before.answersBelowHeading);
+  expect(after.barBottom).toBe(520);
+});
+
+test("keeps Play on screen on a computer with the settings open (#174)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/#/intervals");
+  const settings = page.locator("details.settings");
+  if ((await settings.getAttribute("open")) === null) {
+    await settings.locator("summary").click();
+  }
+  await expect(settings).toHaveAttribute("open", "");
+  // The page is far taller than the screen, and the bar stays at its
+  // bottom.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeGreaterThan(720);
+  await expect(
+    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+  ).toBeInViewport({ ratio: 1 });
 });

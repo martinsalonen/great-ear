@@ -522,3 +522,20 @@ test("offers Compare only after a wrong answer (#172)", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Path to do" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Compare" })).toBeDisabled();
 });
+
+test("keeps Play on screen on a computer with the settings open (#174)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/#/degrees");
+  await openSettings(page);
+  await expect(page.locator("details.settings")).toHaveAttribute("open", "");
+  // The page is far taller than the screen, and the bar stays at its
+  // bottom.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeGreaterThan(720);
+  await expect(
+    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+  ).toBeInViewport({ ratio: 1 });
+});

@@ -372,7 +372,7 @@ export function ChordQuiz() {
     .join(" · ");
 
   return (
-    <section aria-labelledby="chords-heading">
+    <section aria-labelledby="chords-heading" className="quiz-page chord-page">
       <h2 id="chords-heading">Chords</h2>
 
       <details
@@ -555,10 +555,8 @@ export function ChordQuiz() {
         </div>
       </details>
 
-      <p>Listen to the chord and name its quality.</p>
-
       {level && step && (
-        <>
+        <div className="course">
           <p className="level-line">
             Level {level === "triads" ? 1 : 2} of 2 · {GROUP_LABELS[level]}
           </p>
@@ -598,7 +596,7 @@ export function ChordQuiz() {
               complete={step.step >= finalChordStep(level)}
             />
           </div>
-        </>
+        </div>
       )}
       {quiz.enteredLevel && (
         <p role="status" className="announcement">
@@ -620,46 +618,19 @@ export function ChordQuiz() {
         </p>
       )}
 
-      <div className="controls">
-        <button
-          type="button"
-          className={heard ? "tonal" : "filled"}
-          onClick={playQuestion}
-          data-key="A"
-          aria-keyshortcuts="A"
-        >
-          {heard ? "Replay" : "Play"}
-        </button>
-        {lastResult && !lastResult.correct && (
-          <button
-            type="button"
-            className="tonal"
-            onClick={() => compare(lastResult.chosen)}
-            data-key="C"
-            aria-keyshortcuts="C"
-          >
-            Compare
-          </button>
-        )}
-        {lastResult && (
-          <button
-            type="button"
-            className="filled"
-            onClick={next}
-            data-key="Space"
-            aria-keyshortcuts="Space Enter"
-          >
-            Next
-          </button>
+      {/* What to do, then how it went, in the same place, so the answers
+          under it don't move at an answer. */}
+      <div className="result-slot">
+        {lastResult ? (
+          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
+            {lastResult.correct
+              ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
+              : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
+          </p>
+        ) : (
+          <p className="intro">Listen to the chord and name its quality.</p>
         )}
       </div>
-
-      {status === "loading" && <p role="status">Loading piano…</p>}
-      {status === "error" && (
-        <p role="alert">
-          Couldn't load the piano sounds. Check your connection and try again.
-        </p>
-      )}
 
       <div className="answers" role="group" aria-label="Answers">
         {settings.chosen.map((quality, index) => {
@@ -700,19 +671,58 @@ export function ChordQuiz() {
         })}
       </div>
 
-      {lastResult && (
-        <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
-          {lastResult.correct
-            ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
-            : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
+      {status === "loading" && <p role="status">Loading piano…</p>}
+      {status === "error" && (
+        <p role="alert">
+          Couldn't load the piano sounds. Check your connection and try again.
         </p>
       )}
+
       <p role="status" className="now-playing">
         {playingText}
       </p>
       {lastResult && (
         <p className="hint">Tap a chord to hear it from the same root.</p>
       )}
+
+      {/* The buttons in a bar that stays at the bottom of the screen while
+          the exercise is in view. Compare and Next join it after an
+          answer, so nothing on the page moves to make room for them. */}
+      <div className="action-bar">
+        <div className="controls action-row">
+          <button
+            type="button"
+            className={heard ? "tonal" : "filled"}
+            onClick={playQuestion}
+            data-key="A"
+            aria-keyshortcuts="A"
+          >
+            {heard ? "Replay" : "Play"}
+          </button>
+          {lastResult && !lastResult.correct && (
+            <button
+              type="button"
+              className="tonal"
+              onClick={() => compare(lastResult.chosen)}
+              data-key="C"
+              aria-keyshortcuts="C"
+            >
+              Compare
+            </button>
+          )}
+          {lastResult && (
+            <button
+              type="button"
+              className="filled"
+              onClick={next}
+              data-key="Space"
+              aria-keyshortcuts="Space Enter"
+            >
+              Next
+            </button>
+          )}
+        </div>
+      </div>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

@@ -1497,19 +1497,18 @@ footer p {
 }
 
 /*
- * The scale-degree page (#172): kept short, so the answers, the
- * result and the keyboard fit a phone's screen together. The settings fold
- * into one line, the level and step share two lines between their buttons,
- * what to do and how it went share one place, and every button is in a bar
- * at the bottom of the screen.
+ * The exercise pages (#172, #174): kept short, so a whole question fits a
+ * phone's screen. The settings fold into one line, the level and step
+ * share two lines between their buttons, what to do and how it went share
+ * one place, and every button is in a bar at the bottom of the screen.
  */
 
 /* The settings, folded: one line, cut short if it's too long. */
-.degree-page .settings {
+.quiz-page .settings {
   margin-bottom: 0.75rem;
 }
 
-.degree-page .settings summary {
+.quiz-page .settings summary {
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
@@ -1521,7 +1520,7 @@ footer p {
   color: var(--on);
 }
 
-.degree-page .settings-summary {
+.quiz-page .settings-summary {
   min-width: 0;
   overflow: hidden;
   font-size: 0.875rem;
@@ -1532,7 +1531,7 @@ footer p {
 }
 
 /* The level and the step between the step buttons, the bar under them. */
-.degree-page .course {
+.quiz-page .course {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -1540,75 +1539,82 @@ footer p {
   margin: 0 0 0.5rem;
 }
 
-.degree-page .step-line {
+.quiz-page .step-line {
   display: contents;
 }
 
-.degree-page .level-line {
+.quiz-page .level-line {
   grid-column: 2;
   grid-row: 1;
   align-self: end;
   margin: 0;
 }
 
-.degree-page .step-line p {
+/* Room for two lines, which the step's text takes once it counts points
+   on a phone, so the page under it doesn't move when it grows (#148). */
+.quiz-page .step-line p {
   grid-column: 2;
   grid-row: 2;
   align-self: start;
+  min-height: 2.9em;
   font-size: 0.85rem;
 }
 
-.degree-page .step-line .step-button {
+.quiz-page .step-line .step-button {
   grid-row: 1 / span 2;
   min-height: 2.75rem;
 }
 
-.degree-page .step-line .step-button:first-child {
+.quiz-page .step-line .step-button:first-child {
   grid-column: 1;
 }
 
-.degree-page .step-line .step-button:not(:first-child) {
+.quiz-page .step-line .step-button:not(:first-child) {
   grid-column: 3;
 }
 
-.degree-page .ladder-bar {
+.quiz-page .ladder-bar {
   grid-column: 1 / -1;
   grid-row: 3;
   margin-top: 0.4rem;
 }
 
 /* Hear the note, Path to do and Compare, a third of the row each. */
-.degree-page .trio {
+.quiz-page .trio {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0.5rem 0;
 }
 
-.degree-page .trio button {
+.quiz-page .trio button {
   padding-left: 0.25rem;
   font-size: 0.875rem;
   line-height: 1.2;
 }
 
 @media not ((hover: hover) and (pointer: fine)) {
-  .degree-page .trio button {
+  .quiz-page .trio button {
     padding-right: 0.25rem;
   }
 }
 
 /* What to do, then how it went, in one place of a steady height, so the
-   answers and the keyboard under it don't move at an answer: room for a
-   result of three lines on a phone, and of two on a wider screen. */
+   answers under it don't move at an answer: room for a result of two
+   lines, which is the most an interval's takes. Scale degrees, Chords and
+   Chord progressions have longer results, which take three lines on a
+   phone ("Half-diminished 7th, A♭ø7 (…). You chose Diminished 7th."). */
 .result-slot {
   display: grid;
   align-items: center;
-  min-height: 6.1rem;
+  min-height: 4.6rem;
   margin: 0.5rem 0;
 }
 
-@media (min-width: 40rem) {
-  .result-slot {
-    min-height: 4.6rem;
+@media (max-width: 39.99rem) {
+  .degree-page .result-slot,
+  .chord-page .result-slot,
+  .progression-page .result-slot {
+    min-height: 6.1rem;
   }
 }
 
@@ -1626,7 +1632,8 @@ footer p {
 }
 
 /* Every button in one bar, at the bottom of the screen while the exercise
-   is in view, where a thumb reaches it. */
+   is in view, where a thumb reaches it. Buttons that come after an answer
+   join the bar, so nothing on the page moves to make room for them. */
 .action-bar {
   position: sticky;
   bottom: 0;
@@ -1636,6 +1643,16 @@ footer p {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
   background: var(--bg);
+}
+
+/* On a phone with the settings open, the bar rests in its place on the
+   page instead: on a short screen it would cover the settings being
+   changed. Not on a wider screen, where the settings start open: there
+   the bar would rest far down the page, with Play out of sight. */
+@media (max-width: 39.99rem) {
+  .quiz-page:has(.settings[open]) .action-bar {
+    position: static;
+  }
 }
 
 /* What scrolls under it fades out, rather than being cut off. */
@@ -1654,8 +1671,8 @@ footer p {
   margin: 0;
 }
 
-/* Replay and Next stay side by side, on a narrow phone too, where their
-   names take two lines. A button alone in the row takes all of it. */
+/* The row's buttons stay side by side, on a narrow phone too, where a
+   long name takes two lines. A button alone in the row takes all of it. */
 .controls.action-row {
   flex-wrap: nowrap;
 }
@@ -1709,6 +1726,14 @@ footer p {
 
 .tiles .degree-syllable {
   font-size: 0.875rem;
+}
+
+/* Chord progressions' answers: a Roman numeral each, as big as a degree's
+   number. */
+.numerals .answer-label {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
 /* After an answer: the play icon in the tile's top left corner, the ✓ or

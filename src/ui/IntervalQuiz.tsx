@@ -768,7 +768,7 @@ export function IntervalQuiz() {
   const from = displayNote(question.root);
 
   return (
-    <section aria-labelledby="quiz-heading">
+    <section aria-labelledby="quiz-heading" className="quiz-page">
       <h2 id="quiz-heading">Intervals</h2>
 
       <details
@@ -885,42 +885,42 @@ export function IntervalQuiz() {
         </div>
       </details>
 
-      <p>{instructions(mode, sound)}</p>
-
-      {quiz.progressive && level && (
-        <p className="level-line">
-          Level {level.number} of {level.of} · {levelName({ scale, track })}
-        </p>
-      )}
       {quiz.progressive && (
-        <div className="step-line">
-          <button
-            type="button"
-            className="step-button"
-            aria-label="Step down"
-            onClick={() => moveBy(-1)}
-            disabled={
-              busy ||
-              (placeOf(progress, scale) <= 1 && !previousLevel(scale, track))
-            }
-          >
-            ‹
-          </button>
-          <p role="status">{stepText(scale, track, progress)}</p>
-          <button
-            type="button"
-            className="step-button"
-            aria-label="Step up"
-            onClick={() => moveBy(1)}
-            disabled={
-              busy ||
-              (placeOf(progress, scale) >= finalPlace(scale) &&
-                !nextLevel(scale, track))
-            }
-          >
-            ›
-          </button>
-          <LadderBar scale={scale} progress={progress} />
+        <div className="course">
+          {level && (
+            <p className="level-line">
+              Level {level.number} of {level.of} · {levelName({ scale, track })}
+            </p>
+          )}
+          <div className="step-line">
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step down"
+              onClick={() => moveBy(-1)}
+              disabled={
+                busy ||
+                (placeOf(progress, scale) <= 1 && !previousLevel(scale, track))
+              }
+            >
+              ‹
+            </button>
+            <p role="status">{stepText(scale, track, progress)}</p>
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step up"
+              onClick={() => moveBy(1)}
+              disabled={
+                busy ||
+                (placeOf(progress, scale) >= finalPlace(scale) &&
+                  !nextLevel(scale, track))
+              }
+            >
+              ›
+            </button>
+            <LadderBar scale={scale} progress={progress} />
+          </div>
         </div>
       )}
 
@@ -947,46 +947,19 @@ export function IntervalQuiz() {
         </p>
       )}
 
-      <div className="controls">
-        <button
-          type="button"
-          className={heard ? "tonal" : "filled"}
-          onClick={() => void play([question])}
-          data-key="A"
-          aria-keyshortcuts="A"
-        >
-          {heard ? "Replay" : "Play"}
-        </button>
-        {lastResult && !lastResult.correct && (
-          <button
-            type="button"
-            className="tonal"
-            onClick={() => compare(lastResult.chosen)}
-            data-key="C"
-            aria-keyshortcuts="C"
-          >
-            Compare
-          </button>
-        )}
-        {lastResult && (
-          <button
-            type="button"
-            className="filled"
-            onClick={next}
-            data-key="Space"
-            aria-keyshortcuts="Space Enter"
-          >
-            Next
-          </button>
+      {/* What to do, then how it went, in the same place, so the answers
+          under it don't move at an answer. */}
+      <div className="result-slot">
+        {lastResult ? (
+          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
+            {lastResult.correct
+              ? `Correct: ${asked} (${notes})`
+              : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`}
+          </p>
+        ) : (
+          <p className="intro">{instructions(mode, sound)}</p>
         )}
       </div>
-
-      {status === "loading" && <p role="status">Loading piano…</p>}
-      {status === "error" && (
-        <p role="alert">
-          Couldn't load the piano sounds. Check your connection and try again.
-        </p>
-      )}
 
       <div className="answers" role="group" aria-label="Answers">
         {asking.map(({ name, label }) => {
@@ -1037,13 +1010,13 @@ export function IntervalQuiz() {
         })}
       </div>
 
-      {lastResult && (
-        <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
-          {lastResult.correct
-            ? `Correct: ${asked} (${notes})`
-            : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`}
+      {status === "loading" && <p role="status">Loading piano…</p>}
+      {status === "error" && (
+        <p role="alert">
+          Couldn't load the piano sounds. Check your connection and try again.
         </p>
       )}
+
       {lastResult && (
         <>
           <p className="hint">
@@ -1064,6 +1037,45 @@ export function IntervalQuiz() {
           </p>
         </>
       )}
+
+      {/* The buttons in a bar that stays at the bottom of the screen while
+          the exercise is in view. Compare and Next join it after an
+          answer, so nothing on the page moves to make room for them. */}
+      <div className="action-bar">
+        <div className="controls action-row">
+          <button
+            type="button"
+            className={heard ? "tonal" : "filled"}
+            onClick={() => void play([question])}
+            data-key="A"
+            aria-keyshortcuts="A"
+          >
+            {heard ? "Replay" : "Play"}
+          </button>
+          {lastResult && !lastResult.correct && (
+            <button
+              type="button"
+              className="tonal"
+              onClick={() => compare(lastResult.chosen)}
+              data-key="C"
+              aria-keyshortcuts="C"
+            >
+              Compare
+            </button>
+          )}
+          {lastResult && (
+            <button
+              type="button"
+              className="filled"
+              onClick={next}
+              data-key="Space"
+              aria-keyshortcuts="Space Enter"
+            >
+              Next
+            </button>
+          )}
+        </div>
+      </div>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

@@ -499,7 +499,10 @@ export function DegreeQuiz() {
   const result = lastResult ? { asked, chosen: lastResult.chosen } : null;
 
   return (
-    <section aria-labelledby="degrees-heading" className="degree-page">
+    <section
+      aria-labelledby="degrees-heading"
+      className="quiz-page degree-page"
+    >
       <h2 id="degrees-heading">Scale degrees</h2>
 
       <details

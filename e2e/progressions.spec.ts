@@ -298,3 +298,71 @@ test("keeps progress and stats from a save made before minor keys", async ({
   expect(saved.version).toBe(2);
   expect(saved.progress.major.points).toBe(9);
 });
+
+test("shows the numerals as tiles, with the buttons in a bar at the bottom, on a phone (#174)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/#/progressions");
+  const bar = page.locator(".action-bar");
+  const slot = page.locator(".result-slot");
+  /** Where the bar's bottom edge is on the screen, the page at its top. */
+  const barBottom = () =>
+    page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return Math.round(
+        document.querySelector(".action-bar")?.getBoundingClientRect().bottom ??
+          NaN,
+      );
+    });
+
+  // Before an answer: what to do, and only Play in the bar, which is at
+  // the bottom of the screen though the page goes on under it.
+  await expect(slot.locator(".intro")).toHaveText(
+    "Listen to the progression and name each chord after the first, I.",
+  );
+  await expect(bar.getByRole("button")).toHaveText(["Play"]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeGreaterThan(700);
+  expect(await barBottom()).toBe(700);
+
+  // The three numerals of a first visit are tiles in one row.
+  await expect(answers(page)).toHaveText(["I", "IV", "V"]);
+  const tops = await answers(page).evaluateAll((tiles) =>
+    tiles.map((tile) => Math.round(tile.getBoundingClientRect().top)),
+  );
+  expect(new Set(tops).size).toBe(1);
+
+  // Free practice, which has no introduction to play first.
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  await page.locator("details.settings summary").click();
+  await playQuestion(page);
+
+  // An answer: the result takes the instruction's place, and Next joins
+  // the bar.
+  await answers(page).first().click();
+  await answers(page).first().click();
+  await expect(slot.locator("p.correct, p.wrong")).toBeVisible();
+  await expect(slot.locator(".intro")).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Next" })).toBeVisible();
+  expect(await barBottom()).toBe(700);
+});
+
+test("keeps Play on screen on a computer with the settings open (#174)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/#/progressions");
+  await openSettings(page);
+  await expect(page.locator("details.settings")).toHaveAttribute("open", "");
+  // The page is far taller than the screen, and the bar stays at its
+  // bottom.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeGreaterThan(720);
+  await expect(
+    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+  ).toBeInViewport({ ratio: 1 });
+});

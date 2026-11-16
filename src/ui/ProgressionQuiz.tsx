@@ -63,6 +63,7 @@ import {
 } from "../core/progressions";
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import { accuracy } from "../core/stats";
+import { answerColumns } from "./answerLayout";
 import { audioModule } from "./audioModule";
 import { CourseBar, Segmented } from "./course";
 import { progressionShortcutFor } from "./shortcuts";
@@ -399,7 +400,10 @@ export function ProgressionQuiz() {
   ].join(" · ");
 
   return (
-    <section aria-labelledby="progressions-heading">
+    <section
+      aria-labelledby="progressions-heading"
+      className="quiz-page progression-page"
+    >
       <h2 id="progressions-heading">Chord progressions</h2>
 
       <details
@@ -520,13 +524,8 @@ export function ProgressionQuiz() {
         </div>
       </details>
 
-      <p>
-        Listen to the progression and name each chord after the first,{" "}
-        {numeralLabel(home)}.
-      </p>
-
       {level && step && (
-        <>
+        <div className="course">
           <p className="level-line">
             Level {PROGRESSION_LEVELS.indexOf(level) + 1} of{" "}
             {PROGRESSION_LEVELS.length} · {LEVEL_LABELS[level]}
@@ -570,7 +569,7 @@ export function ProgressionQuiz() {
               complete={step.step >= finalProgressionStep(level)}
             />
           </div>
-        </>
+        </div>
       )}
       {quiz.enteredLevel && (
         <p role="status" className="announcement">
@@ -592,6 +591,23 @@ export function ProgressionQuiz() {
             : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
         </p>
       )}
+
+      {/* What to do, then how it went, in the same place, so the chords
+          under it don't move at an answer. */}
+      <div className="result-slot">
+        {lastResult ? (
+          <p role="status" className={allRight ? "correct" : "wrong"}>
+            {allRight
+              ? `Correct: ${progressionText}.`
+              : `Not quite: you named ${yoursText}; it was ${progressionText}.`}
+          </p>
+        ) : (
+          <p className="intro">
+            Listen to the progression and name each chord after the first,{" "}
+            {numeralLabel(home)}.
+          </p>
+        )}
+      </div>
 
       {twoRows && (
         <p className="slots-label" aria-hidden="true">
@@ -735,48 +751,12 @@ export function ProgressionQuiz() {
         {playingText}
       </p>
 
-      <div className="controls">
-        <button
-          type="button"
-          className={heard ? "tonal" : "filled"}
-          onClick={playQuestion}
-          data-key="A"
-          aria-keyshortcuts="A"
-        >
-          {heard ? "Replay" : "Play"}
-        </button>
-        {lastResult && !allRight && (
-          <button
-            type="button"
-            className="tonal"
-            onClick={hearAnswer}
-            data-key="C"
-            aria-keyshortcuts="C"
-          >
-            Your answer
-          </button>
-        )}
-        {lastResult && (
-          <button
-            type="button"
-            className="filled"
-            onClick={next}
-            data-key="Space"
-            aria-keyshortcuts="Space Enter"
-          >
-            Next
-          </button>
-        )}
-      </div>
-
-      {status === "loading" && <p role="status">Loading piano…</p>}
-      {status === "error" && (
-        <p role="alert">
-          Couldn't load the piano sounds. Check your connection and try again.
-        </p>
-      )}
-
-      <div className="answers" role="group" aria-label="Answers">
+      <div
+        className="answers tiles numerals"
+        role="group"
+        aria-label="Answers"
+        data-columns={answerColumns(chosen.length)}
+      >
         {chosen.map((numeral, index) => (
           <button
             key={numeral}
@@ -807,19 +787,58 @@ export function ProgressionQuiz() {
       )}
 
       {lastResult && (
-        <p role="status" className={allRight ? "correct" : "wrong"}>
-          {allRight
-            ? `Correct: ${progressionText}.`
-            : `Not quite: you named ${yoursText}; it was ${progressionText}.`}
-        </p>
-      )}
-      {lastResult && (
         <p className="hint">
           {allRight
             ? "Tap a chord above to hear it again, or a numeral below to hear that chord."
             : "Replay plays the progression, Your answer what you named. Tap any chord above, or a numeral below, to hear it."}
         </p>
       )}
+
+      {status === "loading" && <p role="status">Loading piano…</p>}
+      {status === "error" && (
+        <p role="alert">
+          Couldn't load the piano sounds. Check your connection and try again.
+        </p>
+      )}
+
+      {/* The buttons in a bar that stays at the bottom of the screen while
+          the exercise is in view. Your answer and Next join it after an
+          answer, so nothing on the page moves to make room for them. */}
+      <div className="action-bar">
+        <div className="controls action-row">
+          <button
+            type="button"
+            className={heard ? "tonal" : "filled"}
+            onClick={playQuestion}
+            data-key="A"
+            aria-keyshortcuts="A"
+          >
+            {heard ? "Replay" : "Play"}
+          </button>
+          {lastResult && !allRight && (
+            <button
+              type="button"
+              className="tonal"
+              onClick={hearAnswer}
+              data-key="C"
+              aria-keyshortcuts="C"
+            >
+              Your answer
+            </button>
+          )}
+          {lastResult && (
+            <button
+              type="button"
+              className="filled"
+              onClick={next}
+              data-key="Space"
+              aria-keyshortcuts="Space Enter"
+            >
+              Next
+            </button>
+          )}
+        </div>
+      </div>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

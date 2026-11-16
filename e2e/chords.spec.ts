@@ -143,3 +143,112 @@ test("asks the groups behind More, and the inversions chosen", async ({
   await page.reload();
   await expect(page.locator(".settings-summary")).toContainText("inversions");
 });
+
+/**
+ * With the page at its top: how far the answers are below the heading,
+ * where the button bar's bottom edge is on the screen, and how tall the
+ * page is. Measured from the heading, so it doesn't matter whether the
+ * build line above it has arrived yet.
+ */
+function tidyLayout(page: Page) {
+  return page.evaluate(() => {
+    window.scrollTo(0, 0);
+    const rect = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect();
+    return {
+      answersBelowHeading: Math.round(
+        (rect('[aria-label="Answers"]')?.top ?? NaN) - (rect("h2")?.top ?? NaN),
+      ),
+      barBottom: Math.round(rect(".action-bar")?.bottom ?? NaN),
+      pageHeight: document.documentElement.scrollHeight,
+    };
+  });
+}
+
+test("keeps the answers in place, with the buttons in a bar at the bottom, on a phone (#174)", async ({
+  page,
+}) => {
+  // A short screen, so the page is sure to be taller than it.
+  await page.setViewportSize({ width: 390, height: 520 });
+  await page.goto("/#/chords");
+  // Free practice, which has no introduction to play first.
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Sevenths" }).check();
+  await page.locator("details.settings summary").click();
+  const bar = page.locator(".action-bar");
+  const slot = page.locator(".result-slot");
+
+  // Before an answer: what to do, and only Play in the bar.
+  await expect(slot.locator(".intro")).toHaveText(
+    "Listen to the chord and name its quality.",
+  );
+  await expect(bar.getByRole("button")).toHaveText(["Play"]);
+  await bar.getByRole("button", { name: "Play" }).click();
+  await expect(answers(page).first()).toBeEnabled();
+  const before = await tidyLayout(page);
+  // The bar is at the bottom of the screen, though the page goes on under it.
+  expect(before.pageHeight).toBeGreaterThan(520);
+  expect(before.barBottom).toBe(520);
+
+  // An answer: the result takes the instruction's place, Next joins the
+  // bar, and the answers stay where they were.
+  await answers(page).first().click();
+  await expect(slot.locator("p.correct, p.wrong")).toBeVisible();
+  await expect(slot.locator(".intro")).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Next" })).toBeVisible();
+  const after = await tidyLayout(page);
+  expect(after.answersBelowHeading).toBe(before.answersBelowHeading);
+  expect(after.barBottom).toBe(520);
+});
+
+test("keeps Play on screen on a computer with the settings open (#174)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/#/chords");
+  await openSettings(page);
+  await expect(page.locator("details.settings")).toHaveAttribute("open", "");
+  // The page is far taller than the screen, and the bar stays at its
+  // bottom.
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeGreaterThan(720);
+  await expect(
+    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+  ).toBeInViewport({ ratio: 1 });
+});
+
+test("keeps room for a three-line result on a narrow phone (#174)", async ({
+  page,
+}) => {
+  // The longest result, a wrong answer between two sevenths with long
+  // names, takes three lines at this width. Whichever result this question
+  // gives, the place it shares with the instruction has room for three, so
+  // the answers under it never move.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/#/chords");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Sevenths" }).check();
+  await page.locator("details.settings summary").click();
+  const slotHeight = () =>
+    page
+      .locator(".result-slot")
+      .evaluate((slot) => slot.getBoundingClientRect().height);
+  const before = await slotHeight();
+
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await answers(page).first().click();
+  const result = page.locator(".result-slot p.correct, .result-slot p.wrong");
+  await expect(result).toBeVisible();
+  const threeLines = await result.evaluate((p) => {
+    const style = getComputedStyle(p);
+    return (
+      3 * Number.parseFloat(style.lineHeight) +
+      Number.parseFloat(style.paddingTop) +
+      Number.parseFloat(style.paddingBottom)
+    );
+  });
+  expect(before).toBeGreaterThanOrEqual(threeLines);
+  expect(await slotHeight()).toBe(before);
+});
