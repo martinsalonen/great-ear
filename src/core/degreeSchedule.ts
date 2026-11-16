@@ -242,6 +242,24 @@ export function resolutionPlayback(
 }
 
 /**
+ * After an answer, a degree tried on its answer (#179): the degree asked
+ * from the note itself, and any other in the same octave of the key as it,
+ * from do up to ti, then each one's path to do. So every degree tried
+ * starts in one octave, as on the keyboard of a key. (A comparison plays
+ * the choice where it's nearest the note instead: `comparisonPlayback`.)
+ */
+export function hearPlayback(
+  question: Pick<DegreeQuestion, "tonic" | "place" | "scale">,
+  degree: Degree,
+  scale: DegreeScale = question.scale ?? "major",
+): Playback {
+  const { place } = question;
+  const from =
+    degree === place.degree ? place : { degree, octave: place.octave };
+  return resolutionPlayback(question.tonic, from, scale);
+}
+
+/**
  * The reply to a right answer: the note named, once on its own, ties the
  * sound to its name. Then, with the path on, the path from it a quarter
  * note later: "so | so — la ti do". The first note holds until the path
