@@ -89,6 +89,11 @@ function deducible(
   return certain / slots;
 }
 
+/** For tests that go through every choice and length: CI's runners are
+ * shared and can be ten times slower than a laptop, past the 5 s default
+ * (#184). */
+const EXHAUSTIVE_TIMEOUT = 20_000;
+
 /** Every choice of chords in a mode: the home chord and any others. */
 function everyChoice(mode: Mode): Numeral[][] {
   const others = MODE_NUMERALS[mode].filter((n) => n !== HOME[mode]);
@@ -384,37 +389,53 @@ describe("what can be asked", () => {
     expect(canMake("major", ["I", "V"], 6)).toBe(false);
   });
 
-  it("asks only progressions with every answer in doubt, in every choice", () => {
-    for (const mode of MODES) {
-      let greyed = 0;
-      for (const chosen of everyChoice(mode)) {
-        for (const length of LENGTHS) {
-          if (!canMake(mode, chosen, length)) {
-            greyed++;
-            continue;
-          }
-          const kept = askable(mode, chosen, length);
-          for (let place = 1; place < length; place++) {
-            // Across questions, at least two chords in every place…
-            expect(new Set(kept.map((c) => c[place])).size).toBeGreaterThan(1);
-            // …and after any beginning, at least two ways on.
-            const starts = new Map<string, Set<Numeral>>();
-            for (const chords of kept) {
-              const start = chords.slice(0, place).join(" ");
-              const set = starts.get(start) ?? new Set<Numeral>();
-              set.add(chords[place] ?? HOME[mode]);
-              starts.set(start, set);
+  // Every choice at every length: collected and checked once, as one
+  // expect() per place is slow, with a longer limit for a busy CI runner
+  // (#184).
+  it(
+    "asks only progressions with every answer in doubt, in every choice",
+    { timeout: EXHAUSTIVE_TIMEOUT },
+    () => {
+      const certain: string[] = [];
+      for (const mode of MODES) {
+        let greyed = 0;
+        for (const chosen of everyChoice(mode)) {
+          for (const length of LENGTHS) {
+            if (!canMake(mode, chosen, length)) {
+              greyed++;
+              continue;
             }
-            for (const nexts of starts.values()) {
-              expect(nexts.size).toBeGreaterThan(1);
+            const kept = askable(mode, chosen, length);
+            for (let place = 1; place < length; place++) {
+              const where = `${mode} ${chosen.join(" ")}:${length}, place ${place}`;
+              // Across questions, at least two chords in every place…
+              if (new Set(kept.map((c) => c[place])).size <= 1) {
+                certain.push(`${where}: one chord in every question`);
+              }
+              // …and after any beginning, at least two ways on.
+              const starts = new Map<string, Set<Numeral>>();
+              for (const chords of kept) {
+                const start = chords.slice(0, place).join(" ");
+                const set = starts.get(start) ?? new Set<Numeral>();
+                set.add(chords[place] ?? HOME[mode]);
+                starts.set(start, set);
+              }
+              for (const [start, nexts] of starts) {
+                if (nexts.size <= 1) {
+                  certain.push(
+                    `${where}: only ${[...nexts].join()} after ${start}`,
+                  );
+                }
+              }
             }
           }
         }
+        // Greyed out in free practice, of 64 choices at 4 lengths each.
+        expect(greyed).toBe(mode === "major" ? 84 : 66);
       }
-      // Greyed out in free practice, of 64 choices at 4 lengths each.
-      expect(greyed).toBe(mode === "major" ? 84 : 66);
-    }
-  });
+      expect(certain).toEqual([]);
+    },
+  );
 });
 
 describe("generating a progression", () => {

@@ -35,6 +35,10 @@ import {
 } from "./degrees";
 import { TONICS } from "./intervals";
 
+/** For tests that go through every key and group: CI's runners are shared
+ * and can be ten times slower than a laptop, past the 5 s default (#184). */
+const EXHAUSTIVE_TIMEOUT = 20_000;
+
 const fixed = (value: number) => () => value;
 
 /** A random() that returns the given values in turn. */
@@ -561,26 +565,32 @@ describe("questions in the low and high octaves", () => {
     }
   });
 
-  it("keep paths and the keyboard's range in the samples", () => {
-    for (const register of REGISTERS) {
-      for (const scale of DEGREE_SCALES) {
-        for (const tonic of TONICS) {
-          const key = keyTonic(tonic, scale);
-          const { low, high } = keyRange(key, register);
-          for (const degree of SCALE_DEGREES[scale]) {
-            for (const step of resolution(
-              questionPlace(key, degree, register),
-              scale,
-            )) {
-              const midi = midiOf(placeNote(key, step));
-              expect(midi).toBeGreaterThanOrEqual(Math.max(low, midiOf("C2")));
-              expect(midi).toBeLessThanOrEqual(Math.min(high, midiOf("C6")));
+  it(
+    "keep paths and the keyboard's range in the samples",
+    { timeout: EXHAUSTIVE_TIMEOUT },
+    () => {
+      for (const register of REGISTERS) {
+        for (const scale of DEGREE_SCALES) {
+          for (const tonic of TONICS) {
+            const key = keyTonic(tonic, scale);
+            const { low, high } = keyRange(key, register);
+            for (const degree of SCALE_DEGREES[scale]) {
+              for (const step of resolution(
+                questionPlace(key, degree, register),
+                scale,
+              )) {
+                const midi = midiOf(placeNote(key, step));
+                expect(midi).toBeGreaterThanOrEqual(
+                  Math.max(low, midiOf("C2")),
+                );
+                expect(midi).toBeLessThanOrEqual(Math.min(high, midiOf("C6")));
+              }
             }
           }
         }
       }
-    }
-  });
+    },
+  );
 
   it("reach the window's edges as expected (#156's review)", () => {
     const low = resolution(questionPlace("D", 4, "low")).map((p) =>

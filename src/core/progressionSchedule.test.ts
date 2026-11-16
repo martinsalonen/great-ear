@@ -27,6 +27,10 @@ import {
   type ProgressionQuestion,
 } from "./progressions";
 
+/** For tests that go through every key and length: CI's runners are shared
+ * and can be ten times slower than a laptop, past the 5 s default (#184). */
+const EXHAUSTIVE_TIMEOUT = 20_000;
+
 function seeded(seed = 164): () => number {
   let s = seed;
   return () => {
@@ -101,30 +105,41 @@ describe("playing a progression", () => {
     expect(voiced[1]?.bass).toBe("E#3");
   });
 
-  it("stays within the piano's samples in every key and length", () => {
-    const random = seeded();
-    const low = midiOf("C2");
-    const high = midiOf("C6");
-    for (const mode of MODES) {
-      for (const tonic of TONICS) {
-        for (const length of LENGTHS) {
-          for (let i = 0; i < 20; i++) {
-            const question = progressionQuestion(
-              mode,
-              tonic,
-              MODE_NUMERALS[mode],
-              length,
-              random,
-            );
-            for (const { midi } of questionPlayback(question).events) {
-              expect(midi).toBeGreaterThanOrEqual(low);
-              expect(midi).toBeLessThanOrEqual(high);
+  // Thousands of notes: collected and checked once, as one expect() per
+  // note is slow, with a longer limit for a busy CI runner (#184).
+  it(
+    "stays within the piano's samples in every key and length",
+    { timeout: EXHAUSTIVE_TIMEOUT },
+    () => {
+      const random = seeded();
+      const low = midiOf("C2");
+      const high = midiOf("C6");
+      const outside: string[] = [];
+      for (const mode of MODES) {
+        for (const tonic of TONICS) {
+          for (const length of LENGTHS) {
+            for (let i = 0; i < 20; i++) {
+              const question = progressionQuestion(
+                mode,
+                tonic,
+                MODE_NUMERALS[mode],
+                length,
+                random,
+              );
+              for (const { midi } of questionPlayback(question).events) {
+                if (!(midi >= low && midi <= high)) {
+                  outside.push(
+                    `${question.chords.join(" ")} in ${tonic} ${mode}: ${midi}`,
+                  );
+                }
+              }
             }
           }
         }
       }
-    }
-  });
+      expect(outside).toEqual([]);
+    },
+  );
 });
 
 describe("a clearer bass and a slower start (#170)", () => {

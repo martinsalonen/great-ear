@@ -39,6 +39,10 @@ import {
 } from "./degrees";
 import { TONICS } from "./intervals";
 
+/** For tests that go through every key and group: CI's runners are shared
+ * and can be ten times slower than a laptop, past the 5 s default (#184). */
+const EXHAUSTIVE_TIMEOUT = 20_000;
+
 const question: DegreeQuestion = {
   tonic: "C",
   place: { degree: 7, octave: 0 },
@@ -520,37 +524,53 @@ describe("hearPlayback (#179)", () => {
     expect(notes(hearPlayback(eFlatMinor, 7, "major"))).toEqual(["D5", "Eb5"]);
   });
 
-  it("keeps one octave, within the key's range, in every key and group", () => {
-    for (const scale of DEGREE_SCALES) {
-      const degrees = SCALE_DEGREES[scale];
-      for (const major of TONICS) {
-        const tonic = keyTonic(major, scale);
-        for (const register of REGISTERS) {
-          const { low, high } = keyRange(tonic, register);
-          for (const asked of degrees) {
-            const place = questionPlace(tonic, asked, register);
-            const note = placeNote(tonic, place);
-            const question = { tonic, place, note, voicing: 0, scale } as const;
-            const doMidi = midiOf(
-              placeNote(tonic, { degree: 1, octave: place.octave }),
-            );
-            for (const degree of degrees) {
-              const { events } = hearPlayback(question, degree);
-              const where = `${degree} after ${asked}, ${tonic} ${scale} ${register}`;
-              const start = events[0]?.midi ?? NaN;
-              expect(start, where).toBeGreaterThanOrEqual(doMidi);
-              expect(start, where).toBeLessThan(doMidi + 12);
-              for (const e of events) {
-                expect(e.midi, where).toBeGreaterThanOrEqual(low);
-                expect(e.midi, where).toBeLessThanOrEqual(high);
+  // Thousands of playbacks: collected and checked once, as one expect()
+  // per note is slow, with a longer limit for a busy CI runner (#184).
+  it(
+    "keeps one octave, within the key's range, in every key and group",
+    { timeout: EXHAUSTIVE_TIMEOUT },
+    () => {
+      const outside: string[] = [];
+      for (const scale of DEGREE_SCALES) {
+        const degrees = SCALE_DEGREES[scale];
+        for (const major of TONICS) {
+          const tonic = keyTonic(major, scale);
+          for (const register of REGISTERS) {
+            const { low, high } = keyRange(tonic, register);
+            for (const asked of degrees) {
+              const place = questionPlace(tonic, asked, register);
+              const note = placeNote(tonic, place);
+              const question = {
+                tonic,
+                place,
+                note,
+                voicing: 0,
+                scale,
+              } as const;
+              const doMidi = midiOf(
+                placeNote(tonic, { degree: 1, octave: place.octave }),
+              );
+              for (const degree of degrees) {
+                const { events } = hearPlayback(question, degree);
+                const where = `${degree} after ${asked}, ${tonic} ${scale} ${register}`;
+                const start = events[0]?.midi ?? NaN;
+                if (!(start >= doMidi && start < doMidi + 12)) {
+                  outside.push(`${where}: starts at ${start}, do is ${doMidi}`);
+                }
+                for (const e of events) {
+                  if (!(e.midi >= low && e.midi <= high)) {
+                    outside.push(`${where}: ${e.midi} not in ${low}–${high}`);
+                  }
+                }
               }
+              expect(hearPlayback(question, asked).events[0]?.note).toBe(note);
             }
-            expect(hearPlayback(question, asked).events[0]?.note).toBe(note);
           }
         }
       }
-    }
-  });
+      expect(outside).toEqual([]);
+    },
+  );
 });
 
 describe("comparisons in the low octave", () => {
