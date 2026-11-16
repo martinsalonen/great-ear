@@ -12,6 +12,7 @@ import {
   QUARTER,
   cadenceEvents,
   comparisonPlayback,
+  hearPlayback,
   introPlayback,
   questionEvents,
   resolutionPlayback,
@@ -21,12 +22,16 @@ import {
 import {
   ALL_DEGREES,
   DEGREE_SCALES,
+  REGISTERS,
   SCALE_DEGREES,
   VOICINGS,
   degreeNumber,
   isMinorScale,
+  keyRange,
   keyTonic,
+  midiOf,
   placeNote,
+  questionPlace,
   semitones,
   type Degree,
   type DegreeQuestion,
@@ -462,6 +467,99 @@ describe("introPlayback (#156)", () => {
     expect(
       minor.events.filter((e) => e.time >= NOTE_START).map((e) => e.note),
     ).toEqual(["F4", "F4", "G4", "A4"]);
+  });
+});
+
+describe("hearPlayback (#179)", () => {
+  const notes = (playback: { events: { note: string }[] }) =>
+    playback.events.map((e) => e.note);
+  const firsts = (question: DegreeQuestion) =>
+    SCALE_DEGREES[question.scale ?? "major"].map(
+      (d) => hearPlayback(question, d).events[0]?.note,
+    );
+
+  it("plays every degree in the asked note's octave, le and te too", () => {
+    // E♭ minor, asked re (F4): the tiles go E♭4 up to D♭5, none below do.
+    const asked: DegreeQuestion = {
+      tonic: "Eb",
+      place: { degree: 2, octave: 0 },
+      note: "F4",
+      voicing: 0,
+      scale: "minor",
+    };
+    expect(firsts(asked)).toEqual([
+      "Eb4",
+      "F4",
+      "Gb4",
+      "Ab4",
+      "Bb4",
+      "Cb5",
+      "Db5",
+    ]);
+    expect(notes(hearPlayback(asked, "b6"))).toEqual(["Cb5", "Db5", "Eb5"]);
+    expect(notes(hearPlayback(asked, "b7"))).toEqual(["Db5", "Eb5"]);
+    expect(notes(hearPlayback(asked, 2))).toEqual(["F4", "Eb4"]);
+  });
+
+  it("moves the others down with a note asked below do", () => {
+    // Asked le in E♭ minor, C♭4: the tiles go E♭3 up to D♭4.
+    const asked: DegreeQuestion = {
+      tonic: "Eb",
+      place: { degree: "b6", octave: -1 },
+      note: "Cb4",
+      voicing: 0,
+      scale: "minor",
+    };
+    expect(notes(hearPlayback(asked, "b6"))).toEqual(["Cb4", "Db4", "Eb4"]);
+    expect(notes(hearPlayback(asked, 2))).toEqual(["F3", "Eb3"]);
+    expect(firsts(asked)[0]).toBe("Eb3");
+    expect(firsts(asked).at(-1)).toBe("Db4");
+  });
+
+  it("keeps every tile in one octave and the key's range, everywhere", () => {
+    for (const scale of DEGREE_SCALES) {
+      for (const major of TONICS) {
+        const tonic = keyTonic(major, scale);
+        for (const register of REGISTERS) {
+          for (const degree of SCALE_DEGREES[scale]) {
+            const place = questionPlace(tonic, degree, register);
+            const asked: DegreeQuestion = {
+              tonic,
+              place,
+              note: placeNote(tonic, place),
+              voicing: 0,
+              scale,
+              register,
+            };
+            const where = `${degree} in ${tonic} ${scale}, ${register}`;
+            expect(notes(hearPlayback(asked, degree))[0], where).toBe(
+              asked.note,
+            );
+            const doMidi = midiOf(
+              placeNote(tonic, { degree: 1, octave: place.octave }),
+            );
+            const { low, high } = keyRange(tonic, register);
+            for (const other of SCALE_DEGREES[scale]) {
+              const { events } = hearPlayback(asked, other);
+              const first = (events[0]?.midi ?? -1) - doMidi;
+              expect(first, `${other} after ${where}`).toBeGreaterThanOrEqual(
+                0,
+              );
+              expect(first, `${other} after ${where}`).toBeLessThan(12);
+              for (const e of events) {
+                expect(
+                  e.midi,
+                  `${other} after ${where}`,
+                ).toBeGreaterThanOrEqual(low);
+                expect(e.midi, `${other} after ${where}`).toBeLessThanOrEqual(
+                  high,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
   });
 });
 

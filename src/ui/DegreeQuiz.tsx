@@ -36,9 +36,9 @@ import {
 } from "../core/degreeProgress";
 import {
   comparisonPlayback,
+  hearPlayback,
   introPlayback,
   questionEvents,
-  resolutionPlayback,
   rightAnswerPlayback,
   shownName,
   type Playback,
@@ -56,7 +56,6 @@ import {
   keyName as nameKey,
   keyRange,
   midiOf,
-  nearestPlace,
   placeNote,
   resolution,
   scaleLabel,
@@ -319,15 +318,11 @@ export function DegreeQuiz() {
   }
 
   /**
-   * After an answer: a degree's path to do, from where it's nearest the
-   * note asked; for the degree asked, from the note itself.
+   * After an answer: a degree's path to do, from the note asked's octave;
+   * for the degree asked, from the note itself.
    */
   function hear(degree: Degree) {
-    const from =
-      degree === asked
-        ? place
-        : nearestPlace(tonic, degree, midiOf(question.note), question.register);
-    playShown(resolutionPlayback(tonic, from, settings.scale), () => degree);
+    playShown(hearPlayback(question, degree), () => degree);
   }
 
   /**
