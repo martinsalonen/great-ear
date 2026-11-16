@@ -242,22 +242,6 @@ export function resolutionPlayback(
 }
 
 /**
- * After an answer, a degree's tile (#179): the degree asked plays from the
- * note itself; every other one from the same octave as it, do up to ti,
- * so the tiles sound as one scale and not spread around the note asked.
- * Then each settles on do, as `resolution` steps it.
- */
-export function hearPlayback(
-  question: DegreeQuestion,
-  degree: Degree,
-): Playback {
-  const { tonic, place } = question;
-  const from =
-    degree === place.degree ? place : { degree, octave: place.octave };
-  return resolutionPlayback(tonic, from, question.scale ?? "major");
-}
-
-/**
  * The reply to a right answer: the note named, once on its own, ties the
  * sound to its name. Then, with the path on, the path from it a quarter
  * note later: "so | so — la ti do". The first note holds until the path
