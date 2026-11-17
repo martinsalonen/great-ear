@@ -245,8 +245,8 @@ export function currentNewest(state: DegreeQuizState): Degree | null {
 /**
  * How likely each degree is to be asked next (weighting.ts): degrees you
  * miss, or pick by mistake, come up more often, and in progressive
- * practice the step's newest at least NEWEST_SHARE of the time, as for
- * intervals.
+ * practice the step's newest about a third of the time (`newestBoost`), as
+ * for intervals.
  */
 function weights(state: DegreeQuizState): (degree: Degree) => number {
   const newest = currentNewest(state);

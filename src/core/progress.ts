@@ -49,9 +49,12 @@ export const WRONG_POINTS = 3;
  */
 export const NEWEST_ANSWERS = 5;
 /**
- * The least share of a step's questions its newest interval gets: at least
- * double the weight of the others, and on a big step more, so the newest of
- * 12 is asked as often as the newest of 5 is.
+ * The share of the weight a step's newest interval gets: at least double
+ * the weight of the others, and on a big step more, so the newest of 12 is
+ * asked about as often as the newest of 5. Its share of the questions is a
+ * little lower on a big step, because the interval just asked doesn't come
+ * straight back: about 0.32 with 7 intervals and 0.31 with 12, against a
+ * third or more with 5 or fewer (#193).
  */
 export const NEWEST_SHARE = 1 / 3;
 

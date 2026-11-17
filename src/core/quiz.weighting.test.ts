@@ -23,6 +23,10 @@ import { recordInHistory, type History } from "./weighting";
 
 const fixed = (value: number) => () => value;
 
+/** For tests that ask a great many questions: CI's runners are shared and
+ * can be ten times slower than a laptop, past the 5 s default (#184). */
+const MANY_QUESTIONS_TIMEOUT = 20_000;
+
 /**
  * The quiz, now asking `interval` from its key's root, the way it was
  * asking. Set directly, so a test doesn't depend on which random number
@@ -205,24 +209,36 @@ describe("in progressive practice", () => {
     }
   });
 
-  it("keeps the newest a third of the questions on a bigger step", () => {
+  it("keeps the newest about a third of the questions on a bigger step", () => {
     // Major at step 5: the 2nd, 3rd, 4th, 5th, 6th and octave; the 6th is
-    // newest. Double would be 2 in 7; it gets 2.5 against 5, 1 in 3.
+    // newest. Double would be 2 in 7. It weighs 2.5 against 5, a third of
+    // the weight; as the interval just asked doesn't come straight back,
+    // that's about 0.325 of the questions in the long run (#193).
     const counts = asked(changeStep(step3(), 5, fixed(0)), 6000);
     const share = (counts.get("6M") ?? 0) / 6000;
     expect(share).toBeGreaterThan(0.3);
     expect(share).toBeLessThan(0.37);
   });
 
-  it("keeps the newest of 12 a third of the questions too", () => {
-    // Chromatic's top step: double would be 2 in 13; 5.5 against 11 is 1 in 3.
-    const chromatic = changeScale(step3(), "chromatic", fixed(0));
-    const top = changeStep(chromatic, lastStep("chromatic"), fixed(0));
-    const counts = asked(top, 12000);
-    const share = (counts.get("4A") ?? 0) / 12000;
-    expect(share).toBeGreaterThan(0.3);
-    expect(share).toBeLessThan(0.37);
-  });
+  it(
+    "keeps the newest of 12 about a third of the questions too",
+    { timeout: MANY_QUESTIONS_TIMEOUT },
+    () => {
+      // Chromatic's top step: double would be 2 in 13. It weighs 5.5
+      // against 11, a third of the weight. The interval just asked doesn't
+      // come straight back: after another, the newest is 5.5 in 15.5; after
+      // itself, it keeps half its weight (REPEAT_WEIGHT), 2.75 in 13.75. In
+      // the long run that's 0.355 / (1 + 0.355 − 0.2), about 0.307 (#193).
+      // Over 120,000 questions the share varies by about 0.0012 from seed
+      // to seed, so 0.30 is about six times that below: no seed fails it.
+      const chromatic = changeScale(step3(), "chromatic", fixed(0));
+      const top = changeStep(chromatic, lastStep("chromatic"), fixed(0));
+      const counts = asked(top, 120000);
+      const share = (counts.get("4A") ?? 0) / 120000;
+      expect(share).toBeGreaterThan(0.3);
+      expect(share).toBeLessThan(0.33);
+    },
+  );
 
   it("still asks the newest more after mistakes on it, on a big step", () => {
     const chromatic = changeScale(step3(), "chromatic", fixed(0));
@@ -257,7 +273,7 @@ describe("newestBoost", () => {
     for (const count of [2, 3, 4, 5]) expect(newestBoost(count)).toBe(2);
   });
 
-  it(`grows to keep the newest ${NEWEST_SHARE.toFixed(2)} of the questions`, () => {
+  it(`grows to give the newest ${NEWEST_SHARE.toFixed(2)} of the weight`, () => {
     for (const count of [6, 8, 12]) {
       const boost = newestBoost(count);
       expect(boost).toBeGreaterThan(2);

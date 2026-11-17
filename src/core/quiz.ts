@@ -230,9 +230,10 @@ function weights(state: QuizState): (name: IntervalName, way: Way) => number {
 
 /**
  * How many times the weight of the others the newest of `count` intervals
- * gets: double, or on a big step enough to be NEWEST_SHARE of the questions
- * when none have recent mistakes. At a fixed double, the newest of 12 came
- * up only 1 in 7 times, and its drills mostly waited for its
+ * gets: double, or on a big step enough to be NEWEST_SHARE of the weight
+ * when none have recent mistakes. Its share of the questions is a little
+ * lower on a big step (see NEWEST_SHARE). At a fixed double, the newest of
+ * 12 came up only 1 in 7 times, and its drills mostly waited for its
  * NEWEST_ANSWERS.
  */
 export function newestBoost(count: number): number {

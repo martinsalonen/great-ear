@@ -147,7 +147,8 @@ export function currentChordStep(
 
 /**
  * How likely each quality is to be asked: the ones you miss more often,
- * and in the course a step's one new quality at least a third of the time.
+ * and in the course a step's one new quality about a third of the time
+ * (`newestBoost`).
  */
 function weights(
   state: ChordQuizState,
