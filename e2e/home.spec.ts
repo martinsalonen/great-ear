@@ -203,7 +203,8 @@ test("lists what's new, features first, everything on request", async ({
   await expect(page.getByRole("link", { name: "What's new" })).toBeHidden();
 
   // The untagged changes are named after the running release.
-  const releases = page.locator(".release h3");
+  // Each release is a level-3 heading; nothing else on the page is.
+  const releases = page.getByRole("heading", { level: 3 });
   await expect(releases).toHaveText([
     "v0.9.0",
     "v0.8.0 · 9 Nov 2026",

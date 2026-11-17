@@ -6,6 +6,7 @@ import {
   type Page,
   type Response,
 } from "@playwright/test";
+import * as find from "./find";
 
 /**
  * Most tests here are about free practice with the settings in view, as a
@@ -32,16 +33,18 @@ test.describe("a first visit", () => {
     { tag: "@first-visit" },
     async ({ page }) => {
       await page.goto("/#/intervals");
-      const settings = page.locator("details.settings");
+      const settings = find.settingsPanel(page);
       await expect(settings).not.toHaveAttribute("open");
-      await expect(page.locator(".step-line p")).toHaveText("Step 1 of 6");
+      await expect(find.stepLine(page)).toHaveText("Step 1 of 6");
       await expect(
         page.getByRole("group", { name: "Answers" }).getByRole("button"),
       ).toHaveText(["Perfect 5th", "Octave"]);
 
       // Practice is the first setting, on Progressive.
-      await page.locator("details.settings summary").click();
-      await expect(settings.locator("legend").first()).toHaveText("Practice");
+      await find.settingsSummary(page).click();
+      await expect(settings.getByRole("group").first()).toHaveAccessibleName(
+        "Practice",
+      );
       await expect(
         page.getByRole("radio", { name: "Progressive" }),
       ).toBeChecked();
@@ -54,13 +57,13 @@ test.describe("a first visit", () => {
       await expect.poll(remembered).toBe("true");
       await page.reload();
       await expect(settings).toHaveAttribute("open");
-      await page.locator("details.settings summary").click();
+      await find.settingsSummary(page).click();
       await expect(settings).not.toHaveAttribute("open");
       await expect.poll(remembered).toBe("false");
       await page.reload();
       await expect(settings).not.toHaveAttribute("open");
       // And it's no longer a first visit: still where it was.
-      await expect(page.locator(".step-line p")).toHaveText("Step 1 of 6");
+      await expect(find.stepLine(page)).toHaveText("Step 1 of 6");
     },
   );
 });
@@ -273,7 +276,7 @@ test("changes the root and octave by itself when asked to", async ({
 
   // The app picks the octave now, so its menu goes; the summary shows it.
   await expect(octave).toBeHidden();
-  const summary = page.locator(".settings-summary");
+  const summary = find.settingsSummary(page);
   const octaveIn = async () =>
     /octave (\d)/.exec((await summary.innerText()) ?? "")?.[1];
 
@@ -287,7 +290,7 @@ test("changes the root and octave by itself when asked to", async ({
     const before = await octaveIn();
     await page.getByRole("button", { name: "Next" }).click();
     await expect.poll(octaveIn).not.toBe(before);
-    await expect(page.locator(".announcement")).toHaveCount(0);
+    await expect(find.announcements(page)).toHaveCount(0);
     await answers.first().click();
     const next = await answeredRoot(page);
     expect(next).not.toBe(root);
@@ -311,7 +314,7 @@ test("announces a new root, but not a new octave", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const announcements = page.locator(".announcement");
+  const announcements = find.announcements(page);
   await page
     .getByRole("combobox", { name: "Root changes" })
     .selectOption({ label: "Every 5 questions" });
@@ -381,6 +384,8 @@ test("after an answer, plays the other intervals to compare", async ({
   const nowPlaying = page.getByText(/^Playing: /);
 
   // No play icons before answering; one on every answer after.
+  // The icons are only drawn, hidden from screen readers, so they're found
+  // by their class.
   const icons = page
     .getByRole("group", { name: "Answers" })
     .locator(".play-icon");
@@ -459,6 +464,8 @@ test("after a wrong answer, compares your choice with the right one", async ({
     .getByRole("button");
   const compare = page.getByRole("button", { name: "Compare" });
   const nowPlaying = page.getByText(/^Playing: /);
+  // The answer sounding is shown only by its outline, so it's found by its
+  // class.
   const sounding = page
     .getByRole("group", { name: "Answers" })
     .locator(".sounding");
@@ -542,7 +549,7 @@ test("a right answer plays the note it lands on, a wrong one doesn't", async ({
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const nowPlaying = page.locator(".now-playing");
+  const nowPlaying = page.getByText(/^Playing: /);
   // The settings are disabled while anything sounds.
   const quiet = page.getByRole("radio", { name: "Ascending" });
 
@@ -580,12 +587,12 @@ test("a right answer plays the note it lands on, a wrong one doesn't", async ({
       await expect(nowPlaying).toHaveText(
         "Playing: Perfect 5th, the one asked",
       );
-      await expect(nowPlaying).toHaveText("");
+      await expect(nowPlaying).toHaveCount(0);
     } else {
       seenWrong = true;
       // Read once, not retried: a replay would already show here, as the
       // app updates the "Playing" line in the same render as the stats.
-      expect(await nowPlaying.textContent()).toBe("");
+      expect(await nowPlaying.count()).toBe(0);
     }
     // Nothing extra is counted.
     await expect(page.getByTestId("totals")).toHaveText(
@@ -652,7 +659,7 @@ test("practises progressively: two intervals first, more step by step", async ({
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   const progressive = page.getByRole("radio", { name: "Progressive" });
 
   await expect(stepLine).toBeHidden();
@@ -755,7 +762,7 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   const news = page.getByText("New: Major 3rd");
   await expect(stepLine).toHaveText(
     "Step 1 of 6 · every octave · 12/12 points",
@@ -786,7 +793,7 @@ test("counts points up for a right answer and down 3 for a wrong one (#137)", as
   // 9 points, with the octave's 5 right answers: only points are needed.
   await seedProgress(page, { step: 1, drill: 0, points: 9, newest: 5 });
   await page.goto("/#/intervals");
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   await expect(stepLine).toHaveText("Step 1 of 6 · 9/12 points");
   await expect(
     page.getByText(/1 for each right answer, minus 3 for each wrong one/),
@@ -826,7 +833,7 @@ test("says when the newest interval needs more answers", async ({ page }) => {
   );
 
   await page.goto("/#/intervals");
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   // Counted up, so a right one shows (#137).
   await expect(stepLine).toHaveText(
     "Step 1 of 6 · 12/12 points · Octaves: 3 of 5",
@@ -874,7 +881,7 @@ test("after the last step, changes the root and then the octave", async ({
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   const rootChanges = page.getByRole("combobox", { name: "Root changes" });
   const octaveChanges = page.getByRole("combobox", { name: "Octave changes" });
   await expect(stepLine).toHaveText("Step 6 of 6, all of them · 12/12 points");
@@ -933,7 +940,7 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   /**
    * How far the first answer is below the page's heading: the step line is
    * between them. Until #174 the test watched the Play button, which was
@@ -1029,8 +1036,8 @@ test("after completing a group, moves on to the next", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const stepLine = page.locator(".step-line p");
-  const levelLine = page.locator(".level-line");
+  const stepLine = find.stepLine(page);
+  const levelLine = find.levelLine(page);
   await expect(levelLine).toHaveText("Level 3 of 9 · Major both ways");
   await answerFirstRight(page);
   await expect(
@@ -1096,10 +1103,10 @@ test("levels up from ascending to descending (#137)", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const stepLine = page.locator(".step-line p");
-  const levelLine = page.locator(".level-line");
+  const stepLine = find.stepLine(page);
+  const levelLine = find.levelLine(page);
   const octave = page.getByRole("combobox", { name: "Octave", exact: true });
-  const steps = page.getByTestId("ladder-bar").locator(".step");
+  const steps = find.ladderBar(page).locator(".step");
   await expect(levelLine).toHaveText("Level 1 of 9 · Major ascending");
 
   await answerFirstRight(page);
@@ -1111,7 +1118,7 @@ test("levels up from ascending to descending (#137)", async ({ page }) => {
   await expect(stepLine).toHaveText("Major ascending complete");
   // Complete: every step open, every drill full.
   await expect(steps).toHaveCount(6);
-  await expect(page.getByTestId("ladder-bar").locator(".dot")).toHaveCount(0);
+  await expect(find.ladderBar(page).locator(".dot")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Level 2 of 9: Major descending")).toBeVisible();
@@ -1146,14 +1153,14 @@ test("› at a completed level moves on to the next (#137)", async ({ page }) =>
   );
 
   await page.goto("/#/intervals");
-  const stepLine = page.locator(".step-line p");
+  const stepLine = find.stepLine(page);
   const stepUp = page.getByRole("button", { name: "Step up" });
   await expect(stepLine).toHaveText("Major ascending complete");
   await expect(stepUp).toBeEnabled();
 
   await stepUp.click();
   await expect(page.getByText("Level 2 of 9: Major descending")).toBeVisible();
-  await expect(page.locator(".level-line")).toHaveText(
+  await expect(find.levelLine(page)).toHaveText(
     "Level 2 of 9 · Major descending",
   );
   await expect(page.getByRole("radio", { name: "Descending" })).toBeChecked();
@@ -1161,7 +1168,7 @@ test("› at a completed level moves on to the next (#137)", async ({ page }) =>
 
   // ‹ at step 1 goes back to the level before, where it was left.
   await page.getByRole("button", { name: "Step down" }).click();
-  await expect(page.locator(".level-line")).toHaveText(
+  await expect(find.levelLine(page)).toHaveText(
     "Level 1 of 9 · Major ascending",
   );
   await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
@@ -1264,9 +1271,7 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   // Complete: every step open and full.
   const stepUp = page.getByRole("button", { name: "Step up" });
   for (let i = 0; i < 20; i++) await stepUp.click();
-  await expect(page.locator(".step-line p")).toHaveText(
-    "Major ascending complete",
-  );
+  await expect(find.stepLine(page)).toHaveText("Major ascending complete");
   const full = await ladderSteps(page);
   expect(full.every((step) => step.open)).toBe(true);
   expect(full.flatMap((step) => step.fills).every((fill) => fill === 1)).toBe(
@@ -1295,9 +1300,7 @@ test("draws passed and later steps as dots, and the current one as its drills", 
   }
   // Step 3's first drill passed, the low octave's current and empty.
   expect(steps[2]?.fills).toEqual([1, 0, 0, 0]);
-  await expect(page.locator(".step-line p")).toHaveText(
-    "Step 3 of 6 · low octave",
-  );
+  await expect(find.stepLine(page)).toHaveText("Step 3 of 6 · low octave");
 });
 
 test("folds one step shut and opens the next when it moves on", async ({
@@ -1308,7 +1311,7 @@ test("folds one step shut and opens the next when it moves on", async ({
 
   await seedProgress(page, { step: 1, drill: 3, newest: 0, recent: [] });
   await page.goto("/#/intervals");
-  const step = page.getByTestId("ladder-bar").locator(".step");
+  const step = find.ladderBar(page).locator(".step");
 
   expect((await ladderSteps(page)).map((s) => s.open)).toEqual([
     true,
@@ -1326,7 +1329,7 @@ test("folds one step shut and opens the next when it moves on", async ({
 
   // › to step 2: step 1 shuts into a full dot, step 2 opens.
   await page.getByRole("button", { name: "Step up" }).click();
-  await expect(page.locator(".step-line p")).toHaveText("Step 2 of 6");
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6");
   const moved = await ladderSteps(page);
   expect(moved.map((s) => s.open)).toEqual([
     false,
@@ -1341,9 +1344,7 @@ test("folds one step shut and opens the next when it moves on", async ({
 
   // ‹ back: step 1 opens again at its last drill.
   await page.getByRole("button", { name: "Step down" }).click();
-  await expect(page.locator(".step-line p")).toHaveText(
-    "Step 1 of 6 · every octave",
-  );
+  await expect(find.stepLine(page)).toHaveText("Step 1 of 6 · every octave");
   const back = await ladderSteps(page);
   expect(back.map((s) => s.open)).toEqual([
     true,
@@ -1358,7 +1359,8 @@ test("folds one step shut and opens the next when it moves on", async ({
   expect(errors).toEqual([]);
 });
 
-/** The keycap after an answer's name, as CSS draws it, or "none". */
+/** The keycap after an answer's name, as CSS draws it, or "none". The
+ * keycap is only drawn, so the label is found by its class. */
 async function keycap(answer: Locator): Promise<string> {
   return answer
     .locator(".answer-label")
@@ -1493,10 +1495,14 @@ test.describe("in a narrow window with a mouse", () => {
     await expect(page.getByRole("button", { name: "Compare" })).toBeVisible();
 
     // Nothing runs off the side, and every button is fully on screen.
+    // Only layout is measured here, so the answer labels are found by their
+    // class.
     const layout = await page.evaluate(() => {
       const root = document.documentElement;
       const buttons = [
-        ...document.querySelectorAll(".controls button, .answers button"),
+        ...document.querySelectorAll(
+          '.controls button, [aria-label="Answers"] button',
+        ),
       ];
       // An answer's name on one line: its pieces all share a top.
       const lines = [...document.querySelectorAll(".answer-label")].map(
@@ -1550,23 +1556,27 @@ test.describe("on a wide screen", () => {
     await expect(answers.filter({ hasText: /[✓✗]/ }).first()).toBeVisible();
     expect(await height()).toBe(before);
 
+    // Only layout is measured here, so the labels and marks are found by
+    // their class.
     const layout = await page.evaluate(() =>
-      [...document.querySelectorAll(".answers button")].map((button) => {
-        const label = button.querySelector(".answer-label");
-        const range = document.createRange();
-        if (label) range.selectNodeContents(label);
-        const rects = [...range.getClientRects()];
-        const middles = rects.map((r) => r.top + r.height / 2);
-        const mark = button.querySelector(".mark")?.getBoundingClientRect();
-        return {
-          name: label?.textContent?.trim(),
-          oneLine: Math.max(...middles) - Math.min(...middles) < 8,
-          // How far the mark starts after the name ends; null without one.
-          clear: mark
-            ? mark.left - Math.max(...rects.map((r) => r.right))
-            : null,
-        };
-      }),
+      [...document.querySelectorAll('[aria-label="Answers"] button')].map(
+        (button) => {
+          const label = button.querySelector(".answer-label");
+          const range = document.createRange();
+          if (label) range.selectNodeContents(label);
+          const rects = [...range.getClientRects()];
+          const middles = rects.map((r) => r.top + r.height / 2);
+          const mark = button.querySelector(".mark")?.getBoundingClientRect();
+          return {
+            name: label?.textContent?.trim(),
+            oneLine: Math.max(...middles) - Math.min(...middles) < 8,
+            // How far the mark starts after the name ends; null without one.
+            clear: mark
+              ? mark.left - Math.max(...rects.map((r) => r.right))
+              : null,
+          };
+        },
+      ),
     );
     expect(layout.filter((answer) => !answer.oneLine)).toEqual([]);
     for (const { name, clear } of layout) {
@@ -1580,7 +1590,8 @@ test("answer names stay put when the play icons appear", async ({ page }) => {
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  // Where each name's text starts, left to right on the page.
+  // Where each name's text starts, left to right on the page. Only layout is
+  // measured, so the labels are found by their class.
   const starts = () =>
     page.evaluate(() =>
       [...document.querySelectorAll(".answer-label")].map((label) => {
@@ -1595,6 +1606,7 @@ test("answer names stay put when the play icons appear", async ({ page }) => {
 
   await page.getByRole("button", { name: "Play" }).click();
   await expect(answers.first()).toBeEnabled();
+  // The icons are only drawn, so they're found by their class.
   await expect(page.locator(".play-icon")).toHaveCount(0);
   const before = await starts();
 
@@ -1711,8 +1723,8 @@ test("practises only the chosen intervals, and remembers them", async ({
     await chip(name).uncheck();
   }
   await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
-  await expect(page.locator(".settings-summary")).toHaveText(
-    /^Major \(P4 P5\) · /,
+  await expect(find.settingsSummary(page)).toHaveText(
+    /^Settings Major \(P4 P5\) · /,
   );
   // At least two stay on.
   await expect(chip("Perfect 4th")).toBeChecked();
@@ -1733,8 +1745,8 @@ test("practises only the chosen intervals, and remembers them", async ({
   await page.getByRole("radio", { name: "Minor" }).check();
   await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
   await page.reload();
-  await expect(page.locator(".settings-summary")).toHaveText(
-    /^Minor \(P4 P5\) · /,
+  await expect(find.settingsSummary(page)).toHaveText(
+    /^Settings Minor \(P4 P5\) · /,
   );
   await expect(answers).toHaveText(["Perfect 4th", "Perfect 5th"]);
 
@@ -1822,12 +1834,12 @@ test("remembers settings and stats after a reload, until reset", async ({
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
   await expect(totals).toHaveText(/^1 answered,/);
-  const summary = await page.locator(".settings-summary").innerText();
+  const summary = await find.settingsSummary(page).innerText();
 
   // A new visit carries on: the same settings and stats, a new question.
   await page.reload();
   await expect(totals).toHaveText(/^1 answered,/);
-  await expect(page.locator(".settings-summary")).toHaveText(summary);
+  await expect(find.settingsSummary(page)).toHaveText(summary);
   await expect(page.getByRole("radio", { name: "Minor" })).toBeChecked();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
@@ -1842,7 +1854,7 @@ test("remembers settings and stats after a reload, until reset", async ({
   // The reset is remembered too, and the settings stay.
   await page.reload();
   await expect(totals).toHaveText(/^0 answered,/);
-  await expect(page.locator(".settings-summary")).toHaveText(summary);
+  await expect(find.settingsSummary(page)).toHaveText(summary);
 
   expect(errors).toEqual([]);
 });
@@ -1909,11 +1921,11 @@ test("keeps the answers in place, with the buttons in a bar at the bottom, on a 
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const bar = page.locator(".action-bar");
-  const slot = page.locator(".result-slot");
+  const bar = find.actionBar(page);
+  const slot = find.resultSlot(page);
 
   // Before an answer: what to do, and only Play in the bar.
-  await expect(slot.locator(".intro")).toHaveText(/name the interval\.$/);
+  await expect(slot.getByText(/name the interval\.$/)).toBeVisible();
   await expect(bar.getByRole("button")).toHaveText(["Play"]);
   await bar.getByRole("button", { name: "Play" }).click();
   await expect(answers.first()).toBeEnabled();
@@ -1926,7 +1938,7 @@ test("keeps the answers in place, with the buttons in a bar at the bottom, on a 
   // bar, and the answers stay where they were.
   await answers.first().click();
   await expect(slot.getByText(/^(Correct|Not quite):/)).toBeVisible();
-  await expect(slot.locator(".intro")).toHaveCount(0);
+  await expect(slot.getByText(/name the interval\.$/)).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Next" })).toBeVisible();
   const after = await tidyLayout(page);
   expect(after.answersBelowHeading).toBe(before.answersBelowHeading);
@@ -1938,9 +1950,9 @@ test("keeps Play on screen on a computer with the settings open (#174)", async (
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/#/intervals");
-  const settings = page.locator("details.settings");
+  const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
-    await settings.locator("summary").click();
+    await find.settingsSummary(page).click();
   }
   await expect(settings).toHaveAttribute("open", "");
   // The page is far taller than the screen, and the bar stays at its
@@ -1949,6 +1961,6 @@ test("keeps Play on screen on a computer with the settings open (#174)", async (
     await page.evaluate(() => document.documentElement.scrollHeight),
   ).toBeGreaterThan(720);
   await expect(
-    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+    find.actionBar(page).getByRole("button", { name: /^Play/ }),
   ).toBeInViewport({ ratio: 1 });
 });

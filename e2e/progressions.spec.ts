@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import * as find from "./find";
 
 /**
  * The chord-progressions exercise (#164). Each test gives the page the
@@ -17,13 +18,18 @@ test.beforeEach(async ({ page }) => {
 const answers = (page: Page) =>
   page.getByRole("group", { name: "Answers" }).getByRole("button");
 
+/**
+ * The slots of your answer, one list item each. Which chord is sounding is
+ * shown only by its outline, and right and wrong by their marks, so those
+ * are found by their classes.
+ */
 const slots = (page: Page) =>
-  page.getByRole("list", { name: "Your answer" }).locator(".slot");
+  page.getByRole("list", { name: "Your answer" }).getByRole("listitem");
 
 async function openSettings(page: Page) {
-  const settings = page.locator("details.settings");
+  const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
-    await settings.locator("summary").click();
+    await find.settingsSummary(page).click();
   }
 }
 
@@ -48,8 +54,8 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/progressions");
-  await expect(page.locator(".level-line")).toHaveText("Level 1 of 2 · Major");
-  const step = page.locator(".step-line p");
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Major");
+  const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 5 · 3 chords");
   await expect(answers(page)).toHaveText(["I", "IV", "V"]);
   await expect(slots(page)).toHaveText(["I", "", ""]);
@@ -57,10 +63,10 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   await expect(page.getByText(/^New: I, IV and V/)).toBeVisible();
   // The first Play introduces the chords, naming each; the answers wait.
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(page.locator(".now-playing")).toHaveText("I");
+  await expect(find.nowPlaying(page)).toHaveText("I");
   await expect(answers(page).first()).toBeDisabled();
-  await expect(page.locator(".now-playing")).toHaveText("IV");
-  await expect(page.locator(".now-playing")).toHaveText("", {
+  await expect(find.nowPlaying(page)).toHaveText("IV");
+  await expect(find.nowPlaying(page)).toHaveText("", {
     timeout: 15000,
   });
   // Then the question.
@@ -73,7 +79,7 @@ test("fills the slots in turn, takes one back, and marks each chord", async ({
 }) => {
   await page.goto("/#/progressions");
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(page.locator(".now-playing")).toHaveText("", {
+  await expect(find.nowPlaying(page)).toHaveText("", {
     timeout: 15000,
   });
   await playQuestion(page);
@@ -87,27 +93,29 @@ test("fills the slots in turn, takes one back, and marks each chord", async ({
   await answers(page).nth(2).click();
   await expect(slots(page)).toHaveText(["I", "V⌫", ""]);
   // #168: the chord named last has a ⌫, which removes it.
-  await expect(page.locator(".slot-remove")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Remove chord/ })).toHaveCount(
+    1,
+  );
   await page.getByRole("button", { name: /^Remove chord 2, V/ }).click();
   await expect(slots(page)).toHaveText(["I", "", ""]);
   await answers(page).first().click();
   await expect(slots(page)).toHaveText(["I", "I⌫", ""]);
-  await expect(page.locator("p.correct, p.wrong")).toHaveCount(0);
+  await expect(find.result(page)).toHaveCount(0);
   // Naming the last chord answers.
   await answers(page).nth(1).click();
 
   // Each chord is marked, and the result names the progression.
-  const result = page.locator("p.correct, p.wrong");
+  const result = find.result(page);
   await expect(result).toHaveText(
     /^(Correct: |Not quite: you named I – [^;]+; it was )I – [^(]+ in [A-G](♯|♭)? major \([A-G]/u,
   );
-  await expect(page.locator(".slots .mark")).toHaveCount(2);
+  await expect(slots(page).locator(".mark")).toHaveCount(2);
   await expect(page.getByTestId("totals")).toContainText("2 chords named");
 
   // A chord can be heard again on its own (#168).
   await page.getByRole("button", { name: /^Chord 2: / }).click();
-  await expect(slots(page).nth(1)).toHaveClass(/sounding/);
-  await expect(slots(page).nth(2)).not.toHaveClass(/sounding/);
+  await expect(slots(page).nth(1).locator(".sounding")).toHaveCount(1);
+  await expect(slots(page).nth(2).locator(".sounding")).toHaveCount(0);
 });
 
 test("plays your answer and the progression apart (#168)", async ({ page }) => {
@@ -119,30 +127,32 @@ test("plays your answer and the progression apart (#168)", async ({ page }) => {
   await playQuestion(page);
   // Naming every chord I can't all be right: I is never struck three times.
   for (let i = 0; i < 2; i++) await page.keyboard.press("1");
-  await expect(page.locator("p.wrong")).toBeVisible();
-  await expect(page.locator(".slots .mark").first()).toBeVisible();
+  await expect(find.wrongResult(page)).toBeVisible();
+  await expect(slots(page).locator(".mark").first()).toBeVisible();
   // "Your answer" plays only what you named, and says so throughout.
   await page.getByRole("button", { name: "Your answer", exact: true }).click();
-  await expect(page.locator(".now-playing")).toHaveText("Your answer");
-  await expect(page.locator(".now-playing")).toHaveText("", {
+  await expect(find.nowPlaying(page)).toHaveText("Your answer");
+  await expect(find.nowPlaying(page)).toHaveText("", {
     timeout: 10000,
   });
   // Replay plays the progression, named as such.
   await page.getByRole("button", { name: "Replay", exact: true }).click();
-  await expect(page.locator(".now-playing")).toHaveText("The progression");
+  await expect(find.nowPlaying(page)).toHaveText("The progression");
   // C is the key for Your answer.
   await page.keyboard.press("c");
-  await expect(page.locator(".now-playing")).toHaveText("Your answer");
+  await expect(find.nowPlaying(page)).toHaveText("Your answer");
   // Under your answer, the progression, each chord playable on its own.
   const progression = page
     .getByRole("list", { name: "The progression" })
-    .locator(".slot");
+    .getByRole("button");
   await expect(progression).toHaveCount(3);
   await expect(progression.first()).toHaveText("I");
+  // Right and wrong, and the chord sounding, show only by their look, so
+  // they're found by their classes.
   await expect(progression.locator(":scope.right")).not.toHaveCount(0);
   await progression.nth(2).click();
   await expect(progression.nth(2)).toHaveClass(/sounding/);
-  await expect(slots(page).nth(2)).not.toHaveClass(/sounding/);
+  await expect(slots(page).nth(2).locator(".sounding")).toHaveCount(0);
 });
 
 test("greys out what can't make a progression, and saves settings", async ({
@@ -168,7 +178,7 @@ test("greys out what can't make a progression, and saves settings", async ({
   await expect(page.getByText(/^Greyed out/)).toBeVisible();
   await page.reload();
   await expect(answers(page)).toHaveText(["I", "V", "vi"]);
-  await expect(page.locator(".settings-summary")).toContainText("3 chords");
+  await expect(find.settingsSummary(page)).toContainText("3 chords");
 });
 
 test("fits a 360 px screen with six chords and seven answers", async ({
@@ -190,10 +200,16 @@ test("fits a 360 px screen with six chords and seven answers", async ({
   await playQuestion(page);
   for (let i = 0; i < 4; i++) await page.keyboard.press("2");
   // Only the chord named last has the ⌫ (#168).
-  await expect(page.locator(".slot-remove")).toHaveCount(1);
-  await expect(slots(page).nth(4).locator(".slot-remove")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Remove chord/ })).toHaveCount(
+    1,
+  );
+  await expect(
+    slots(page)
+      .nth(4)
+      .getByRole("button", { name: /^Remove chord/ }),
+  ).toHaveCount(1);
   await page.keyboard.press("2");
-  await expect(page.locator("p.correct, p.wrong")).toBeVisible();
+  await expect(find.result(page)).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -222,7 +238,7 @@ test("practises minor keys, with their own chords and stats", async ({
   await expect(slots(page).first()).toHaveText("i");
   await playQuestion(page);
   for (let i = 0; i < 2; i++) await page.keyboard.press("4");
-  await expect(page.locator("p.correct, p.wrong")).toHaveText(
+  await expect(find.result(page)).toHaveText(
     /^(Correct|Not quite).* in [A-G](♯|♭)? minor \([A-G](♯|♭)?m, /u,
   );
   await expect(page.getByTestId("totals")).toContainText(
@@ -239,7 +255,7 @@ test("practises minor keys, with their own chords and stats", async ({
 test("the given home chord can be heard before answering", async ({ page }) => {
   await page.goto("/#/progressions");
   await page.getByRole("button", { name: /^Chord 1: I, major one/ }).click();
-  await expect(slots(page).first()).toHaveClass(/sounding/);
+  await expect(slots(page).first().locator(".sounding")).toHaveCount(1);
   // That isn't the question: the answers still wait for Play.
   await expect(answers(page).first()).toBeDisabled();
 });
@@ -248,11 +264,11 @@ test("steps past Major's end into the Minor level", async ({ page }) => {
   await page.goto("/#/progressions");
   const up = page.getByRole("button", { name: "Step up" });
   for (let i = 0; i < 17; i++) await up.click();
-  await expect(page.locator(".level-line")).toHaveText("Level 2 of 2 · Minor");
+  await expect(find.levelLine(page)).toHaveText("Level 2 of 2 · Minor");
   await expect(page.getByText("Level 2 of 2: Minor")).toBeVisible();
   await expect(answers(page)).toHaveText(["i", "♭VI", "♭VII"]);
   await page.reload();
-  await expect(page.locator(".level-line")).toHaveText("Level 2 of 2 · Minor");
+  await expect(find.levelLine(page)).toHaveText("Level 2 of 2 · Minor");
 });
 
 test("keeps progress and stats from a save made before minor keys", async ({
@@ -284,8 +300,8 @@ test("keeps progress and stats from a save made before minor keys", async ({
   }, save);
   await page.reload();
   // The course carries on at Major step 3, its second drill.
-  await expect(page.locator(".level-line")).toHaveText("Level 1 of 2 · Major");
-  await expect(page.locator(".step-line p")).toHaveText(
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Major");
+  await expect(find.stepLine(page)).toHaveText(
     "Step 3 of 5 · new key · 9/24 points · vi: 2 of 5",
   );
   await expect(page.getByTestId("totals")).toContainText(
@@ -304,8 +320,8 @@ test("shows the numerals as tiles, with the buttons in a bar at the bottom, on a
 }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto("/#/progressions");
-  const bar = page.locator(".action-bar");
-  const slot = page.locator(".result-slot");
+  const bar = find.actionBar(page);
+  const slot = find.resultSlot(page);
   /** Where the bar's bottom edge is on the screen, the page at its top. */
   const barBottom = () =>
     page.evaluate(() => {
@@ -318,7 +334,7 @@ test("shows the numerals as tiles, with the buttons in a bar at the bottom, on a
 
   // Before an answer: what to do, and only Play in the bar, which is at
   // the bottom of the screen though the page goes on under it.
-  await expect(slot.locator(".intro")).toHaveText(
+  await expect(slot.getByText(/^Listen to the progression/)).toHaveText(
     "Listen to the progression and name each chord after the first, I.",
   );
   await expect(bar.getByRole("button")).toHaveText(["Play"]);
@@ -337,15 +353,15 @@ test("shows the numerals as tiles, with the buttons in a bar at the bottom, on a
   // Free practice, which has no introduction to play first.
   await openSettings(page);
   await page.getByRole("radio", { name: "Free" }).check();
-  await page.locator("details.settings summary").click();
+  await find.settingsSummary(page).click();
   await playQuestion(page);
 
   // An answer: the result takes the instruction's place, and Next joins
   // the bar.
   await answers(page).first().click();
   await answers(page).first().click();
-  await expect(slot.locator("p.correct, p.wrong")).toBeVisible();
-  await expect(slot.locator(".intro")).toHaveCount(0);
+  await expect(find.result(slot)).toBeVisible();
+  await expect(slot.getByText(/^Listen to the progression/)).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Next" })).toBeVisible();
   expect(await barBottom()).toBe(700);
 });
@@ -356,13 +372,13 @@ test("keeps Play on screen on a computer with the settings open (#174)", async (
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/#/progressions");
   await openSettings(page);
-  await expect(page.locator("details.settings")).toHaveAttribute("open", "");
+  await expect(find.settingsPanel(page)).toHaveAttribute("open", "");
   // The page is far taller than the screen, and the bar stays at its
   // bottom.
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight),
   ).toBeGreaterThan(720);
   await expect(
-    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+    find.actionBar(page).getByRole("button", { name: /^Play/ }),
   ).toBeInViewport({ ratio: 1 });
 });

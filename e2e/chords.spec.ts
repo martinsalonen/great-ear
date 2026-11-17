@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import * as find from "./find";
 
 /**
  * The chords exercise (#161). Each test gives the page the same "random"
@@ -18,9 +19,9 @@ const answers = (page: Page) =>
   page.getByRole("group", { name: "Answers" }).getByRole("button");
 
 async function openSettings(page: Page) {
-  const settings = page.locator("details.settings");
+  const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
-    await settings.locator("summary").click();
+    await find.settingsSummary(page).click();
   }
 }
 
@@ -36,26 +37,26 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/chords");
-  await expect(page.locator(".level-line")).toHaveText("Level 1 of 2 · Triads");
-  const step = page.locator(".step-line p");
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Triads");
+  const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 3");
   await expect(answers(page)).toHaveText(["Major", "Minor"]);
   await expect(answers(page).first()).toBeDisabled();
   // The first Play introduces both chords, named; the answers still wait.
   await expect(page.getByText("New: Major and Minor")).toBeVisible();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(page.locator(".now-playing")).toHaveText(
+  await expect(find.nowPlaying(page)).toHaveText(
     "Major, then Minor: the 3rd falls a semitone",
   );
   await expect(answers(page).first()).toBeDisabled();
   // Then the question.
-  await expect(page.locator(".now-playing")).toHaveText("", {
+  await expect(find.nowPlaying(page)).toHaveText("", {
     timeout: 15000,
   });
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(answers(page).first()).toBeEnabled();
   await answers(page).first().click();
-  await expect(page.locator("p.correct, p.wrong")).toHaveText(
+  await expect(find.result(page)).toHaveText(
     /^(Correct|Not quite).* \([A-G](♯|♭|𝄪|𝄫)? [A-G]/u,
   );
   await expect(page.getByTestId("totals")).toContainText("1 answered");
@@ -88,14 +89,14 @@ test("asks sevenths in free practice, and compares a wrong answer", async ({
   // question with the second, until one is wrong, to compare it.
   for (const key of ["1", "2", "3", "4"]) {
     await page.keyboard.press(key);
-    const result = page.locator("p.correct, p.wrong");
+    const result = find.result(page);
     await expect(result).toBeVisible();
     if ((await result.getAttribute("class")) === "wrong") break;
     await page.getByRole("button", { name: "Next" }).click();
     await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
   }
   await page.getByRole("button", { name: "Compare" }).click();
-  await expect(page.locator(".now-playing")).toContainText("Your choice:");
+  await expect(find.nowPlaying(page)).toContainText("Your choice:");
   // Saved with the group.
   await page.reload();
   await expect(answers(page)).toHaveCount(5);
@@ -137,11 +138,11 @@ test("asks the groups behind More, and the inversions chosen", async ({
   await inversions.nth(2).check();
   await inversions.first().uncheck();
   await expect(inversions.nth(2)).toBeDisabled();
-  await expect(page.locator(".settings-summary")).toContainText("inversions");
+  await expect(find.settingsSummary(page)).toContainText("inversions");
   await page.getByRole("radio", { name: "Triads" }).check();
   await expect(inversions).toHaveCount(3);
   await page.reload();
-  await expect(page.locator(".settings-summary")).toContainText("inversions");
+  await expect(find.settingsSummary(page)).toContainText("inversions");
 });
 
 /**
@@ -174,14 +175,14 @@ test("keeps the answers in place, with the buttons in a bar at the bottom, on a 
   // Free practice, which has no introduction to play first.
   await openSettings(page);
   await page.getByRole("radio", { name: "Sevenths" }).check();
-  await page.locator("details.settings summary").click();
-  const bar = page.locator(".action-bar");
-  const slot = page.locator(".result-slot");
+  await find.settingsSummary(page).click();
+  const bar = find.actionBar(page);
+  const slot = find.resultSlot(page);
 
   // Before an answer: what to do, and only Play in the bar.
-  await expect(slot.locator(".intro")).toHaveText(
-    "Listen to the chord and name its quality.",
-  );
+  await expect(
+    slot.getByText("Listen to the chord and name its quality."),
+  ).toBeVisible();
   await expect(bar.getByRole("button")).toHaveText(["Play"]);
   await bar.getByRole("button", { name: "Play" }).click();
   await expect(answers(page).first()).toBeEnabled();
@@ -193,8 +194,10 @@ test("keeps the answers in place, with the buttons in a bar at the bottom, on a 
   // An answer: the result takes the instruction's place, Next joins the
   // bar, and the answers stay where they were.
   await answers(page).first().click();
-  await expect(slot.locator("p.correct, p.wrong")).toBeVisible();
-  await expect(slot.locator(".intro")).toHaveCount(0);
+  await expect(find.result(slot)).toBeVisible();
+  await expect(
+    slot.getByText("Listen to the chord and name its quality."),
+  ).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Next" })).toBeVisible();
   const after = await tidyLayout(page);
   expect(after.answersBelowHeading).toBe(before.answersBelowHeading);
@@ -207,14 +210,14 @@ test("keeps Play on screen on a computer with the settings open (#174)", async (
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/#/chords");
   await openSettings(page);
-  await expect(page.locator("details.settings")).toHaveAttribute("open", "");
+  await expect(find.settingsPanel(page)).toHaveAttribute("open", "");
   // The page is far taller than the screen, and the bar stays at its
   // bottom.
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight),
   ).toBeGreaterThan(720);
   await expect(
-    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+    find.actionBar(page).getByRole("button", { name: /^Play/ }),
   ).toBeInViewport({ ratio: 1 });
 });
 
@@ -229,17 +232,17 @@ test("keeps room for a three-line result on a narrow phone (#174)", async ({
   await page.goto("/#/chords");
   await openSettings(page);
   await page.getByRole("radio", { name: "Sevenths" }).check();
-  await page.locator("details.settings summary").click();
+  await find.settingsSummary(page).click();
   const slotHeight = () =>
-    page
-      .locator(".result-slot")
+    find
+      .resultSlot(page)
       .evaluate((slot) => slot.getBoundingClientRect().height);
   const before = await slotHeight();
 
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(answers(page).first()).toBeEnabled();
   await answers(page).first().click();
-  const result = page.locator(".result-slot p.correct, .result-slot p.wrong");
+  const result = find.result(find.resultSlot(page));
   await expect(result).toBeVisible();
   const threeLines = await result.evaluate((p) => {
     const style = getComputedStyle(p);

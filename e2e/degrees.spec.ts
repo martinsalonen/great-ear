@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import * as find from "./find";
 
 /**
  * The scale-degree exercise (#153). Each test gives the page the same
@@ -27,7 +28,7 @@ async function learnAsked(page: Page): Promise<string> {
   await page.goto("/#/degrees");
   await page.getByRole("button", { name: "Play question" }).click();
   await answers(page).first().click();
-  const text = await page.locator("p.correct, p.wrong").textContent();
+  const text = await find.result(page).textContent();
   const asked = /^(?:Correct: |Not quite: it was )(\d \w+) \(/.exec(
     text ?? "",
   )?.[1];
@@ -57,7 +58,7 @@ test("asks a degree after the chords, then shows its path to do", async ({
   await page.getByRole("button", { name: "Hear the note" }).click();
 
   // Nothing on the keyboard before an answer.
-  const keyboard = page.locator(".keyboard");
+  const keyboard = find.keyboard(page);
   await expect(keyboard.locator(".lit")).toHaveCount(0);
   await expect(keyboard.locator(".mark")).toHaveCount(0);
 
@@ -68,10 +69,10 @@ test("asks a degree after the chords, then shows its path to do", async ({
     mi: "Path to do: mi → re → do.",
     so: "Path to do: so → la → ti → do.",
   }[asked.split(" ")[1] ?? "do"];
-  await expect(page.locator("p.correct")).toHaveText(
+  await expect(find.rightResult(page)).toHaveText(
     new RegExp(`^Correct: ${asked} \\(.+ in .+ major\\)\\. `),
   );
-  await expect(page.locator("p.correct")).toContainText(path ?? "");
+  await expect(find.rightResult(page)).toContainText(path ?? "");
 
   // The keys light up step by step with their names, ending on do, and
   // every do gets a dot.
@@ -96,32 +97,29 @@ test("compares a wrong answer with the right one", async ({ page }) => {
   await page.getByRole("button", { name: "Play question" }).click();
   const wrong = asked === "1 do" ? "3 mi" : "1 do";
   await answers(page).getByText(wrong, { exact: true }).click();
-  await expect(page.locator("p.wrong")).toContainText(
+  await expect(find.wrongResult(page)).toContainText(
     `Not quite: it was ${asked}`,
   );
   // A wrong answer plays nothing by itself: the keyboard stays dark.
   await page.waitForTimeout(800);
-  await expect(page.locator(".keyboard .lit")).toHaveCount(0);
+  await expect(find.keyboard(page).locator(".lit")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Compare" }).click();
   // Your choice's path, then the path of the note heard, each lit by name.
-  const playing = page.locator(".now-playing");
+  const playing = find.nowPlaying(page);
   await expect(playing).toHaveText(`You chose: ${wrong}`, {
     timeout: 8000,
   });
-  await expect(page.locator(".keyboard .lit text")).toHaveText(
-    wrong.split(" ")[1] ?? "",
-  );
-  // The answer whose path is playing is outlined.
+  await expect(find.litKeyNames(page)).toHaveText(wrong.split(" ")[1] ?? "");
+  // The answer whose path is playing is outlined. Only the outline shows it, so
+  // the answer is found by its class.
   await expect(page.locator(".answer.sounding")).toHaveText(
     new RegExp(`^${wrong}`),
   );
   await expect(playing).toHaveText(`You heard: ${asked}`, {
     timeout: 8000,
   });
-  await expect(page.locator(".keyboard .lit text")).toHaveText(
-    asked.split(" ")[1] ?? "",
-  );
+  await expect(find.litKeyNames(page)).toHaveText(asked.split(" ")[1] ?? "");
   await expect(page.locator(".answer.sounding")).toHaveText(
     new RegExp(`^${asked}`),
   );
@@ -134,9 +132,9 @@ test("compares a wrong answer with the right one", async ({ page }) => {
 test("keeps settings and stats in their own save", async ({ page }) => {
   await page.goto("/#/degrees");
   // Open on a wide screen already; folded on a phone.
-  const settings = page.locator("details.settings");
+  const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
-    await settings.locator("summary").click();
+    await find.settingsSummary(page).click();
   }
   await page.getByRole("checkbox", { name: "7 ti" }).check();
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "7 ti"]);
@@ -166,13 +164,13 @@ for (const width of [360, 320]) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/#/degrees");
-    const keyboard = page.locator(".keyboard");
+    const keyboard = find.keyboard(page);
     const before = await keyboard.boundingBox();
 
     await page.getByRole("button", { name: "Play question" }).click();
     await answers(page).first().click();
     await page.getByRole("button", { name: "Path to do" }).click();
-    await expect(page.locator(".keyboard .lit")).toHaveCount(1);
+    await expect(find.keyboard(page).locator(".lit")).toHaveCount(1);
     const after = await keyboard.boundingBox();
     // Following the key after an answer, it keeps its size.
     expect(after?.width).toBe(before?.width);
@@ -187,9 +185,9 @@ for (const width of [360, 320]) {
 
 /** Opens the settings, if a narrow screen folded them. */
 async function openSettings(page: Page) {
-  const settings = page.locator("details.settings");
+  const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
-    await settings.locator("summary").click();
+    await find.settingsSummary(page).click();
   }
 }
 
@@ -208,7 +206,7 @@ test("asks a minor key's degrees, answered with the letter keys (#155)", async (
   await expect(answers(page).first()).toBeEnabled();
   // E, under 3, answers ♭3, as it does a minor 3rd on the interval page.
   await page.locator("body").press("e");
-  const result = page.locator("p.correct, p.wrong");
+  const result = find.result(page);
   await expect(result).toContainText("♭3 me");
   await expect(result).toContainText(" minor).");
   await expect(page.getByTestId("totals")).toContainText("1 answered");
@@ -238,9 +236,7 @@ test("asks Chromatic's degrees from the More menu, on a phone", async ({
 
   await page.getByRole("button", { name: "Play question" }).click();
   await answers(page).first().click();
-  await expect(page.locator("p.correct, p.wrong")).toContainText(
-    " chromatic).",
-  );
+  await expect(find.result(page)).toContainText(" chromatic).");
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -253,8 +249,8 @@ test("a first visit opens the course at Major's first step (#156)", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/degrees");
-  await expect(page.locator(".level-line")).toHaveText("Level 1 of 3 · Major");
-  const step = page.locator(".step-line p");
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
+  const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 5");
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so"]);
   await openSettings(page);
@@ -284,11 +280,9 @@ test("choosing degrees by hand leaves the course, keeping its place", async ({
   await openSettings(page);
   await page.getByRole("checkbox", { name: "7 ti" }).check();
   await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
-  await expect(page.locator(".level-line")).toHaveCount(0);
+  await expect(find.levelLine(page)).toHaveCount(0);
   await page.getByRole("radio", { name: "Progressive" }).check();
-  await expect(page.locator(".step-line p")).toHaveText(
-    "Step 1 of 5 · low octave",
-  );
+  await expect(find.stepLine(page)).toHaveText("Step 1 of 5 · low octave");
 });
 
 test("free practice keeps the octave chosen", async ({ page }) => {
@@ -298,10 +292,10 @@ test("free practice keeps the octave chosen", async ({ page }) => {
   await page
     .getByRole("combobox", { name: "Note in the" })
     .selectOption("high");
-  await expect(page.locator(".settings-summary")).toContainText("high octave");
+  await expect(find.settingsSummary(page)).toContainText("high octave");
   // Saved with the other settings.
   await page.reload();
-  await expect(page.locator(".settings-summary")).toContainText("high octave");
+  await expect(find.settingsSummary(page)).toContainText("high octave");
 });
 
 test("fits the course on a 360 px screen", async ({ page }) => {
@@ -310,9 +304,7 @@ test("fits the course on a 360 px screen", async ({ page }) => {
   for (let i = 0; i < 6; i++) {
     await page.getByRole("button", { name: "Step up" }).click();
   }
-  await expect(page.locator(".step-line p")).toHaveText(
-    "Step 2 of 5 · high octave",
-  );
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 5 · high octave");
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -388,7 +380,7 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   // Learn the degree asked, then load afresh: the seed asks it again.
   await page.getByRole("button", { name: "Play question" }).click();
   await answers(page).first().click();
-  const text = await page.locator("p.correct, p.wrong").textContent();
+  const text = await find.result(page).textContent();
   const asked = /^(?:Correct: |Not quite: it was )(\d \w+) \(/.exec(
     text ?? "",
   )?.[1];
@@ -398,7 +390,7 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await answers(page)
     .getByText(asked ?? "", { exact: true })
     .click();
-  await expect(page.locator(".step-line p")).toHaveText("Step 2 of 5");
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 5");
   await expect(page.getByText("New: 6 la")).toBeVisible();
 
   // Next introduces la: the chords, then la and its path home, lit. Ti is
@@ -414,7 +406,7 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await page.getByRole("button", { name: "Next question" }).click();
   await expect.poll(litKeys, { timeout: 10000 }).toEqual(["la", "ti", "do"]);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-  await expect(page.locator(".keyboard .lit text")).toHaveText("do");
+  await expect(find.litKeyNames(page)).toHaveText("do");
   // It isn't the question: the answers wait for Play question.
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
   await expect(answers(page).first()).toBeDisabled();
@@ -439,8 +431,11 @@ test("lays the answers out as tiles, at most four in a row (#172)", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/degrees");
   // The build line arrives a moment after the page and moves everything
-  // down; the rows are measured once it's there.
-  await expect(page.locator(".build")).toBeVisible();
+  // down; the rows are measured once it's there. It comes all at once, with
+  // its "How is this built?" link.
+  await expect(
+    page.getByRole("link", { name: "How is this built?" }),
+  ).toBeVisible();
   expect(await answerRows(page)).toEqual([3]);
 
   // Five are three and two, not four and one stretched across the page.
@@ -455,7 +450,8 @@ test("lays the answers out as tiles, at most four in a row (#172)", async ({
   await expect(answers(page)).toHaveCount(7);
   expect(await answerRows(page)).toEqual([4, 3]);
 
-  // The number sits over the syllable; the tile still reads "7 ti".
+  // The number sits over the syllable; the tile still reads "7 ti". Only
+  // their layout is checked, so the two lines are found by their classes.
   const number = await page
     .locator(".tiles .degree-number")
     .last()
@@ -478,8 +474,11 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   // The page at rest, at its top. The build line arrives a moment after
   // the page and moves everything down, and learnAsked's clicks and reload
   // can leave the page scrolled: the bar is then where it rests above the
-  // stats, not at the bottom of the screen.
-  await expect(page.locator(".build")).toBeVisible();
+  // stats, not at the bottom of the screen. The build line comes all at
+  // once, with its "How is this built?" link.
+  await expect(
+    page.getByRole("link", { name: "How is this built?" }),
+  ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   /** Where something is on the page, however far the page is scrolled. */
   const onPage = async (locator: Locator) => {
@@ -504,7 +503,7 @@ test("keeps the buttons and the answers in place through a question, on a phone 
 
   // The bar is at the bottom of the screen, though the page goes on under it.
   await expect(button("Play question")).toBeInViewport({ ratio: 1 });
-  const bar = await page.locator(".action-bar").boundingBox();
+  const bar = await find.actionBar(page).boundingBox();
   expect(Math.round((bar?.y ?? 0) + (bar?.height ?? 0))).toBe(700);
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight),
@@ -512,13 +511,15 @@ test("keeps the buttons and the answers in place through a question, on a phone 
 
   await button("Play question").click();
   await expect(answers(page).first()).toBeEnabled();
-  await expect(page.locator(".result-slot .intro")).toBeVisible();
+  await expect(
+    find.resultSlot(page).getByText(/^The chords set up a home note/),
+  ).toBeVisible();
   const group = page.getByRole("group", { name: "Answers" });
-  const keyboard = page.locator(".keyboard");
+  const keyboard = find.keyboard(page);
   const before = {
     answers: await onPage(group),
     keyboard: await onPage(keyboard),
-    bar: await onScreen(page.locator(".action-bar")),
+    bar: await onScreen(find.actionBar(page)),
     path: await onScreen(button("Path to do")),
   };
   expect(before.answers).not.toBeNull();
@@ -530,13 +531,15 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   // the answers, the keyboard nor the buttons move.
   const wrong = asked === "1 do" ? "3 mi" : "1 do";
   await answers(page).getByText(wrong, { exact: true }).click();
-  await expect(page.locator(".result-slot p.wrong")).toBeVisible();
-  await expect(page.locator(".result-slot .intro")).toHaveCount(0);
+  await expect(find.wrongResult(find.resultSlot(page))).toBeVisible();
+  await expect(
+    find.resultSlot(page).getByText(/^The chords set up a home note/),
+  ).toHaveCount(0);
   expect(await onPage(group)).toEqual(before.answers);
   expect(await onPage(keyboard)).toEqual(before.keyboard);
   // The bar is still at the bottom of the screen, its buttons where they
   // were.
-  const barAfter = await onScreen(page.locator(".action-bar"));
+  const barAfter = await onScreen(find.actionBar(page));
   expect(barAfter).toEqual(before.bar);
   expect(Math.round((barAfter?.y ?? 0) + (barAfter?.height ?? 0))).toBe(700);
   expect(await onScreen(button("Path to do"))).toEqual(before.path);
@@ -551,7 +554,9 @@ test("keeps the buttons and the answers in place through a question, on a phone 
 
   // Next brings the instruction back, and the later buttons wait again.
   await button("Next question").click();
-  await expect(page.locator(".result-slot .intro")).toBeVisible();
+  await expect(
+    find.resultSlot(page).getByText(/^The chords set up a home note/),
+  ).toBeVisible();
   await expect(button("Path to do")).toBeDisabled();
   await expect(button("Next question")).toHaveCount(0);
 });
@@ -560,7 +565,7 @@ test("offers Compare only after a wrong answer (#172)", async ({ page }) => {
   const asked = await learnAsked(page);
   await page.getByRole("button", { name: "Play question" }).click();
   await answers(page).getByText(asked, { exact: true }).click();
-  await expect(page.locator("p.correct")).toBeVisible();
+  await expect(find.rightResult(page)).toBeVisible();
   await expect(page.getByRole("button", { name: "Path to do" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Compare" })).toBeDisabled();
 });
@@ -571,13 +576,13 @@ test("keeps Play on screen on a computer with the settings open (#174)", async (
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/#/degrees");
   await openSettings(page);
-  await expect(page.locator("details.settings")).toHaveAttribute("open", "");
+  await expect(find.settingsPanel(page)).toHaveAttribute("open", "");
   // The page is far taller than the screen, and the bar stays at its
   // bottom.
   expect(
     await page.evaluate(() => document.documentElement.scrollHeight),
   ).toBeGreaterThan(720);
   await expect(
-    page.locator(".action-bar").getByRole("button", { name: /^Play/ }),
+    find.actionBar(page).getByRole("button", { name: /^Play/ }),
   ).toBeInViewport({ ratio: 1 });
 });
