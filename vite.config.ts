@@ -17,7 +17,8 @@ export default defineConfig({
   // an inline script, which the policy forbids.
   preview: { allowedHosts, headers: { ...SECURITY_HEADERS } },
   test: {
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // scripts/: the audit script is a CI check of its own (#188).
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.mjs"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],

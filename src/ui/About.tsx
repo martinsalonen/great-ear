@@ -510,8 +510,9 @@ export function About() {
           <ul>
             <li>
               <strong>Unit tests</strong> in Vitest cover the logic: questions,
-              answers, keys, timing and statistics. Over a hundred of them run
-              in seconds.
+              answers, keys, timing and statistics, and the script that checks
+              the libraries for vulnerabilities. Over a hundred of them run in
+              seconds.
             </li>
             <li>
               <strong>Browser tests</strong> in Playwright open the app, press
