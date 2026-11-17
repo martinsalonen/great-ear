@@ -583,7 +583,9 @@ export function About() {
               <strong>Few libraries, chosen with care.</strong> Each one is
               pinned to an exact version, and a new version is taken only once
               it's been out for a couple of weeks. The npm audit tool checks
-              them all for known vulnerabilities and verified signatures.
+              them all for known vulnerabilities and verified signatures. A
+              serious finding fails the checks, unless it has no fix yet and is
+              accepted on the record, with the reason.
             </li>
             <li>
               <strong>Updates go through review.</strong> Dependabot proposes
