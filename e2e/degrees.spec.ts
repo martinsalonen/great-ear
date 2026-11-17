@@ -319,6 +319,40 @@ test("fits the course on a 360 px screen", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+/**
+ * Records, in the page, which keys light up after the next click: the lit
+ * keys' names each time they change, with nothing lit left out. Returns a
+ * function that reads the list so far. A key lit too briefly for the test to
+ * see from outside is still recorded (#169). The list starts at the click,
+ * before the page handles it, so a key lit by what was playing before
+ * doesn't count, but one lit after the click does.
+ */
+async function recordLitAfterClick(
+  page: Page,
+): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { litKeys: string[] }).litKeys = seen;
+    document.addEventListener("click", () => (seen.length = 0), {
+      capture: true,
+      once: true,
+    });
+    new MutationObserver(() => {
+      const names = [...document.querySelectorAll(".keyboard .lit text")]
+        .map((name) => name.textContent)
+        .join(" ");
+      if (names && names !== seen.at(-1)) seen.push(names);
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { litKeys: string[] }).litKeys);
+}
+
 test("introduces a new degree at Next, with its path home (#156)", async ({
   page,
 }) => {
@@ -367,12 +401,20 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await expect(page.locator(".step-line p")).toHaveText("Step 2 of 5");
   await expect(page.getByText("New: 6 la")).toBeVisible();
 
-  // Next introduces la: the chords, then la and its path home, lit.
+  // Next introduces la: the chords, then la and its path home, lit. Ti is
+  // lit for only an eighth note, so the page records the keys as they
+  // light rather than the test trying to catch each one (#169).
+  // The answer's path is still playing. On a slow device one of its keys
+  // could light after Next had cleared the keyboard, and stay lit through
+  // the chords (#169). With the CPU slowed down 16 times, this caught that
+  // in about 4 runs of 10; latestCues' unit tests check it every time.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 16 });
+  const litKeys = await recordLitAfterClick(page);
   await page.getByRole("button", { name: "Next question" }).click();
-  const lit = page.locator(".keyboard .lit text");
-  await expect(lit).toHaveText("la", { timeout: 10000 });
-  await expect(lit).toHaveText("ti");
-  await expect(lit).toHaveText("do");
+  await expect.poll(litKeys, { timeout: 10000 }).toEqual(["la", "ti", "do"]);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await expect(page.locator(".keyboard .lit text")).toHaveText("do");
   // It isn't the question: the answers wait for Play question.
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
   await expect(answers(page).first()).toBeDisabled();

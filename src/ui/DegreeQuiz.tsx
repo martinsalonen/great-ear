@@ -74,6 +74,7 @@ import {
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import type { NoteEvent } from "../core/schedule";
 import { accuracy } from "../core/stats";
+import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { CourseBar, Segmented } from "./course";
@@ -216,6 +217,8 @@ export function DegreeQuiz() {
   // an answer, so it never gives one away.
   const [sounding, setSounding] = useState<Degree | null>(null);
   const endTimer = useRef<number | null>(null);
+  // An older playback's cues can't light a key once a newer one starts.
+  const latestOnly = useRef(latestCues());
   const [settingsOpen, setSettingsOpen] = useState(() => {
     const remembered = loadPreference(SETTINGS_OPEN);
     return typeof remembered === "boolean" ? remembered : wideScreen();
@@ -237,7 +240,14 @@ export function DegreeQuiz() {
   }, []);
 
   /** Plays the events, running the cues as their notes sound. */
-  async function play(events: NoteEvent[], cues: Cue[] = [], markHeard = true) {
+  async function play(
+    events: NoteEvent[],
+    playbackCues: Cue[] = [],
+    markHeard = true,
+  ) {
+    // Before the wait for the piano below, in which the last playback's
+    // cues could still run (#169).
+    const latest = latestOnly.current.latest(playbackCues);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
     setLit([]);
@@ -248,7 +258,7 @@ export function DegreeQuiz() {
       const { loadPiano } = await audioModule();
       const piano = await loadPiano();
       if (left.current.signal.aborted) return;
-      piano.play(events, cues);
+      piano.play(events, latest);
       setStatus("ready");
       if (markHeard) setHeard(true);
       const end = Math.max(...events.map((e) => e.time + e.duration));

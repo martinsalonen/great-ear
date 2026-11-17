@@ -64,6 +64,7 @@ import {
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import { accuracy } from "../core/stats";
 import { answerColumns } from "./answerLayout";
+import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
 import { CourseBar, Segmented } from "./course";
 import { progressionShortcutFor } from "./shortcuts";
@@ -167,6 +168,8 @@ export function ProgressionQuiz() {
   const [soundRow, setSoundRow] = useState<Row>("mine");
   const [playingText, setPlayingText] = useState("");
   const endTimer = useRef<number | null>(null);
+  // An older playback's cues can't outline a slot once a newer one starts.
+  const latestOnly = useRef(latestCues());
   const [settingsOpen, setSettingsOpen] = useState(() => {
     const remembered = loadPreference(SETTINGS_OPEN);
     return typeof remembered === "boolean" ? remembered : wideScreen();
@@ -200,7 +203,9 @@ export function ProgressionQuiz() {
     setPlayingText("");
     if (endTimer.current !== null) window.clearTimeout(endTimer.current);
     const end = endOf(playback);
-    const cues = [
+    // Before the wait for the piano below, in which the last playback's
+    // cues could still run (#169).
+    const cues = latestOnly.current.latest([
       ...playback.chords.map((chord) => ({
         time: chord.start,
         run: () => {
@@ -215,7 +220,7 @@ export function ProgressionQuiz() {
           setPlayingText("");
         },
       },
-    ];
+    ]);
     try {
       const { loadPiano } = await audioModule();
       const piano = await loadPiano();
