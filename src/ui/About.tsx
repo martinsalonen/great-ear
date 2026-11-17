@@ -517,7 +517,9 @@ export function About() {
             <li>
               <strong>Browser tests</strong> in Playwright open the app, press
               Play, answer and change settings, on a computer-sized and a
-              phone-sized screen.
+              phone-sized screen. They find buttons and messages by their names
+              and wording, as a screen reader would, so restyling a page doesn't
+              break them.
             </li>
             <li>
               <strong>Consistent code.</strong> ESLint, Prettier and the

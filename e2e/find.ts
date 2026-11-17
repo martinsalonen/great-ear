@@ -67,10 +67,10 @@ export function announcements(page: Page): Locator {
 }
 
 /**
- * The ladder bar, the row of bars showing progress through a level. It's
- * hidden from screen readers on purpose, as the step line says the same in
- * words, so the steps and drills in it, and whether they're open or
- * current, are found by their classes (decided on #194).
+ * The ladder bar, the row of bars showing progress through a level, found
+ * by its test id. It's hidden from screen readers on purpose, as the step
+ * line says the same in words, so the steps and drills in it, and whether
+ * they're open or current, are found by their classes (decided on #194).
  */
 export function ladderBar(page: Page): Locator {
   return page.getByTestId("ladder-bar");
