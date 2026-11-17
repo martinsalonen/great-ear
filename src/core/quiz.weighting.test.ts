@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IntervalName } from "./intervals";
+import { intervalQuestion, rootNote, type IntervalName } from "./intervals";
 import {
   NEWEST_ANSWERS,
   NEWEST_SHARE,
@@ -22,6 +22,19 @@ import { fromSaved, toSaved } from "./saved";
 import { recordInHistory, type History } from "./weighting";
 
 const fixed = (value: number) => () => value;
+
+/**
+ * The quiz, now asking `interval` from its key's root, the way it was
+ * asking. Set directly, so a test doesn't depend on which random number
+ * gives which interval (#192).
+ */
+function asking(state: QuizState, interval: IntervalName): QuizState {
+  const { direction } = state.question;
+  return {
+    ...state,
+    question: intervalQuestion(rootNote(state.key), interval, direction, true),
+  };
+}
 
 /** A repeatable stand-in for Math.random (a linear congruential generator). */
 function seeded(seed: number): () => number {
@@ -61,10 +74,10 @@ function missed(
 
 describe("answers are remembered for weighting", () => {
   it("records what was picked, per direction, right or wrong", () => {
-    let state = startQuiz(fixed(0)); // Major 2nd, ascending
+    let state = asking(startQuiz(fixed(0)), "2M");
     state = answerQuestion(state, "3M");
     expect(state.history).toEqual({ ascending: { "2M": ["3M"] } });
-    state = answerQuestion(nextQuestion(state, fixed(0.5)), "5P");
+    state = answerQuestion(asking(nextQuestion(state, fixed(0.5)), "5P"), "5P");
     expect(state.history.ascending?.["5P"]).toEqual(["5P"]);
   });
 

@@ -30,6 +30,7 @@ import {
   statLabel,
   switchDegrees,
   tonicNote,
+  VOICINGS,
   type Degree,
   type DegreeScale,
 } from "./degrees";
@@ -174,11 +175,17 @@ describe("degreeQuestion", () => {
     }
   });
 
-  it("picks the cadence's voicing at random", () => {
-    const voicings = [0, 0.5, 0.99].map(
-      (value) => degreeQuestion("C", [2, 4], sequence(0, value)).voicing,
+  it("picks the cadence's voicing at random, each as often", () => {
+    // Every pair of three evenly spread numbers, taken in turn: each voicing
+    // gets its share whichever draw picks it, and whichever number gives
+    // which (#192).
+    const spread = [1 / 6, 3 / 6, 5 / 6];
+    const voicings = spread.flatMap((first) =>
+      spread.map(
+        (then) => degreeQuestion("C", [2, 4], sequence(first, then)).voicing,
+      ),
     );
-    expect(voicings).toEqual([0, 1, 2]);
+    expect(voicings.sort()).toEqual(VOICINGS.flatMap((v) => [v, v, v]));
   });
 
   it("doesn't ask the previous degree straight away, from three or more", () => {

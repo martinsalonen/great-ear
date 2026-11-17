@@ -16,6 +16,8 @@ import {
   qualityIntervals,
   questionNotes,
   type ChordGroup,
+  type ChordQuality,
+  type ChordSound,
 } from "./chords";
 import { TONICS } from "./intervals";
 
@@ -106,27 +108,29 @@ describe("placement (#161's review)", () => {
 
 describe("chordQuestion", () => {
   it("picks root position, or an inversion when any is allowed", () => {
-    const root = chordQuestion("C", 3, ["M", "m"], "together", [0], fixed(0.9));
-    expect(root.inversion).toBe(0);
-    const any = chordQuestion(
-      "C",
-      3,
-      ["M", "m"],
-      "together",
-      [0, 1, 2, 3],
-      fixed(0.9),
-    );
-    expect(any.inversion).toBe(2);
-    const sevenths = chordQuestion(
-      "C",
-      3,
-      ["maj7", "m7"],
-      "broken",
-      [0, 1, 2, 3],
-      fixed(0.9),
-    );
-    expect(sevenths.inversion).toBe(3);
-    expect(sevenths.sound).toBe("broken");
+    // Twelve evenly spread numbers: each allowed inversion gets its share,
+    // whichever number gives which (#192).
+    const spread = Array.from({ length: 12 }, (_, i) => (i + 0.5) / 12);
+    const asked = (
+      qualities: readonly ChordQuality[],
+      sound: ChordSound,
+      inversions: readonly number[],
+    ) =>
+      spread.map((value) =>
+        chordQuestion("C", 3, qualities, sound, inversions, fixed(value)),
+      );
+    const root = asked(["M", "m"], "together", [0]);
+    expect(root.map(({ inversion }) => inversion)).toEqual(Array(12).fill(0));
+    // A triad has no 3rd inversion.
+    const any = asked(["M", "m"], "together", [0, 1, 2, 3]);
+    expect(any.map(({ inversion }) => inversion).sort()).toEqual([
+      0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+    ]);
+    const sevenths = asked(["maj7", "m7"], "broken", [0, 1, 2, 3]);
+    expect(sevenths.map(({ inversion }) => inversion).sort()).toEqual([
+      0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3,
+    ]);
+    for (const question of sevenths) expect(question.sound).toBe("broken");
   });
 
   it("doesn't ask the same quality twice running, from three or more", () => {

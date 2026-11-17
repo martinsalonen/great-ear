@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_KEY } from "./intervals";
+import { DEFAULT_KEY, SCALE_INTERVALS, intervalQuestion } from "./intervals";
 import {
   answerQuestion,
   changeIntervals,
@@ -18,10 +18,10 @@ import { SAVED_VERSION, fromSaved, toSaved, type SavedQuiz } from "./saved";
 
 const fixed = (value: number) => () => value;
 
-/** A quiz with every setting changed from its default, and one answer. */
+/** A quiz with every setting changed from its default, and one right answer. */
 function practised() {
-  let state = startQuiz(fixed(1 / 7), "descending", { root: "F#", octave: 2 });
-  state = answerQuestion(state, "3M");
+  let state = startQuiz(fixed(0), "descending", { root: "F#", octave: 2 });
+  state = answerQuestion(state, state.question.interval);
   state = changeScale(state, "dorian", fixed(0));
   state = changeSound(state, "harmonic", fixed(0));
   return changeRotation(state, { root: 5, octave: 10 });
@@ -54,16 +54,19 @@ describe("toSaved and fromSaved", () => {
 
   it("start with a fresh question from the saved settings", () => {
     const restored = fromSaved(throughStorage(toSaved(practised())), fixed(0));
-    // Dorian's smallest interval, played together, from F♯2.
-    expect(restored?.question).toEqual({
-      root: "F#2",
-      top: "G#2",
-      interval: "2M",
-      direction: "harmonic",
-    });
-    expect(restored?.lastResult).toBeNull();
-    expect(restored?.autoChange).toBeNull();
-    expect(restored?.askedInRoot).toBe(1);
+    if (!restored) throw new Error("the save wasn't restored");
+    // One of Dorian's intervals, played together, from F♯2, its notes named
+    // plainly as the quiz names them.
+    const { question } = restored;
+    expect(SCALE_INTERVALS.dorian.map(({ name }) => name)).toContain(
+      question.interval,
+    );
+    expect(question).toEqual(
+      intervalQuestion("F#2", question.interval, "harmonic", true),
+    );
+    expect(restored.lastResult).toBeNull();
+    expect(restored.autoChange).toBeNull();
+    expect(restored.askedInRoot).toBe(1);
   });
 
   it("ignore anything that isn't a save of this version", () => {

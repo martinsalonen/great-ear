@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Note } from "tonal";
+import { Interval, Note } from "tonal";
 import {
   ALL_INTERVALS,
   DEFAULT_KEY,
@@ -17,9 +17,36 @@ import {
   pickDirection,
   pickOther,
   rootNote,
+  type IntervalName,
 } from "./intervals";
 
 const fixed = (value: number) => () => value;
+
+/**
+ * What `pick` gives once with each of `count` numbers spread evenly over
+ * [0, 1), each in the middle of its share. Every choice gets as many picks
+ * as its share of the odds, however the picker lays its choices out, so
+ * tests can check what is picked, and how often, without knowing which
+ * number gives which choice (#192). This assumes a pick turns one number
+ * into one choice, by cutting [0, 1) into a slice per choice; a picker
+ * that drew again on a repeat would loop forever on the fixed number.
+ */
+function pickEvenly<T>(count: number, pick: (random: () => number) => T): T[] {
+  return Array.from({ length: count }, (_, i) =>
+    pick(fixed((i + 0.5) / count)),
+  );
+}
+
+/** Checks that `picked` holds each of `expected` equally often, and nothing else. */
+function expectEven<T>(picked: readonly T[], expected: readonly T[]): void {
+  const counts = new Map<T, number>();
+  for (const item of picked) counts.set(item, (counts.get(item) ?? 0) + 1);
+  expect(new Set(counts.keys())).toEqual(new Set(expected));
+  expect(new Set(counts.values()).size).toBe(1);
+}
+
+const names = (intervals: readonly { name: IntervalName }[]) =>
+  intervals.map(({ name }) => name);
 
 describe("INTERVALS", () => {
   it("covers C major from C4 up to the octave, in order", () => {
@@ -42,15 +69,16 @@ describe("createQuestion", () => {
   });
 
   it.each([
-    [0 / 7, "2M", "D4"],
-    [1 / 7, "3M", "E4"],
-    [2 / 7, "4P", "F4"],
-    [3 / 7, "5P", "G4"],
-    [4 / 7, "6M", "A4"],
-    [5 / 7, "7M", "B4"],
-    [6 / 7, "8P", "C5"],
-  ])("random() = %f picks %s, whose top note is %s", (value, interval, top) => {
-    expect(createQuestion(fixed(value))).toEqual({
+    ["2M", "D4"],
+    ["3M", "E4"],
+    ["4P", "F4"],
+    ["5P", "G4"],
+    ["6M", "A4"],
+    ["7M", "B4"],
+    ["8P", "C5"],
+  ])("can ask %s, whose top note is %s", (interval, top) => {
+    const asked = pickEvenly(7, (random) => createQuestion(random));
+    expect(asked).toContainEqual({
       root: "C4",
       top,
       interval,
@@ -58,19 +86,30 @@ describe("createQuestion", () => {
     });
   });
 
-  it("picks the last interval for values just below 1", () => {
-    expect(createQuestion(fixed(0.999999)).interval).toBe("8P");
+  it("asks each interval equally often", () => {
+    expectEven(
+      pickEvenly(70, (random) => createQuestion(random).interval),
+      names(INTERVALS),
+    );
+  });
+
+  it("still picks an interval it may ask for values just below 1", () => {
+    for (const value of [0.999999, 1 - 2 ** -53]) {
+      for (const previous of [undefined, ...names(INTERVALS)]) {
+        const { interval } = createQuestion(fixed(value), previous);
+        expect(names(INTERVALS)).toContain(interval);
+        expect(interval).not.toBe(previous);
+      }
+    }
   });
 
   it("never picks the previous interval again", () => {
-    // With 2M excluded, the six choices start at 3M.
-    expect(createQuestion(fixed(0), "2M").interval).toBe("3M");
-    // With 8P excluded, the last choice is 7M.
-    expect(createQuestion(fixed(0.999999), "8P").interval).toBe("7M");
-    for (const { name } of INTERVALS) {
-      for (let i = 0; i < 6; i++) {
-        expect(createQuestion(fixed(i / 6), name).interval).not.toBe(name);
-      }
+    // Each of the other six is as likely as before.
+    for (const name of names(INTERVALS)) {
+      expectEven(
+        pickEvenly(60, (random) => createQuestion(random, name).interval),
+        names(INTERVALS).filter((other) => other !== name),
+      );
     }
   });
 
@@ -78,16 +117,28 @@ describe("createQuestion", () => {
     const [, , , M3, , , P5, , , , , P8] = ALL_INTERVALS;
     const three = [M3, P5, P8];
     // 3M was asked last: the other two are left.
-    expect(createQuestion(fixed(0), "3M", "ascending", "C4", three)).toEqual({
+    const fromThree = pickEvenly(20, (random) =>
+      createQuestion(random, "3M", "ascending", "C4", three),
+    );
+    expectEven(
+      fromThree.map((question) => question.interval),
+      ["5P", "8P"],
+    );
+    expect(fromThree).toContainEqual({
       root: "C4",
       top: "G4",
       interval: "5P",
       direction: "ascending",
     });
     // With two, the last one can come again.
-    expect(
-      createQuestion(fixed(0), "3M", "ascending", "C4", [M3, P5]).interval,
-    ).toBe("3M");
+    expectEven(
+      pickEvenly(
+        20,
+        (random) =>
+          createQuestion(random, "3M", "ascending", "C4", [M3, P5]).interval,
+      ),
+      ["3M", "5P"],
+    );
   });
 
   it("rejects random values outside [0, 1)", () => {
@@ -106,16 +157,31 @@ describe("createQuestion", () => {
 
 describe("createQuestion with a direction", () => {
   it("keeps the same notes and marks the direction", () => {
-    expect(createQuestion(fixed(1 / 7), undefined, "descending")).toEqual({
+    const asked = pickEvenly(7, (random) =>
+      createQuestion(random, undefined, "descending"),
+    );
+    expect(asked).toContainEqual({
       root: "C4",
       top: "E4",
       interval: "3M",
       direction: "descending",
     });
+    for (const question of asked) {
+      expect(question).toEqual({
+        ...intervalQuestion("C4", question.interval, "ascending"),
+        direction: "descending",
+      });
+    }
   });
 
   it("excludes the previous interval in either direction", () => {
-    expect(createQuestion(fixed(0), "2M", "descending").interval).toBe("3M");
+    expectEven(
+      pickEvenly(
+        60,
+        (random) => createQuestion(random, "2M", "descending").interval,
+      ),
+      names(INTERVALS).filter((name) => name !== "2M"),
+    );
   });
 });
 
@@ -161,12 +227,15 @@ describe("keys", () => {
 
 describe("createQuestion in another key", () => {
   it.each([
-    ["G3", "3M", 1 / 7, "B3"],
-    ["F#4", "7M", 5 / 7, "E#5"],
-    ["Bb2", "4P", 2 / 7, "Eb3"],
-    ["Db4", "8P", 6 / 7, "Db5"],
-  ])("from %s, %s is spelled for the key", (root, interval, value, top) => {
-    expect(createQuestion(fixed(value), undefined, "ascending", root)).toEqual({
+    ["G3", "3M", "B3"],
+    ["F#4", "7M", "E#5"],
+    ["Bb2", "4P", "Eb3"],
+    ["Db4", "8P", "Db5"],
+  ])("from %s, %s is spelled for the key", (root, interval, top) => {
+    const asked = pickEvenly(7, (random) =>
+      createQuestion(random, undefined, "ascending", root),
+    );
+    expect(asked).toContainEqual({
       root,
       top,
       interval,
@@ -176,15 +245,19 @@ describe("createQuestion in another key", () => {
 
   it("keeps the interval in semitones in every key", () => {
     for (const tonic of TONICS) {
-      const question = createQuestion(
-        fixed(1 / 7), // 3M
-        undefined,
-        "descending",
-        rootNote({ root: tonic, octave: 3 }),
+      const asked = pickEvenly(7, (random) =>
+        createQuestion(
+          random,
+          undefined,
+          "descending",
+          rootNote({ root: tonic, octave: 3 }),
+        ),
       );
-      const semitones =
-        (Note.midi(question.top) ?? NaN) - (Note.midi(question.root) ?? NaN);
-      expect(semitones).toBe(4);
+      for (const question of asked) {
+        const semitones =
+          (Note.midi(question.top) ?? NaN) - (Note.midi(question.root) ?? NaN);
+        expect(semitones).toBe(Interval.semitones(question.interval));
+      }
     }
   });
 
@@ -204,12 +277,16 @@ describe("pickDirection", () => {
     expect(pickDirection("descending", never)).toBe("descending");
   });
 
-  it("splits both directions at one half", () => {
+  it("goes each way half the time with both directions", () => {
     expect(DIRECTIONS).toEqual(["ascending", "descending"]);
-    expect(pickDirection("both", fixed(0))).toBe("ascending");
-    expect(pickDirection("both", fixed(0.499999))).toBe("ascending");
-    expect(pickDirection("both", fixed(0.5))).toBe("descending");
-    expect(pickDirection("both", fixed(0.999999))).toBe("descending");
+    expectEven(
+      pickEvenly(100, (random) => pickDirection("both", random)),
+      DIRECTIONS,
+    );
+    // Values at either end of [0, 1) still give a direction.
+    for (const value of [0, 0.999999, 1 - 2 ** -53]) {
+      expect(DIRECTIONS).toContain(pickDirection("both", fixed(value)));
+    }
   });
 
   it("rejects random values outside [0, 1)", () => {
@@ -264,23 +341,31 @@ describe("minor scale", () => {
   });
 
   it.each([
-    ["A3", 1 / 7, "3m", "C4"],
-    ["C#4", 4 / 7, "6m", "A4"],
-    ["G#2", 5 / 7, "7m", "F#3"],
-    ["Eb3", 4 / 7, "6m", "Cb4"],
-  ])(
-    "from %s, picks %s and spells %s for the key",
-    (root, value, interval, top) => {
-      expect(
-        createQuestion(fixed(value), undefined, "ascending", root, "minor"),
-      ).toEqual({ root, top, interval, direction: "ascending" });
-    },
-  );
+    ["A3", "3m", "C4"],
+    ["C#4", "6m", "A4"],
+    ["G#2", "7m", "F#3"],
+    ["Eb3", "6m", "Cb4"],
+  ])("from %s, spells %s as %s for the key", (root, interval, top) => {
+    const asked = pickEvenly(7, (random) =>
+      createQuestion(random, undefined, "ascending", root, "minor"),
+    );
+    expect(asked).toContainEqual({
+      root,
+      top,
+      interval,
+      direction: "ascending",
+    });
+  });
 
   it("never picks the previous interval in minor either", () => {
-    expect(
-      createQuestion(fixed(0), "2M", "ascending", "A3", "minor").interval,
-    ).toBe("3m");
+    expectEven(
+      pickEvenly(
+        60,
+        (random) =>
+          createQuestion(random, "2M", "ascending", "A3", "minor").interval,
+      ),
+      names(MINOR_INTERVALS).filter((name) => name !== "2M"),
+    );
   });
 });
 
@@ -293,13 +378,11 @@ describe("pickOther", () => {
     }
   });
 
-  it("can pick every other item", () => {
-    const picked = new Set(
-      [0, 1 / 11, 5 / 11, 10 / 11].map((value) =>
-        pickOther(TONICS, "C", fixed(value)),
-      ),
+  it("can pick every other item, each as often", () => {
+    expectEven(
+      pickEvenly(110, (random) => pickOther(TONICS, "C", random)),
+      TONICS.filter((tonic) => tonic !== "C"),
     );
-    expect(picked).toEqual(new Set(["Db", "D", "F#", "B"]));
   });
 
   it("rejects random values outside [0, 1), and a list with nothing else", () => {
@@ -382,14 +465,28 @@ describe("scale groups", () => {
   });
 
   it("picks from the group it's given", () => {
-    const blues = (value: number) =>
-      createQuestion(fixed(value), undefined, "ascending", "C4", "blues");
-    expect(blues(0).interval).toBe("3m");
-    expect(blues(0.999999).interval).toBe("8P");
-    const chromatic = (value: number) =>
-      createQuestion(fixed(value), undefined, "ascending", "C4", "chromatic");
-    expect(chromatic(0)).toMatchObject({ interval: "2m", top: "Db4" });
-    expect(chromatic(5 / 12)).toMatchObject({ interval: "4A", top: "F#4" });
+    expectEven(
+      pickEvenly(
+        60,
+        (random) =>
+          createQuestion(random, undefined, "ascending", "C4", "blues")
+            .interval,
+      ),
+      names(SCALE_INTERVALS.blues),
+    );
+    const chromatic = pickEvenly(120, (random) =>
+      createQuestion(random, undefined, "ascending", "C4", "chromatic"),
+    );
+    expectEven(
+      chromatic.map((question) => question.interval),
+      names(ALL_INTERVALS),
+    );
+    expect(chromatic).toContainEqual(
+      expect.objectContaining({ interval: "2m", top: "Db4" }),
+    );
+    expect(chromatic).toContainEqual(
+      expect.objectContaining({ interval: "4A", top: "F#4" }),
+    );
   });
 });
 
@@ -411,13 +508,18 @@ describe("plain spelling, with no key", () => {
 
   it("is off unless asked for, so a key's strict spelling is still there", () => {
     expect(intervalQuestion("F#3", "7M", "ascending").top).toBe("E#4");
-    expect(
-      createQuestion(fixed(5 / 7), undefined, "ascending", "F#3").top,
-    ).toBe("E#4");
-    expect(
-      createQuestion(fixed(5 / 7), undefined, "ascending", "F#3", "major", true)
-        .top,
-    ).toBe("F4");
+    const strict = pickEvenly(7, (random) =>
+      createQuestion(random, undefined, "ascending", "F#3"),
+    );
+    expect(strict).toContainEqual(
+      expect.objectContaining({ interval: "7M", top: "E#4" }),
+    );
+    const plain = pickEvenly(7, (random) =>
+      createQuestion(random, undefined, "ascending", "F#3", "major", true),
+    );
+    expect(plain).toContainEqual(
+      expect.objectContaining({ interval: "7M", top: "F4" }),
+    );
   });
 
   it("gives every root and group readable names, within the samples' range", () => {
@@ -463,22 +565,23 @@ describe("createQuestion with weights", () => {
   });
 
   it("gives each interval a share of the draw as big as its weight", () => {
-    // The 4th weighs 3 and the 5th 1: draws below 3/4 pick the 4th.
+    // The 4th weighs 3 and the 5th 1: the 4th gets three picks in four.
     const weight = (name: string) => (name === "4P" ? 3 : 1);
-    const pick = (value: number) =>
-      createQuestion(
-        fixed(value),
-        undefined,
-        "ascending",
-        undefined,
-        two,
-        false,
-        weight,
-      ).interval;
-    expect(pick(0)).toBe("4P");
-    expect(pick(0.74)).toBe("4P");
-    expect(pick(0.76)).toBe("5P");
-    expect(pick(0.99)).toBe("5P");
+    const picked = pickEvenly(
+      400,
+      (random) =>
+        createQuestion(
+          random,
+          undefined,
+          "ascending",
+          undefined,
+          two,
+          false,
+          weight,
+        ).interval,
+    );
+    expect(picked.filter((name) => name === "4P")).toHaveLength(300);
+    expect(picked.filter((name) => name === "5P")).toHaveLength(100);
   });
 
   it("never picks an interval weighing nothing", () => {
