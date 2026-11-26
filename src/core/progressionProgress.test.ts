@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { NEWEST_ANSWERS } from "./progress";
+import { NEWEST_ANSWERS, scored } from "./progress";
 import {
   PROGRESSION_LEVELS,
+  PROGRESSION_WRONG_POINTS,
   TO_MOVE_ON,
   atProgressionPlace,
   chordsAt,
@@ -176,7 +177,7 @@ describe("moving on", () => {
     expect(result.progress).toEqual(goToProgressionStep("major", 2, 1));
   });
 
-  it("scores each chord: +1 right, −3 wrong, within 0 and 24", () => {
+  it("scores each chord: +1 right, −2 wrong, within 0 and 24 (#170)", () => {
     const start = goToProgressionStep("major", 1);
     const { progress } = recordProgressionAnswers("major", start, [
       right("IV"),
@@ -188,7 +189,17 @@ describe("moving on", () => {
       right("IV"),
       { asked: "V", chosen: "IV" },
     ]);
-    expect(more.progress.points).toBe(3);
+    expect(more.progress.points).toBe(4);
+    const floor = recordProgressionAnswers("major", { ...start, points: 1 }, [
+      { asked: "V", chosen: "IV" },
+    ]);
+    expect(floor.progress.points).toBe(0);
+  });
+
+  it("takes fewer points for a wrong chord than the other courses take for a wrong answer (#170)", () => {
+    expect(PROGRESSION_WRONG_POINTS).toBe(2);
+    // The other courses keep 3: from 5, one wrong answer leaves 2.
+    expect(scored(5, false)).toBe(2);
   });
 
   it("takes one off a new chord's count when it's chosen wrongly", () => {

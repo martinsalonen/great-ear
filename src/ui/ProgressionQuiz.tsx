@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { NEWEST_ANSWERS, RIGHT_POINTS, WRONG_POINTS } from "../core/progress";
+import { NEWEST_ANSWERS, RIGHT_POINTS } from "../core/progress";
 import {
   PROGRESSION_DRILLS,
   PROGRESSION_LEVELS,
+  PROGRESSION_WRONG_POINTS,
   TO_MOVE_ON,
   drillsAt,
   finalProgressionPlace,
@@ -435,7 +436,7 @@ export function ProgressionQuiz() {
           disabled={busy}
           hint={
             quiz.progressive
-              ? `Starts in major keys with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each new chord needs ${NEWEST_ANSWERS} right in each. Levels: Major, then Minor.`
+              ? `Starts in major keys with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${PROGRESSION_WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each new chord needs ${NEWEST_ANSWERS} right in each. Levels: Major, then Minor.`
               : undefined
           }
         />

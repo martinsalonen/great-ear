@@ -1,4 +1,4 @@
-import { NEWEST_ANSWERS, RIGHT_POINTS, WRONG_POINTS } from "./progress";
+import { NEWEST_ANSWERS, RIGHT_POINTS } from "./progress";
 import {
   MODES,
   MODE_NUMERALS,
@@ -13,8 +13,9 @@ import type { Rotation } from "./quiz";
  * Progressive practice for chord progressions (#164, #167): two levels,
  * Major then Minor, each adding one chord a step, each step drilled from
  * short progressions in one key to longer ones in a new key every
- * question. The points rule is the other courses' (+1 right, −3 wrong),
- * with a higher target, as each question has several answers.
+ * question. Points work as in the other courses, with a higher target and
+ * a smaller penalty, as each question has several answers (+1 right, −2
+ * wrong; see PROGRESSION_WRONG_POINTS).
  */
 
 /** The levels, one after the other: a level is a key's mode. */
@@ -48,6 +49,15 @@ export function finalProgressionStep(level: Mode): number {
  * has 2 to 4 answers here (#164's review).
  */
 export const TO_MOVE_ON = 24;
+
+/**
+ * Points a wrong chord takes off (#170): 2, where the other courses take 3
+ * (WRONG_POINTS, progress.ts). Points then rise once more than 2 chords in
+ * 3 are right, at every question length, rather than 3 in 4; at 4 in 5
+ * right a drill takes about half as many questions. It is only this
+ * course's because only here does a question have several answers.
+ */
+export const PROGRESSION_WRONG_POINTS = 2;
 
 /** A drill's rules. */
 export interface ProgressionDrill {
@@ -345,7 +355,7 @@ export interface ChordAnswer {
 
 /**
  * Adds a question's answers, one per chord after the given home chord.
- * Each right one is a point and each wrong one takes 3 off; a new chord's
+ * Each right one is a point and each wrong one takes 2 off; a new chord's
  * right answers count towards its 5, and choosing it when it was another
  * takes one off (#164's review), so calling every minor chord ii doesn't
  * pass. Passing the drill moves to the next; after the step's last, to
@@ -370,7 +380,10 @@ export function recordProgressionAnswers(
   for (const { asked, chosen } of answers) {
     const correct = asked === chosen;
     points = Math.min(
-      Math.max(0, points + (correct ? RIGHT_POINTS : -WRONG_POINTS)),
+      Math.max(
+        0,
+        points + (correct ? RIGHT_POINTS : -PROGRESSION_WRONG_POINTS),
+      ),
       TO_MOVE_ON,
     );
     if (correct && fresh.includes(asked)) {

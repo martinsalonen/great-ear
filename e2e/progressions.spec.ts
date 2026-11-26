@@ -252,6 +252,15 @@ test("practises minor keys, with their own chords and stats", async ({
   );
 });
 
+test("says a wrong chord takes 2 points off, not 3 (#170)", async ({
+  page,
+}) => {
+  await page.goto("/#/progressions");
+  await expect(
+    page.getByText(/1 for each chord named right, minus 2 for each wrong one/),
+  ).toBeVisible();
+});
+
 test("the given home chord can be heard before answering", async ({ page }) => {
   await page.goto("/#/progressions");
   await page.getByRole("button", { name: /^Chord 1: I, major one/ }).click();
