@@ -67,13 +67,15 @@ describe("publicChanges", () => {
 
   it("drops titles naming infrastructure or secrets, in any release", () => {
     for (const subject of [
-      // A real title that got through the first, narrower list.
+      // Like a real title that got through the first, narrower list.
       "chore: let the dev server answer to test.marsal.io and devbox.marsal.io (#89)",
       "chore: open the app at devbox.local",
       "docs: a page at charts.marsal.io",
       // Under the public address, which the rule for other names skips.
       "chore: a test copy at test.ear.marsal.io",
       "docs: production at ear.marsal.io, staging at app-stg.marsal.io",
+      // A staging name without its domain.
+      "docs: what app-stg is for",
       "chore: open 10.20.0.0/24 to the dev server",
       "docs: copy deploy.sh to the NAS",
       "chore: add runners 5 and 6",

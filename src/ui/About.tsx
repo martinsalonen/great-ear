@@ -580,7 +580,8 @@ export function About() {
             <li>
               <strong>No secrets in code.</strong> Every change is scanned with
               gitleaks for leaked passwords and keys, and code under review
-              never gets access to any.
+              never gets access to any. Settings that belong to one machine stay
+              out of the code and the build.
             </li>
             <li>
               <strong>Few libraries, chosen with care.</strong> Each one is

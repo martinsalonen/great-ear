@@ -5,3 +5,5 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 public/metrics.json
+.env.local
+.env.*.local
