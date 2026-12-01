@@ -21,11 +21,11 @@ import { pathToFileURL } from "node:url";
  */
 export const ACCEPTED = [
   {
-    id: "GHSA-fc5q-39xc-vjpf",
-    accepted: "2026-11-17",
+    id: "GHSA-ghv9-86vm-4v8m",
+    accepted: "2026-12-01",
     reason:
-      "picomatch ReDoS with no fixed release yet; only in the build and test " +
-      "tools (vite, vitest), with patterns from the repo's own config",
+      "cross-spawn command injection on Windows only; here only through " +
+      "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
   },
 ];
 
