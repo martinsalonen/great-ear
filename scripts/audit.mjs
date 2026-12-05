@@ -27,6 +27,20 @@ export const ACCEPTED = [
       "cross-spawn command injection on Windows only; here only through " +
       "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
   },
+  {
+    id: "GHSA-m6qr-m48x-3xhh",
+    accepted: "2026-12-05",
+    reason:
+      "cross-spawn argument injection on Windows only; here only through " +
+      "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
+  },
+  {
+    id: "GHSA-w3gc-668g-rf8f",
+    accepted: "2026-12-05",
+    reason:
+      "cross-spawn command injection on Windows only; here only through " +
+      "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
+  },
 ];
 
 const BLOCKING = new Set(["high", "critical"]);
