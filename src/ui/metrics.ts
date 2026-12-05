@@ -10,7 +10,6 @@ export interface Metrics {
   commits?: number;
   pullRequests?: number;
   releases?: number;
-  claudeShare?: number;
   claudeIssues?: number;
   unitTests?: number;
   browserTests?: number;
@@ -33,7 +32,6 @@ const NUMBERS = [
   "commits",
   "pullRequests",
   "releases",
-  "claudeShare",
   "claudeIssues",
   "unitTests",
   "browserTests",
@@ -153,9 +151,6 @@ export function metricsRows(m: Metrics): MetricsRow[] {
     {
       label: "Teamwork",
       lines: [
-        m.claudeShare === undefined
-          ? undefined
-          : `${m.claudeShare}% of commits co-written by Claude`,
         m.claudeIssues === undefined
           ? undefined
           : `${count(m.claudeIssues, "issue", "issues")} planned with @claude`,

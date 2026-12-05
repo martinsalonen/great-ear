@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { metricsAsOf, metricsRows, parseMetrics } from "./metrics";
 
-/** What scripts/metrics.mjs printed on 8 Nov 2026. */
+/**
+ * What scripts/metrics.mjs printed on 8 Nov 2026, without `claudeShare`,
+ * which it no longer works out.
+ */
 const sample = {
   version: 1,
   generated: "2026-11-08T22:47:21.113Z",
   firstCommit: "2026-11-06T14:36:21+02:00",
   commits: 61,
   releases: 8,
-  claudeShare: 97,
   pullRequests: 61,
   claudeIssues: 4,
   requiredChecks: 7,
@@ -47,6 +49,12 @@ describe("parseMetrics", () => {
     ).toEqual({ commits: 10 });
   });
 
+  it("drops Claude's share, which older builds' files still have", () => {
+    expect(parseMetrics({ commits: 61, claudeShare: 97 })).toEqual({
+      commits: 61,
+    });
+  });
+
   it("returns null without any numbers", () => {
     expect(parseMetrics(undefined)).toBeNull();
     expect(parseMetrics("text")).toBeNull();
@@ -65,10 +73,7 @@ describe("metricsRows", () => {
       },
       {
         label: "Teamwork",
-        lines: [
-          "97% of commits co-written by Claude",
-          "4 issues planned with @claude",
-        ],
+        lines: ["4 issues planned with @claude"],
       },
       {
         label: "Quality",

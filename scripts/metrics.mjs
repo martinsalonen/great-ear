@@ -176,24 +176,6 @@ metrics.releases = await attempt(
       .filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag)).length,
 );
 
-// Commits Claude wrote or co-wrote: by Claude on GitHub, or with a
-// "Co-Authored-By: Claude …" line from a local session.
-metrics.claudeShare = await attempt("Claude's share", () => {
-  const commits = run("git", ["log", "--format=%an%x00%B%x1e"])
-    .split("\x1e")
-    .map((text) => text.trim())
-    .filter(Boolean);
-  const byClaude = commits.filter((commit) => {
-    const [author, body] = commit.split("\0");
-    return (
-      /claude/i.test(author ?? "") ||
-      /co-authored-by:\s*claude/i.test(body ?? "")
-    );
-  });
-  if (commits.length === 0) return null;
-  return Math.round((byClaude.length / commits.length) * 100);
-});
-
 // The numbers from GitHub's API, requested together rather than one after
 // another: each request mostly waits on the network.
 const [pullRequests, claudeIssues, requiredChecks, ciMinutes, cdMinutes] =

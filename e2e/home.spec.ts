@@ -136,6 +136,7 @@ test("shows the project in numbers, when the build has them", async ({
         commits: 61,
         unitTests: 124,
         browserTests: 14,
+        // From an older build: the page no longer shows it.
         claudeShare: 97,
       },
     }),
@@ -147,9 +148,7 @@ test("shows the project in numbers, when the build has them", async ({
   await expect(
     page.getByText("124 unit tests · 14 browser tests"),
   ).toBeVisible();
-  await expect(
-    page.getByText("97% of commits co-written by Claude"),
-  ).toBeVisible();
+  await expect(page.getByText(/co-written by Claude/)).toHaveCount(0);
 });
 
 test("says where the numbers come from, without them", async ({ page }) => {
