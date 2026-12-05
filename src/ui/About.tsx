@@ -608,7 +608,7 @@ export function About() {
               afterwards. So far:
               <ul>
                 <li>
-                  A script run by the AI handed a personal access token to the
+                  A script run by the AI handed a personal GitHub token to the
                   build tools it started. A side agent watching the session
                   caught it. Within minutes, the script was changed to remove
                   the token first, and the token was revoked.
