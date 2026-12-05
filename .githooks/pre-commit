@@ -1,9 +1,9 @@
 #!/bin/sh
 # Stops a commit that contains something that looks like a secret.
 # Turn it on once per clone: git config core.hooksPath .githooks
-# Needs gitleaks on this machine (docs/secrets.md). CI's `secrets` job scans
+# Needs gitleaks on this machine. CI's `secrets` job scans
 # the whole history either way, so skipping here only moves the check later.
 if command -v gitleaks >/dev/null 2>&1; then
   exec gitleaks git --pre-commit --staged --redact --no-banner .
 fi
-echo "pre-commit: gitleaks isn't installed, so staged changes weren't scanned (docs/secrets.md)" >&2
+echo "pre-commit: gitleaks isn't installed, so staged changes weren't scanned" >&2

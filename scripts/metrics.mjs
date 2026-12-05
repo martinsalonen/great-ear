@@ -27,6 +27,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { countDecisions, countIncidents, readLog } from "./logs.mjs";
 // Node runs this TypeScript module as it is, stripping the types.
 import {
   canListChanges,
@@ -330,28 +331,14 @@ metrics.runtimeLibraries = await attempt(
     ).length,
 );
 
-metrics.decisions = await attempt(
-  "decisions",
-  () =>
-    (readFileSync(join("docs", "decisions.md"), "utf8").match(/^## /gm) ?? [])
-      .length,
+// The decision log and the security log (scripts/logs.mjs). A copy of the
+// project without one has no figures for it.
+metrics.decisions = await attempt("decisions", () =>
+  countDecisions(readLog(join("docs", "decisions.md"))),
 );
-
-// The security log (docs/security-incidents.md): one "## YYYY-MM-DD: …"
-// section per incident, each with a "**Status:**" line that starts with
-// "fixed", "near miss" or something else, which counts as still open.
-const incidents = await attempt("security incidents", () => {
-  const log = readFileSync(join("docs", "security-incidents.md"), "utf8");
-  const statuses = log
-    .split(/^## \d{4}-\d{2}-\d{2}:/m)
-    .slice(1)
-    .map((entry) => /\*\*Status:\*\*\s*(.*)/.exec(entry)?.[1]?.trim() ?? "");
-  return {
-    total: statuses.length,
-    nearMisses: statuses.filter((s) => /^near miss/i.test(s)).length,
-    open: statuses.filter((s) => !/^(fixed|near miss)/i.test(s)).length,
-  };
-});
+const incidents = await attempt("security incidents", () =>
+  countIncidents(readLog(join("docs", "security-incidents.md"))),
+);
 metrics.securityIncidents = incidents?.total ?? null;
 metrics.nearMisses = incidents?.nearMisses ?? null;
 metrics.openIncidents = incidents?.open ?? null;
