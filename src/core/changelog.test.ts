@@ -34,7 +34,7 @@ describe("isEarlyRelease", () => {
 });
 
 describe("publicChanges", () => {
-  // Real titles from before v0.8.0, the kind the limit is for.
+  // Titles like the real ones from before v0.8.0, the kind the limit is for.
   const early = [
     "feat: interval quiz page with a sampled piano (#11)",
     "fix: stop the note when leaving the quiz page (#60)",
@@ -77,11 +77,15 @@ describe("publicChanges", () => {
       // A staging name without its domain.
       "docs: what app-stg is for",
       "chore: open 10.20.0.0/24 to the dev server",
-      "docs: copy deploy.sh to the NAS",
+      "docs: copy the deploy script to the NAS",
       "chore: add runners 5 and 6",
       "fix: rotate the DNS token",
       "feat: lock down SSH from the VLAN",
       "docs: where the password lives",
+      "docs: a new certificate for the proxy",
+      "chore: new DNS records for the site",
+      "docs: what deploy.sh checks",
+      "docs: how the deploy script works",
       "chore: a firewall rule for the server",
     ]) {
       expect(publicChanges([subject], false), subject).toEqual([]);

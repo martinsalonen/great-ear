@@ -35,9 +35,11 @@ export const EARLY_FIXES_SHOWN: ReadonlySet<string> = new Set([
  * under that one included, such as test.ear.marsal.io), and any .local
  * name, count as internal (a title naming two such hosts got through
  * an earlier, narrower list; docs/security-incidents.md, 2026-11-09).
+ * The rest are generic words, not the names of the products in use, as
+ * this file is published.
  */
 export const INTERNAL =
-  /-stg|\b(?!ear\.marsal\.io\b)[a-z0-9-]+\.marsal\.io|[a-z0-9-]\.ear\.marsal\.io|\.local\b|\b10\.\d+\.\d+|\bnas\b|vlan|\bproxy\b|\bssh\b|runner|credential|secret|token|password|firewall/i;
+  /-stg|\b(?!ear\.marsal\.io\b)[a-z0-9-]+\.marsal\.io|[a-z0-9-]\.ear\.marsal\.io|\.local\b|\b10\.\d+\.\d+|\bnas\b|\bproxy\b|\bdns\b|\bdeploy(\.sh| script)|vlan|\bssh\b|runner|credential|secret|token|password|firewall/i;
 
 /**
  * Whether a list can be built safely from these release tags. Without the
