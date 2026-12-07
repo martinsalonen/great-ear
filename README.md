@@ -2,7 +2,7 @@
 
 An ear-training web app. It plays intervals, chords, notes in a key and chord progressions, and you name what you hear. It keeps stats per item and asks more often about the ones you miss. Try it at **[greatear.app](https://greatear.app)**.
 
-It's a PWA (Progressive Web App): a website you can install like an app, with "Add to Home Screen" on an iPhone or "Install app" in Chrome. There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
+It's a PWA (Progressive Web App): a website you can install like an app, with "Add to Home Screen" on an iPhone or iPad, or "Install app" in Chrome. There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
 
 ## What it trains
 
