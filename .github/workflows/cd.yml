@@ -1,0 +1,204 @@
+name: CD
+
+# Publishes one container image per commit on main to GHCR, tagged
+# sha-<full commit SHA>. Deployment happens elsewhere: a separate, private
+# repository picks up each run's result (the cd-result artifact) and deploys
+# that exact image. Images are never rebuilt, and an image once published
+# is never overwritten.
+
+on:
+  push:
+    branches: [main]
+
+# Nothing by default; each job asks for exactly what it needs.
+permissions: {}
+
+# One publish at a time, in order. Never cancel: every commit on main gets
+# its image. This also means no two runs check and push the same tag at once.
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  # Works out the numbers for the "In numbers" card on "How is this built?"
+  # (scripts/metrics.mjs): git history, test counts, sizes, and from the
+  # GitHub API pull requests, issues, required checks and run times. It's a
+  # job of its own because it runs npm packages: it gets read-only
+  # permissions, and the image job, which can push, only receives the JSON.
+  # The script never fails; if this job does anyway, the image is built
+  # without the numbers and the card says so.
+  metrics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    outputs:
+      json: ${{ steps.metrics.outputs.json }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history and the tags, to count commits and releases.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The numbers are optional, so a failure here never fails the job.
+      - run: npm ci --no-audit --no-fund
+        continue-on-error: true
+
+      - name: Work out the numbers
+        id: metrics
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          json="$(node scripts/metrics.mjs)"
+          echo "json=$json" >> "$GITHUB_OUTPUT"
+          echo "$json"
+
+  image:
+    needs: metrics
+    # Build even if the metrics job failed: the numbers are optional.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+      tag: ${{ steps.publish.outputs.tag }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image's name and source come from the repository running the
+      # build, so the same commit publishes to its own repository's package
+      # wherever it runs. GHCR names must be lowercase.
+      #
+      # DOCKER_CONFIG in the job's temp directory keeps the registry login
+      # out of ~/.docker, so it can't outlive this job.
+      - name: Set names and a job-private Docker config
+        run: |
+          {
+            echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "TAG=sha-$GITHUB_SHA"
+            echo "SOURCE=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "CONTAINER=cd-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/docker-config"
+
+      # Vite copies public/ into the build, so the app serves the numbers as
+      # /metrics.json. Passed through env, never ${{ }} inside the script.
+      - name: Add the numbers for "How is this built?"
+        env:
+          METRICS: ${{ needs.metrics.outputs.json }}
+        run: |
+          if [ -n "$METRICS" ]; then
+            mkdir -p public
+            printf '%s\n' "$METRICS" > public/metrics.json
+          fi
+
+      - name: Build image
+        run: |
+          docker build \
+            --build-arg GIT_SHA="$GITHUB_SHA" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.source="$SOURCE" \
+            --tag "$IMAGE_NAME:$TAG" \
+            .
+
+      # Same smoke test as CI's container job, so a broken image is never pushed.
+      - name: Smoke test image
+        run: |
+          docker run --detach --name "$CONTAINER" --publish 127.0.0.1::8080 "$IMAGE_NAME:$TAG"
+          port="$(docker port "$CONTAINER" 8080/tcp | head -n 1 | sed 's/.*://')"
+          bash scripts/smoke-image.sh "http://127.0.0.1:$port" "$GITHUB_SHA"
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # Never overwrites. If the tag already exists (a re-run of this commit),
+      # the image there is kept and reported, as long as its revision label
+      # names this commit; a rebuild would have a different digest. A tag
+      # holding another commit's image fails the run. Any other registry
+      # error fails too, rather than being taken for "not there yet".
+      - name: Publish image, or keep the one already there
+        id: publish
+        run: |
+          ref="$IMAGE_NAME:$TAG"
+          if out="$(docker manifest inspect "$ref" 2>&1)"; then
+            docker pull --quiet "$ref" > /dev/null
+            revision="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")"
+            if [ "$revision" != "$GITHUB_SHA" ]; then
+              echo "::error::$ref already exists with revision '$revision', not $GITHUB_SHA"
+              exit 1
+            fi
+            pushed=false
+            echo "$ref already exists for this commit: kept, not overwritten"
+          elif grep -qiE 'no such manifest|manifest unknown|name unknown|not found' <<<"$out"; then
+            docker push --quiet "$ref" > /dev/null
+            pushed=true
+          else
+            echo "::error::Couldn't tell whether $ref exists: $out"
+            exit 1
+          fi
+          digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" \
+            | grep -F "$IMAGE_NAME@" | head -n 1 | cut -d@ -f2)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::No digest for $ref"
+            exit 1
+          fi
+          {
+            echo "image=$IMAGE_NAME"
+            echo "tag=$TAG"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+          jq -n \
+            --arg commit "$GITHUB_SHA" \
+            --arg image "$IMAGE_NAME" \
+            --arg tag "$TAG" \
+            --arg digest "$digest" \
+            --argjson pushed "$pushed" \
+            '{commit: $commit, image: $image, tag: $tag, digest: $digest, pushed: $pushed}' \
+            > "$RUNNER_TEMP/cd-result.json"
+          {
+            echo "### Published image"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Image | \`$IMAGE_NAME:$TAG\` |"
+            echo "| Digest | \`$digest\` |"
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Pushed by this run | $pushed |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The machine-readable result, for the deployment repository: which
+      # commit, image and digest this run produced.
+      - name: Save the result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cd-result
+          path: ${{ runner.temp }}/cd-result.json
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Log out and clean up
+        if: ${{ always() }}
+        run: |
+          docker logout ghcr.io > /dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/docker-config"
+          docker rm --force "$CONTAINER" > /dev/null 2>&1 || true
+          docker rmi "$IMAGE_NAME:$TAG" > /dev/null 2>&1 || true

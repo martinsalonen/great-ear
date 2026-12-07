@@ -1,0 +1,208 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# The GITHUB_TOKEN can only read the repo. No job here needs more.
+permissions:
+  contents: read
+
+# One run per branch or PR. A new push to a PR cancels its outdated run;
+# runs on main always finish, so every commit on main gets a result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Job names are the required check names on main.
+# Don't rename them without updating the branch ruleset.
+# All jobs run on GitHub-hosted runners, pinned to an Ubuntu version so a
+# new one only arrives through a reviewed change (docs/decisions.md).
+# Never a self-hosted runner: on a public repository, a pull request from a
+# fork could run code on it.
+#
+# npm ci --no-audit: the audit job checks for advisories with npm audit, so
+# the same request at the end of every install only repeats it, and npm's
+# audit service sometimes takes 40 s or more to answer. --no-fund drops the
+# "looking for funding" message (docs/decisions.md).
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # Each job starts on a fresh machine, so GitHub's npm cache saves
+          # downloading every package again. npm ci checks each one against
+          # package-lock.json's integrity hashes, cached or not.
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+  # Known vulnerabilities and registry signatures of every installed package. Accepted findings are in docs/decisions.md.
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # Each job starts on a fresh machine, so GitHub's npm cache saves
+          # downloading every package again. npm ci checks each one against
+          # package-lock.json's integrity hashes, cached or not.
+          cache: npm
+      # Nothing here runs the packages, so their install scripts are skipped.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Fails on high or critical advisories, in dependencies and dev tools,
+      # apart from those accepted in the script, each with its reason (#188).
+      - run: node scripts/audit.mjs
+      # Checks every installed package against the npm registry's signatures,
+      # which catches a package that was changed after it was published.
+      - run: npm audit signatures
+
+  # Scans the git history of the commit being tested for committed secrets,
+  # with gitleaks' official image, pinned by digest. On a PR
+  # that's main plus the PR's commits. Only HEAD, not --all: an abandoned
+  # branch would otherwise fail every PR. The image gets the checkout
+  # read-only and no network. Findings are redacted in the log.
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the git history with gitleaks
+        run: |
+          docker run --rm --network none \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --log-opts=HEAD --redact --no-banner --verbose
+
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # Each job starts on a fresh machine, so GitHub's npm cache saves
+          # downloading every package again. npm ci checks each one against
+          # package-lock.json's integrity hashes, cached or not.
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test
+      - name: Upload coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # Each job starts on a fresh machine, so GitHub's npm cache saves
+          # downloading every package again. npm ci checks each one against
+          # package-lock.json's integrity hashes, cached or not.
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
+  # Builds its own dist/ instead of waiting for the build job's, so it runs
+  # alongside the other jobs: the build takes seconds, the wait took about
+  # 25 s. Nothing deploys CI's dist/ (cd.yml builds the image), so testing
+  # the build job's copy didn't add anything (docs/decisions.md).
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Playwright's image has Chromium and its system libraries preinstalled.
+    # The tag must match @playwright/test in package-lock.json; the digest
+    # pins the exact image. --user matches the hosted runner account's UID
+    # (1001), so files written to the work directory aren't owned by root.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # GitHub's npm cache, as in the other jobs.
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run e2e
+      - name: Upload Playwright report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  # Builds the production image and smoke-tests it. Doesn't push anything;
+  # publishing happens in cd.yml on main.
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      IMAGE: ear-trainer:ci-${{ github.run_id }}-${{ github.run_attempt }}
+      CONTAINER: ear-trainer-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Dockerfile's Node version matches .nvmrc
+        run: |
+          nvmrc="$(tr -d '[:space:]' < .nvmrc)"
+          dockerfile="$(sed -nE 's/^FROM node:([0-9.]+)-.*/\1/p' Dockerfile)"
+          echo ".nvmrc: $nvmrc, Dockerfile: $dockerfile"
+          if [ "$nvmrc" != "$dockerfile" ]; then
+            echo "::error file=Dockerfile::Node $dockerfile in Dockerfile doesn't match $nvmrc in .nvmrc"
+            exit 1
+          fi
+      - name: Build image
+        run: docker build --build-arg GIT_SHA="$GITHUB_SHA" --tag "$IMAGE" .
+      # Random host port on loopback only, so nothing is reachable from
+      # outside the machine.
+      - name: Start container
+        run: docker run --detach --name "$CONTAINER" --publish 127.0.0.1::8080 "$IMAGE"
+      - name: Smoke test
+        run: |
+          port="$(docker port "$CONTAINER" 8080/tcp | head -n 1 | sed 's/.*://')"
+          bash scripts/smoke-image.sh "http://127.0.0.1:$port" "$GITHUB_SHA"
+      - name: Show container logs
+        if: ${{ failure() }}
+        run: docker logs "$CONTAINER" || true
+      - name: Remove container and image
+        if: ${{ always() }}
+        run: |
+          docker rm --force "$CONTAINER" > /dev/null 2>&1 || true
+          docker rmi "$IMAGE" > /dev/null 2>&1 || true

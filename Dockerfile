@@ -21,7 +21,6 @@ ARG GIT_SHA=unknown
 RUN printf '{"commit":"%s","built":"%s"}\n' "$GIT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > dist/version.json
 
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
-LABEL org.opencontainers.image.source="https://github.com/martinsalonen/great-ear"
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 # Which release and environment the container runs as. The image is built
 # once and promoted, so it can't know its version when built: deploy.sh
