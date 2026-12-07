@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test for a running ear-trainer image.
+# Smoke test for a running Great Ear image.
 #
 # Usage: scripts/smoke-image.sh <base URL> <expected commit SHA>
 # Example: scripts/smoke-image.sh http://127.0.0.1:8080 "$GITHUB_SHA"
