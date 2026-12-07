@@ -98,6 +98,22 @@ describe("publicChanges", () => {
     ).toEqual([{ kind: "docs", text: "Production at ear.marsal.io" }]);
   });
 
+  it("keeps titles naming the site's new address, greatear.app", () => {
+    expect(
+      publicChanges(
+        [
+          "feat: the app has moved to greatear.app; add it to your Home Screen again from there (#250)",
+        ],
+        false,
+      ),
+    ).toEqual([
+      {
+        kind: "feat",
+        text: "The app has moved to greatear.app; add it to your Home Screen again from there",
+      },
+    ]);
+  });
+
   it("skips empty lines", () => {
     expect(publicChanges(["", "  "], false)).toEqual([]);
   });

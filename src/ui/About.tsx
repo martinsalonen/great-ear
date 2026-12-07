@@ -562,9 +562,13 @@ export function About() {
               may start over then. Adding the app to the Home Screen (Share,
               then Add to Home Screen) runs it as an app of its own, which
               WebKit says isn't cleared this way; on an iPhone it keeps its own
-              stats, apart from Safari's, so it starts afresh. The server and
-              Cloudflare keep ordinary access logs for security; nothing is used
-              to follow or profile you.
+              stats, apart from Safari's, so it starts afresh. The site moved
+              from ear.marsal.io to greatear.app in December 2026. Saved data
+              belongs to one address, so on greatear.app everything starts
+              afresh, and an app added to the Home Screen from the old address
+              needs adding again from the new one. The server and Cloudflare
+              keep ordinary access logs for security; nothing is used to follow
+              or profile you.
             </li>
             <li>
               <strong>A locked-down server.</strong> The container runs without
@@ -572,7 +576,7 @@ export function About() {
               needs to serve files. Strict security headers tell the browser to
               load nothing from elsewhere, never to show the app inside another
               site, and to use HTTPS only.{" "}
-              <a href="https://developer.mozilla.org/en-US/observatory/analyze?host=ear.marsal.io">
+              <a href="https://developer.mozilla.org/en-US/observatory/analyze?host=greatear.app">
                 Mozilla's HTTP Observatory rates the site A+
               </a>
               .

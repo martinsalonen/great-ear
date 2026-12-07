@@ -31,7 +31,8 @@ export const EARLY_FIXES_SHOWN: ReadonlySet<string> = new Set([
 
 /**
  * Words that mark a title as internal: never public, in any release. Any
- * host under marsal.io other than the site's own, ear.marsal.io (hosts
+ * host under marsal.io other than the site's old address, ear.marsal.io,
+ * which redirects to greatear.app (hosts
  * under that one included, such as test.ear.marsal.io), and any .local
  * name, count as internal (a title naming two such hosts got through
  * an earlier, narrower list; docs/security-incidents.md, 2026-11-09).
