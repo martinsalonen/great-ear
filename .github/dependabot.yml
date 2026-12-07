@@ -1,0 +1,72 @@
+# Dependabot version updates. Security updates are separate (repo settings)
+# and don't wait for the cooldown.
+#
+# Every update waits 14 days after its release (cooldown), matching the
+# "newest release at least 14 days old" rule in CLAUDE.md.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Helsinki
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Its own PR, because the e2e job's Playwright container image must be
+      # updated in the same PR (CLAUDE.md). e2e fails until it is.
+      playwright:
+        patterns: ["@playwright/test"]
+      # Everything else that isn't a major version, in one PR.
+      npm-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      # Major versions aren't grouped: each gets its own PR.
+    ignore:
+      # Stays on 6.0.x until typescript-eslint supports 7 (docs/decisions.md).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # Follows the Node major version in .nvmrc.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Helsinki
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Dockerfile's base images. The node image must match .nvmrc, so its
+  # PR fails the container job until .nvmrc is updated in the same PR.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Helsinki
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      # LTS only: a new Node major is a deliberate change, made by hand.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
