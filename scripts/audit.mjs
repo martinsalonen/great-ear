@@ -19,29 +19,7 @@ import { pathToFileURL } from "node:url";
  * soon as the fix is in: the script warns when a listed advisory no longer
  * turns up.
  */
-export const ACCEPTED = [
-  {
-    id: "GHSA-ghv9-86vm-4v8m",
-    accepted: "2026-12-01",
-    reason:
-      "cross-spawn command injection on Windows only; here only through " +
-      "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
-  },
-  {
-    id: "GHSA-m6qr-m48x-3xhh",
-    accepted: "2026-12-05",
-    reason:
-      "cross-spawn argument injection on Windows only; here only through " +
-      "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
-  },
-  {
-    id: "GHSA-w3gc-668g-rf8f",
-    accepted: "2026-12-05",
-    reason:
-      "cross-spawn command injection on Windows only; here only through " +
-      "ESLint. Take 7.1.2 or newer from 2026-12-13, when it's 14 days old",
-  },
-];
+export const ACCEPTED = [];
 
 const BLOCKING = new Set(["high", "critical"]);
 
