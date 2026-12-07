@@ -153,3 +153,51 @@ describe("metricsAsOf", () => {
     expect(metricsAsOf({ commits: 1 })).toBeNull();
   });
 });
+
+describe("counts from before going public", () => {
+  const project = (m: Parameters<typeof metricsRows>[0]) =>
+    metricsRows(m).find((row) => row.label === "Project")?.lines;
+  const teamwork = (m: Parameters<typeof metricsRows>[0]) =>
+    metricsRows(m).find((row) => row.label === "Teamwork")?.lines;
+
+  it("keeps the figures from the private repository", () => {
+    expect(
+      parseMetrics({
+        pullRequests: 184,
+        pullRequestsBeforePublic: 178,
+        claudeIssues: 11,
+        claudeIssuesBeforePublic: 11,
+      }),
+    ).toEqual({
+      pullRequests: 184,
+      pullRequestsBeforePublic: 178,
+      claudeIssues: 11,
+      claudeIssuesBeforePublic: 11,
+    });
+  });
+
+  it("says how many came before, or that all did", () => {
+    const m = {
+      pullRequests: 1184,
+      pullRequestsBeforePublic: 178,
+      claudeIssues: 11,
+      claudeIssuesBeforePublic: 11,
+    };
+    expect(project(m)).toEqual([
+      "1,184 pull requests (178 before going public)",
+    ]);
+    expect(teamwork(m)).toEqual([
+      "11 issues planned with @claude (all before going public)",
+    ]);
+  });
+
+  it("shows just the count when the earlier figure doesn't fit", () => {
+    expect(project({ pullRequests: 5, pullRequestsBeforePublic: 178 })).toEqual(
+      ["5 pull requests"],
+    );
+    expect(project({ pullRequests: 5, pullRequestsBeforePublic: 0 })).toEqual([
+      "5 pull requests",
+    ]);
+    expect(teamwork({ claudeIssuesBeforePublic: 11 })).toBeUndefined();
+  });
+});

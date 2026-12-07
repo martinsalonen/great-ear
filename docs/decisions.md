@@ -6,6 +6,16 @@ Choices made along the way that someone reading the code later would otherwise h
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
 
+## 2026-12-07: "In numbers" counts the private repository's pull requests and issues too
+
+**Decision:** the card's pull request and `@claude` issue counts add the private repository's final counts (178 merged pull requests, 11 issues planned with `@claude`) to this repository's, and say how many came from before going public. `scripts/metrics.mjs` holds the two numbers as constants.
+
+**Why:** both counts come from GitHub's API, which only knows this repository, while commits and releases come from git and carried over. Without the constants, the card would show 0 pull requests next to over a hundred commits.
+
+**Not chosen:** letting the counts start at 0, which misleads; hiding them until they grow, which hides the project's history.
+
+**Revisit when:** never, unless the private repository's counts turn out wrong; it receives no more application pull requests.
+
 ## 2026-12-07: The site's own domain, `greatear.app`, before this repository was published
 
 **Decision:** the site moved from `ear.marsal.io` to `greatear.app` before this repository was published, so its first public commit, README and "How is this built?" page name the app's own address rather than a subdomain of a personal domain. The old address redirects permanently (301, keeping the path and query) through a Cloudflare rule, for good. Browsers keep the `#…` part, so old links to an exercise still land on it.

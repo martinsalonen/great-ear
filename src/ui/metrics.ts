@@ -9,8 +9,11 @@ export interface Metrics {
   firstCommit?: string;
   commits?: number;
   pullRequests?: number;
+  /** How many of them were in the private repository the project began in. */
+  pullRequestsBeforePublic?: number;
   releases?: number;
   claudeIssues?: number;
+  claudeIssuesBeforePublic?: number;
   unitTests?: number;
   browserTests?: number;
   requiredChecks?: number;
@@ -31,8 +34,10 @@ export interface Metrics {
 const NUMBERS = [
   "commits",
   "pullRequests",
+  "pullRequestsBeforePublic",
   "releases",
   "claudeIssues",
+  "claudeIssuesBeforePublic",
   "unitTests",
   "browserTests",
   "requiredChecks",
@@ -89,6 +94,21 @@ function count(value: number | undefined, one: string, many: string) {
   return `${integer.format(value)} ${value === 1 ? one : many}`;
 }
 
+/**
+ * Adds how many of a count came from before the repository went public:
+ * "184 pull requests (178 before going public)", or "(all before going
+ * public)". Without a usable "before" figure, just the count.
+ */
+function withBefore(text: string | undefined, total?: number, before?: number) {
+  if (text === undefined || total === undefined || before === undefined) {
+    return text;
+  }
+  if (before > total || before === 0) return text;
+  return before === total
+    ? `${text} (all before going public)`
+    : `${text} (${integer.format(before)} before going public)`;
+}
+
 /** "under a minute", "about 2 min". */
 function duration(minutes: number) {
   return minutes < 1 ? "under a minute" : `about ${Math.round(minutes)} min`;
@@ -143,7 +163,11 @@ export function metricsRows(m: Metrics): MetricsRow[] {
         line(
           age(m),
           count(m.commits, "commit", "commits"),
-          count(m.pullRequests, "pull request", "pull requests"),
+          withBefore(
+            count(m.pullRequests, "pull request", "pull requests"),
+            m.pullRequests,
+            m.pullRequestsBeforePublic,
+          ),
           count(m.releases, "release", "releases"),
         ),
       ],
@@ -153,7 +177,11 @@ export function metricsRows(m: Metrics): MetricsRow[] {
       lines: [
         m.claudeIssues === undefined
           ? undefined
-          : `${count(m.claudeIssues, "issue", "issues")} planned with @claude`,
+          : withBefore(
+              `${count(m.claudeIssues, "issue", "issues")} planned with @claude`,
+              m.claudeIssues,
+              m.claudeIssuesBeforePublic,
+            ),
       ],
     },
     {

@@ -215,9 +215,17 @@ const [pullRequests, claudeIssues, requiredChecks, ciMinutes, cdMinutes] =
     attempt("CI time", () => runMinutes("ci.yml", "pull_request")),
     attempt("CD time", () => runMinutes("cd.yml", "push")),
   ]);
+// The project started in a private repository, whose pull requests and
+// issues stayed there. Its final counts are added to this repository's, and
+// shown apart, so the card neither starts again from 0 nor hides the move.
+const BEFORE_PUBLIC = { pullRequests: 178, claudeIssues: 11 };
+const plusBefore = (value, before) => (value === null ? null : value + before);
+
 Object.assign(metrics, {
-  pullRequests,
-  claudeIssues,
+  pullRequests: plusBefore(pullRequests, BEFORE_PUBLIC.pullRequests),
+  pullRequestsBeforePublic: BEFORE_PUBLIC.pullRequests,
+  claudeIssues: plusBefore(claudeIssues, BEFORE_PUBLIC.claudeIssues),
+  claudeIssuesBeforePublic: BEFORE_PUBLIC.claudeIssues,
   requiredChecks,
   ciMinutes,
   cdMinutes,
