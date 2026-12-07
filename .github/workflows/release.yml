@@ -140,7 +140,10 @@ jobs:
 
           # Add the missing pieces: image tag, git tag, pre-release.
           if [ -z "$image_digest" ]; then
-            docker buildx imagetools create --tag "$image:$version" "$image@$digest"
+            # Without --prefer-index=false, buildx wraps a single image in a
+            # new index, with another digest. With it, buildx keeps the
+            # manifest as it is; the check below makes sure.
+            docker buildx imagetools create --prefer-index=false --tag "$image:$version" "$image@$digest"
             [ "$(digest_of "$image:$version")" = "$digest" ] ||
               fail "$image:$version didn't end up as $digest"
           fi
