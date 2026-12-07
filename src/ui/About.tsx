@@ -533,7 +533,8 @@ export function About() {
             <li>
               <strong>After every deploy,</strong> the same smoke tests run
               again: against the test copy, and for a release, against this
-              site.
+              site, along with a check that the site's old address still
+              forwards here.
             </li>
             <li>
               <strong>Human testing when needed.</strong> Automated tests check
