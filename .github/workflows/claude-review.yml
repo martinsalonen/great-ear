@@ -1,0 +1,103 @@
+name: Claude review
+
+# Claude reviews every non-draft pull request opened from a branch in this
+# repository, and comments. Pull requests from forks are skipped: they get
+# Codex's review and the maintainer's. Advice only: the job name is not a
+# required check, so it never blocks a merge.
+#
+# pull_request_target runs this workflow as it is on main, with the claude
+# environment's secrets, even for a PR. That is safe only because nothing
+# from the PR is ever executed: the checkout below is main's code, and Claude
+# reads the PR's changes through the GitHub API, with tools that can only
+# read the PR and post comments. Skipping forks also means a stranger can't
+# start a review, or use up the subscription it runs on.
+on:
+  pull_request_target:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+jobs:
+  claude-review:
+    # Only PRs from this repository's own branches, which only people with
+    # write access can push. Skips drafts, and PRs opened by bots such as
+    # Dependabot: the action refuses bot actors, so their reviews would only
+    # fail.
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: claude
+    # A new push to the PR cancels the review of the outdated version.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    steps:
+      - name: Get a token for the Claude app
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+
+      # No ref: this is main's code (including CLAUDE.md), never the PR's.
+      # No stored credentials: this job reads untrusted PR text, and the
+      # review works without them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Review with Claude
+        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        env:
+          DISABLE_AUTOUPDATER: "1"
+        with:
+          github_token: ${{ steps.app-token.outputs.token }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Inline comments are posted directly instead of being classified
+          # first; classification needs an API key, which isn't used here.
+          classify_inline_comments: false
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request. Read the diff with `gh pr diff` and the
+            PR description with `gh pr view <number> --json title,body` (plain
+            `gh pr view` can fail on this repo). If a command fails, quote its
+            error message in your summary. The checked-out files are the
+            main branch, not the PR; use them, and CLAUDE.md in particular,
+            only as context for the project's rules.
+
+            Check, in this order, and mention only what you actually find:
+            1. Rules in CLAUDE.md: new logic in src/core/ has unit tests; no
+               existing test was weakened, skipped or deleted; no dependency
+               was added or changed without saying so; workflow and
+               Dockerfile changes are called out in the description; actions
+               are SHA-pinned; no secrets in pull_request workflows.
+            2. Bugs and edge cases in the changed code.
+            3. Anything in the diff that could leak a secret or run untrusted
+               input.
+
+            Use inline comments for specific lines and one short summary
+            comment overall. Be concise. If everything looks fine, say so in
+            one or two sentences. The repository owner is learning software
+            development, so explain briefly why something matters.
+
+            Always post exactly one summary comment with `gh pr comment`,
+            even when there is nothing to flag. Your final message isn't
+            shown to anyone; only posted comments are.
+          # Named rather than left to the subscription's default, so the
+          # review only changes model through a PR.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 20
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

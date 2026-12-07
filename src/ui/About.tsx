@@ -63,7 +63,7 @@ const FLOW: FlowStep[] = [
   {
     title: "Verify",
     plain: "Machines check everything",
-    dev: "Actions: 7 checks + AI review",
+    dev: "Actions: 7 checks + 2 AI reviews",
     who: "Automated",
     actor: "auto",
   },
@@ -96,7 +96,7 @@ const DIAGRAM_LABEL =
   "A loop of five steps. " +
   "1, Start and plan, one of two ways: from a GitHub issue, which Claude plans in a live Claude Code session, or hands-on in such a session in a terminal. Martin answers Claude's questions. " +
   "2, Build and try: Claude builds it on its own branch, and Martin tries it on a computer and a phone. " +
-  "3, Verify: GitHub Actions runs seven automated checks, and an AI review from another company reads the change; if a check fails, it goes back to building. " +
+  "3, Verify: GitHub Actions runs seven automated checks, and two AI reviews read the change; if a check fails, it goes back to building. " +
   "4, Decide: Martin reviews and merges, which deploys to staging. " +
   "5, Release: Martin starts a release, which puts the same build live with a version tag. " +
   "Then the next change starts again at step 1.";
@@ -372,11 +372,12 @@ export function About() {
             </li>
             <li>
               <strong>Verify.</strong> A pull request on GitHub runs the
-              automated checks in GitHub Actions. An AI review by OpenAI's Codex
-              reads the change. Coming from a different company than Claude, it
-              tends to notice different things. It can read the code and review
-              pull requests, but can't change the code or merge anything, and
-              its use of the code for training is turned off.
+              automated checks in GitHub Actions. Two separate AI reviews read
+              the change: one by Claude, and one by OpenAI's Codex. Coming from
+              a different company, Codex tends to notice different things. It
+              can read the code and review pull requests, but can't change the
+              code or merge anything, and its use of the code for training is
+              turned off.
             </li>
             <li>
               <strong>Decide.</strong> Martin reviews the change and merges it.
@@ -639,9 +640,10 @@ export function About() {
             <li>
               <strong>Separate roles.</strong> During development, Claude works
               inside a local virtual machine, kept apart from Martin's own
-              files. On GitHub, Claude is paused while it gets a setup of its
-              own for a public repository. Only a person can release to this
-              site.
+              files. On GitHub, it only reviews pull requests from the project's
+              own branches for now, and can read the code and comment but not
+              change it. Planning from issues waits for a setup of its own for a
+              public repository. Only a person can release to this site.
             </li>
           </ul>
         </Topic>
