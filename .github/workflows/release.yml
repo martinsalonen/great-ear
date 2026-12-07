@@ -1,0 +1,177 @@
+name: Release
+
+# Gives a build that passed staging a version, started by hand:
+# Actions → Release → Run workflow, with a version such as 1.2.3 and the full
+# commit the staging summary names.
+#
+# Nothing is rebuilt or deployed. The image CD already built for that commit
+# (sha-<commit>) also gets the tag vX.Y.Z, with the same digest; then come the
+# git tag and a GitHub pre-release. A separate, private repository deploys
+# releases. It accepts a version only if exactly this build passed its staging
+# checks, so copying the right commit is the maintainer's step, and production
+# is where it's enforced.
+#
+# A new version stops unless main's tip is that commit. A version that already
+# has some of its pieces (interrupted earlier) is resumed instead: every piece
+# already there must match the commit and image, and only the missing ones are
+# added. An existing vX.Y.Z image or git tag is never moved.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, without the v (for example 1.2.3)"
+        required: true
+        type: string
+      commit:
+        description: "Full commit to release, from the staging summary"
+        required: true
+        type: string
+
+permissions: {}
+
+# Explicit bash adds -o pipefail, so a failing command in a pipeline fails.
+defaults:
+  run:
+    shell: bash
+
+# One release at a time, so two runs can't claim the same version. Never
+# cancelled, and with queue: max a waiting run is never replaced by a newer one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read # find the commit's CD run
+      contents: write # create the git tag and the release
+      packages: write # add the version tag to the image
+    steps:
+      # DOCKER_CONFIG in the job's temp directory keeps the registry login
+      # out of ~/.docker, so it can't outlive this job.
+      - name: Log in to GHCR with a job-private Docker config
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/docker-config"
+          printf '%s' "$TOKEN" | DOCKER_CONFIG="$RUNNER_TEMP/docker-config" \
+            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # Both inputs are user input: they reach the script only through env,
+      # and are checked before anything uses them.
+      - name: Check, then add what's missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          # To stderr, so a failure inside $(…) still shows in the log.
+          fail() { echo "::error::$*" >&2; exit 1; }
+          repo="$GITHUB_REPOSITORY"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          [[ "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            fail "Version must look like 1.2.3 (no v), got: $(printf '%q' "$VERSION_INPUT")"
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
+            fail "Commit must be the full 40-character SHA from the staging summary, got: $(printf '%q' "$COMMIT")"
+          [[ "$GITHUB_REF" == refs/heads/main ]] || fail "Releases run from main only, not $GITHUB_REF"
+          version="v$VERSION_INPUT"
+
+          # Reads that answer "not there" with 404 return empty; any other
+          # error fails the run rather than being taken for "not there".
+          api() {
+            local out
+            if out="$(gh api "$@" 2>&1)"; then
+              printf '%s' "$out"
+            elif grep -q 'HTTP 404' <<<"$out"; then
+              printf ''
+            else
+              fail "GitHub API: $out"
+            fi
+          }
+          digest_of() {
+            local out
+            if out="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1" 2>&1)"; then
+              printf '%s' "$out"
+            elif grep -qiE 'not found|manifest unknown' <<<"$out"; then
+              printf ''
+            else
+              fail "Registry: $out"
+            fi
+          }
+
+          # The commit's own CD run on main must have passed.
+          cd_run="$(api "repos/$repo/actions/workflows/cd.yml/runs?branch=main&event=push&status=success&head_sha=$COMMIT&per_page=1" \
+            --jq '.workflow_runs[0].html_url // empty')"
+          [ -n "$cd_run" ] || fail "No successful CD run on main for $COMMIT."
+          digest="$(digest_of "$image:sha-$COMMIT")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "No image $image:sha-$COMMIT."
+
+          # What the version has already.
+          image_digest="$(digest_of "$image:$version")"
+          tag_commit=""
+          ref="$(api "repos/$repo/git/ref/tags/$version" --jq '.object.type + " " + .object.sha')"
+          if [ -n "$ref" ]; then
+            tag_commit="${ref#* }"
+            if [[ "$ref" == tag\ * ]]; then
+              tag_commit="$(api "repos/$repo/git/tags/$tag_commit" --jq '.object.sha')"
+            fi
+          fi
+          release_url="$(api "repos/$repo/releases/tags/$version" --jq '.html_url')"
+
+          if [ -z "$image_digest$tag_commit$release_url" ]; then
+            tip="$(api "repos/$repo/commits/main" --jq '.sha')"
+            [ "$tip" = "$COMMIT" ] ||
+              fail "main moved on: its tip is $tip, not $COMMIT. Release the newly staged tip instead, with the commit from its staging summary."
+            echo "New version $version for $COMMIT"
+          else
+            echo "Resuming $version: image ${image_digest:-missing}, git tag ${tag_commit:-missing}, release ${release_url:-missing}"
+            [ -z "$image_digest" ] || [ "$image_digest" = "$digest" ] ||
+              fail "$image:$version is $image_digest, not the image of $COMMIT ($digest). Nothing was changed."
+            [ -z "$tag_commit" ] || [ "$tag_commit" = "$COMMIT" ] ||
+              fail "Git tag $version is on $tag_commit, not $COMMIT. Nothing was changed."
+            [ -z "$release_url" ] || [ -n "$tag_commit" ] ||
+              fail "Release $version exists without its git tag. Nothing was changed."
+          fi
+
+          # Add the missing pieces: image tag, git tag, pre-release.
+          if [ -z "$image_digest" ]; then
+            docker buildx imagetools create --tag "$image:$version" "$image@$digest"
+            [ "$(digest_of "$image:$version")" = "$digest" ] ||
+              fail "$image:$version didn't end up as $digest"
+          fi
+          if [ -z "$tag_commit" ]; then
+            gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$version" -f sha="$COMMIT" > /dev/null
+          fi
+          if [ -z "$release_url" ]; then
+            notes="$(gh api -X POST "repos/$repo/releases/generate-notes" -f tag_name="$version" --jq '.body')"
+            # The backticks are Markdown, not command substitution.
+            # shellcheck disable=SC2016
+            body="$(printf '## Image\n\n- `%s:%s` (same image as `%s:sha-%s`)\n- Digest: `%s`\n- Commit: `%s`\n- CD run: %s\n\n%s\n' \
+              "$image" "$version" "$image" "$COMMIT" "$digest" "$COMMIT" "$cd_run" "$notes")"
+            release_url="$(gh api -X POST "repos/$repo/releases" -f tag_name="$version" -f name="$version" \
+              -F prerelease=true -f body="$body" --jq '.html_url')"
+          fi
+
+          {
+            echo "### Released $version (pre-release)"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Image | \`$image:$version\` |"
+            echo "| Digest | \`$digest\` |"
+            echo "| Commit | \`$COMMIT\` |"
+            echo "| Release | $release_url |"
+            echo ""
+            echo "Next: deploy $version to production from the private repository. It accepts it only if this build passed staging."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log out
+        if: ${{ always() }}
+        run: |
+          docker logout ghcr.io > /dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/docker-config"
