@@ -22,6 +22,18 @@ Every security problem this project has had: things that were exposed, and near 
 - **To stop it happening again:**
 ```
 
+## 2026-12-09: A key that could start deployments nearly proposed for the build machines (near miss)
+
+- **Status:** near miss. Withdrawn before any key was created or anything was set up.
+- **Severity:** medium. Had it been set up, any build could have taken the key and started a deployment or rollback of the site. Nothing was created, so nothing was exposed.
+- **What happened:** a scheduled job that updates the test copy of the site was running only about twice a day. To work around it, Claude recommended a token that may start workflows, and described it as only able to start that one job. GitHub's permission can't be limited to one workflow: the token could have started any of them, including the ones that deploy the public site.
+- **Impact:** anyone who obtained the token could have put an older version of the site live. That would have broken the rule that only the maintainer, by hand, changes what the public site runs.
+- **How it was found:** Claude, checking what the token could do before writing the setup guide.
+- **Fixed by:** the recommendation was withdrawn the same day, and the plan that recorded it was corrected. No token was created. The test copy now updates when the maintainer starts the job after a merge, with the schedule as a backup.
+- **To stop it happening again:**
+  - Before proposing any credential, look up everything each of its permissions allows, not what it's meant to be used for, and check that against the rules for deployment.
+  - No credential that can start workflows is kept on the build machines.
+
 ## 2026-11-09: Private host names nearly published on "What's new" (near miss)
 
 - **Status:** near miss. Caught on the test copy of the site, before any release.

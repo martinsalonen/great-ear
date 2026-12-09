@@ -636,6 +636,12 @@ export function About() {
                   machines. A check before the release caught it, and the filter
                   now covers the whole class.
                 </li>
+                <li>
+                  The AI proposed keeping a key on the build machines that could
+                  have started a deployment of this site, not only the task it
+                  was meant for. It caught this itself, before anything was set
+                  up, and the plan was dropped.
+                </li>
               </ul>
             </li>
             <li>
