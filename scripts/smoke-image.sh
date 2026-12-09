@@ -7,8 +7,8 @@
 # Checks that the app is served, that /version.json shows the expected commit,
 # that /release.json is served (by images new enough to have it), that app
 # routes fall back to index.html, and that hashed assets are cacheable.
-# Used by CI against a local container; steps 7 and 8 reuse it against the
-# staging and production URLs.
+# Used by CI against a local container. Deployments use a copy of their own
+# against the staging and production sites.
 #
 # Optional: SMOKE_CURL_OPTS adds options to every curl call, for example
 #   SMOKE_CURL_OPTS="--resolve ear-trainer-staging.example.com:443:192.168.1.10"
