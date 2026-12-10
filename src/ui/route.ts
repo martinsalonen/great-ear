@@ -31,7 +31,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   degrees: "Scale degrees · Great Ear",
   chords: "Chords · Great Ear",
   progressions: "Chord progressions · Great Ear",
-  about: "How is this built? · Great Ear",
+  about: "About · Great Ear",
   changes: "What's new · Great Ear",
 };
 

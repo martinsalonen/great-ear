@@ -6,6 +6,24 @@ Choices made along the way that someone reading the code later would otherwise h
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
 
+## 2026-12-10: A site header and footer for a public project, and "About" instead of "How is this built?"
+
+**Decision:** the header holds the name, links to What's new and About, and GitHub's mark linking to the source. It names no one. The footer holds the build label, links to the licence, the source and a new issue, and the piano credit. The page `#/about` is now titled "About", and is written for people who use the app: what it is, an invitation to suggest ideas, privacy and the source, and last, briefly, how it's made, with the detail in folded cards. People are named by role, "the maintainer", with one link to the maintainer's GitHub account.
+
+**Why:**
+
+- **The page doesn't move.** The build label loads a moment after the page; in the header it pushed everything down. In the footer it moves nothing, and nothing left in the header waits for it, except on staging the "Staging" tag, which fits on the name's line.
+- **What open-source apps usually show:** a source link with GitHub's mark at the top right, and licence and issue links at the bottom. A visitor wants to know what the app is and what it does with their data before how it's built.
+- **Roles, not names,** so the text stays true if anyone else contributes, and the credit doesn't sit on every page.
+
+**The mark** is Octicons' `mark-github` (24 px), copied unmodified from `primer/octicons` at commit `3f36397ea8dc694ec2e5f10440a8a1baa19acaa7`, under MIT; the notice is in `LICENSE`. An inline SVG rather than an image file, so it takes the text colour in light and dark mode, and it's hidden from screen readers: the link carries the name "Source code on GitHub".
+
+**Feedback by email:** most people practising ear training have no GitHub account, so About and the footer also offer `feedback@greatear.app`. Cloudflare's Email Routing forwards it to the maintainer; there's no mail server. A role address rather than a personal one, like "the maintainer" in the text. The Privacy section says what happens to the emails.
+
+**Not chosen:** a "Fork me on GitHub" ribbon, which covers content on a phone; keeping the build label in the header and reserving its space, which still takes a line for something few visitors need.
+
+**Revisit when:** outside pull requests are invited (About's contributing text changes), or another maintainer joins.
+
 ## 2026-12-07: "In numbers" counts the private repository's pull requests and issues too
 
 **Decision:** the card's pull request and `@claude` issue counts add the private repository's final counts (178 merged pull requests, 11 issues planned with `@claude`) to this repository's, and say how many came from before going public. `scripts/metrics.mjs` holds the two numbers as constants.

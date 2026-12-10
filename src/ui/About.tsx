@@ -1,6 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { fetchJson } from "./buildInfo";
 import {
+  FEEDBACK_EMAIL,
+  MAINTAINER_URL,
+  NEW_ISSUE_URL,
+  REPO_URL,
+  SECURITY_URL,
+} from "./links";
+import {
   metricsAsOf,
   metricsRows,
   parseMetrics,
@@ -12,14 +19,14 @@ function Topic({ title, children }: { title: string; children: ReactNode }) {
   return (
     <details className="topic">
       <summary>
-        <h3>{title}</h3>
+        <h4>{title}</h4>
       </summary>
       <div className="topic-body">{children}</div>
     </details>
   );
 }
 
-type Actor = "claude" | "martin" | "auto";
+type Actor = "agent" | "maintainer" | "auto";
 
 /** One way into the loop, shown as a small card inside the first step. */
 interface Way {
@@ -47,39 +54,43 @@ const FLOW: FlowStep[] = [
   {
     title: "Start & plan",
     ways: [
-      { title: "An issue", plain: "on GitHub", dev: "planned in Claude Code" },
-      { title: "A live session", plain: "in a terminal", dev: "Claude Code" },
+      { title: "An issue", plain: "on GitHub", dev: "agent plans it" },
+      {
+        title: "A live session",
+        plain: "in a terminal",
+        dev: "with the agent",
+      },
     ],
-    who: "Claude + Martin",
-    actor: "claude",
+    who: "Agent + human",
+    actor: "agent",
   },
   {
     title: "Build & try",
     plain: "Built, tried on a phone",
     dev: "own branch · Vite dev server",
-    who: "Claude + Martin",
-    actor: "claude",
+    who: "Agent + human",
+    actor: "agent",
   },
   {
     title: "Verify",
-    plain: "Machines check everything",
-    dev: "Actions: 7 checks + 2 AI reviews",
+    plain: "Automated checks run",
+    dev: "Actions: 7 checks · AI review",
     who: "Automated",
     actor: "auto",
   },
   {
     title: "Decide",
-    plain: "Martin reviews and merges",
+    plain: "The maintainer reviews, merges",
     dev: "squash merge → staging",
-    who: "Martin",
-    actor: "martin",
+    who: "Maintainer",
+    actor: "maintainer",
   },
   {
     title: "Release",
     plain: "The same build goes live",
     dev: "manual run · image tag vX.Y.Z",
-    who: "Martin",
-    actor: "martin",
+    who: "Maintainer",
+    actor: "maintainer",
   },
 ];
 
@@ -87,18 +98,18 @@ const FLOW: FlowStep[] = [
 const LEGEND_X = [24, 136, 250];
 
 const LEGEND: { actor: Actor; label: string }[] = [
-  { actor: "claude", label: "Claude (agent)" },
-  { actor: "martin", label: "Martin (human)" },
+  { actor: "agent", label: "AI agent" },
+  { actor: "maintainer", label: "Maintainer" },
   { actor: "auto", label: "Automated" },
 ];
 
 const DIAGRAM_LABEL =
   "A loop of five steps. " +
-  "1, Start and plan, one of two ways: from a GitHub issue, which Claude plans in a live Claude Code session, or hands-on in such a session in a terminal. Martin answers Claude's questions. " +
-  "2, Build and try: Claude builds it on its own branch, and Martin tries it on a computer and a phone. " +
-  "3, Verify: GitHub Actions runs seven automated checks, and two AI reviews read the change; if a check fails, it goes back to building. " +
-  "4, Decide: Martin reviews and merges, which deploys to staging. " +
-  "5, Release: Martin starts a release, which puts the same build live with a version tag. " +
+  "1, Start and plan, one of two ways: from a GitHub issue, which the AI agent plans in a live session, or hands-on in such a session in a terminal. The maintainer answers the agent's questions. " +
+  "2, Build and try: the agent builds it on its own branch, and the maintainer tries it on a computer and a phone. " +
+  "3, Verify: GitHub Actions runs seven automated checks, and AI tools assist with review; if a check fails, it goes back to building. " +
+  "4, Decide: the maintainer reviews and merges, which deploys to staging. " +
+  "5, Release: the maintainer starts a release, which puts the same build live with a version tag. " +
   "Then the next change starts again at step 1.";
 
 /**
@@ -322,48 +333,89 @@ function InNumbers() {
 }
 
 /**
- * How the app is made and the ideas behind it, in general terms. It's a
+ * What the app is, privacy, where the source is, and how it's made. It's a
  * public page, so it describes the approach, not the infrastructure: no
  * hostnames, servers or network details.
  */
 export function About() {
   return (
     <section aria-labelledby="about-heading" className="prose">
-      <h2 id="about-heading">How is this built?</h2>
+      <h2 id="about-heading">About</h2>
       <p>
-        Great Ear has two goals. One is to become the ultimate ear-training app.
-        The other is to learn and keep improving an agentic software development
-        lifecycle (SDLC): a way of building software where an AI agent does much
-        of the work and a person stays in charge.
+        Great Ear is a free ear-training app for intervals, scale degrees,
+        chords and chord progressions. You hear, you name what you heard, and it
+        asks more often about what you miss. There are no accounts, ads or
+        tracking.
+      </p>
+
+      <h3>Ideas welcome</h3>
+      <p>
+        Great Ear gets better through what the people who practise with it ask
+        for: an exercise you'd like, something that sounds or reads wrong, a
+        music-theory point that's off, or a bug. Email it to{" "}
+        <a href={`mailto:${FEEDBACK_EMAIL}`}>{FEEDBACK_EMAIL}</a>, or, if you
+        have a GitHub account, <a href={NEW_ISSUE_URL}>suggest it on GitHub</a>.
+      </p>
+
+      <h3>Privacy</h3>
+      <p>
+        Your settings, stats, progress through the courses and recent answers
+        (which decide what to ask more often) are saved in your browser, on your
+        device only, and never sent anywhere. Reset stats clears the stats and
+        recent answers; your place in a course stays.
       </p>
       <p>
-        It's made by Martin together with Claude, an AI coding agent. Martin
-        brings the ideas and the judgement, and every release is his call.
-        Claude turns the ideas into code, tests and documentation, and shows its
-        reasoning at each step. It works in Claude Code, both in a local virtual
-        machine and on GitHub.
+        Safari on iPhones and iPads clears a site's saved data after about a
+        week of using Safari without visiting it, so they may start over then.
+        Adding the app to the Home Screen (Share, then Add to Home Screen) runs
+        it as an app of its own, which WebKit says isn't cleared this way; on an
+        iPhone it keeps its own stats, apart from Safari's, so it starts afresh.
       </p>
       <p>
-        Throughout, the work follows proven engineering practices, like small
-        changes, automated tests, code review and careful releases, adapted to
-        working with an AI agent and its limits, such as its context window
-        (short memory). The source code is{" "}
-        <a href="https://github.com/martinsalonen/great-ear">on GitHub</a>. It
-        started in a private repository, which still handles deployment.
+        The site moved to greatear.app in December 2026. Saved data belongs to
+        one address, so here everything started afresh, and an app added to the
+        Home Screen before the move needs adding again from here.
+      </p>
+      <p>
+        The site's hosting providers keep ordinary access logs for security;
+        nothing is used to follow or profile you.
+      </p>
+      <p>
+        If you email feedback, the site's email forwarding passes your message
+        to the maintainer. It's used only to reply and to improve the app, and
+        isn't shared.
+      </p>
+
+      <h3>Source code</h3>
+      <p>
+        Great Ear is open source: the code is <a href={REPO_URL}>on GitHub</a>,
+        under the MIT licence, and the piano samples are under CC BY 3.0,
+        credited at the bottom of every page. Please report security problems
+        privately, as <a href={SECURITY_URL}>the security policy</a> describes,
+        not in a public issue.
+      </p>
+
+      <h3>How it's made</h3>
+      <p>
+        The <a href={MAINTAINER_URL}>maintainer</a> and an AI coding agent build
+        it in small, tested steps: the maintainer brings the ideas, and the
+        agent writes the code, tests and documentation. Automated checks run on
+        pull requests, and AI tools assist with review. The maintainer reviews
+        changes and decides when to release. The project is also a way to learn
+        this way of working, so the details are below for the curious.
       </p>
 
       <div className="topics">
-        <Topic title="Philosophy">
+        <Topic title="How changes are made">
           <p>Every change, big or small, goes around the same loop:</p>
           <LoopDiagram />
           <ol>
             <li>
               <strong>Start and plan.</strong> A change starts in one of two
-              ways: as a GitHub issue, which Claude plans in a live Claude Code
-              session, or hands-on in such a session in a terminal. For anything
-              bigger, the plan comes first. It includes a sketch of the screen
-              and numbered questions, and nothing is built until they're
-              answered.
+              ways: as a GitHub issue, which the agent plans in a live session,
+              or hands-on in such a session in a terminal. For anything bigger,
+              the plan comes first. It includes a sketch of the screen and
+              numbered questions, and nothing is built until they're answered.
             </li>
             <li>
               <strong>Build and try.</strong> The change is made on its own
@@ -372,35 +424,34 @@ export function About() {
             </li>
             <li>
               <strong>Verify.</strong> A pull request on GitHub runs the
-              automated checks in GitHub Actions. Two separate AI reviews read
-              the change: one by Claude, and one by OpenAI's Codex. Coming from
-              a different company, Codex tends to notice different things. It
-              can read the code and review pull requests, but can't change the
-              code or merge anything, and its use of the code for training is
-              turned off.
+              automated checks in GitHub Actions, and AI tools assist with
+              review: two of them, from different companies, as each tends to
+              notice different things. They can read the code and comment, but
+              can't change it or merge anything.
             </li>
             <li>
-              <strong>Decide.</strong> Martin reviews the change and merges it.
-              It then goes to a private test copy of the site within minutes.
+              <strong>Decide.</strong> The maintainer reviews the change and
+              merges it. It then goes to a private test copy of the site within
+              minutes.
             </li>
             <li>
-              <strong>Release.</strong> Martin starts a release by hand. It puts
-              the exact build that was tested into use here.
+              <strong>Release.</strong> The maintainer starts a release by hand.
+              It puts the exact build that was tested into use here.
             </li>
           </ol>
           <p>What makes the loop work:</p>
           <ul>
             <li>
               <strong>A human stays in charge.</strong> The agent proposes, and
-              Martin decides. Claude never merges or releases anything, and
-              never loosens its own rules.
+              the maintainer decides. The agent never merges or releases
+              anything, and never loosens its own rules.
             </li>
             <li>
               <strong>Rules the agent reads, enforced by machines.</strong> The
-              project's working rules are written down for the agent, in a file
-              called CLAUDE.md. GitHub enforces the ones that matter most:
-              required checks, a protected main branch, and permissions the
-              agent doesn't have.
+              project's working rules are written down in files the agent reads
+              at the start of every session. GitHub enforces the ones that
+              matter most: required checks, a protected main branch, and
+              permissions the agent doesn't have.
             </li>
             <li>
               <strong>Small batches, fast feedback.</strong> One change per pull
@@ -424,8 +475,8 @@ export function About() {
             </li>
             <li>
               <strong>Decisions are written down,</strong> with the reasons and
-              when to look at them again. Neither Martin nor the next agent
-              session has to guess why something is the way it is.
+              when to look at them again. Neither the maintainer nor the next
+              agent session has to guess why something is the way it is.
             </li>
           </ul>
         </Topic>
@@ -444,13 +495,22 @@ export function About() {
             </li>
             <li>
               <strong>Music theory from a library:</strong> Tonal works out the
-              intervals of each scale, the chords and the note names. The
-              interval exercise uses the simpler name where strict theory gets
-              awkward, F rather than E♯; the scale-degree exercise spells each
-              note as its key does, so F♯ major's 7th is E♯; the chords exercise
-              spells each chord from its root, so F♯ augmented's 5th is C𝄪; and
-              the chord-progressions exercise names each chord as its key does,
-              so the chord on F♯ major's 7th is E♯°.
+              intervals of each scale, the chords and the note names. Each
+              exercise spells notes the way its musicians would:
+              <ul>
+                <li>
+                  Intervals use the simpler name where strict theory gets
+                  awkward: F rather than E♯.
+                </li>
+                <li>Scale degrees follow the key: F♯ major's 7th is E♯.</li>
+                <li>
+                  Chords are spelled from their root: F♯ augmented's 5th is C𝄪.
+                </li>
+                <li>
+                  Chord progressions name each chord as its key does: the chord
+                  on F♯ major's 7th is E♯°.
+                </li>
+              </ul>
             </li>
             <li>
               <strong>Logic kept apart from the screen.</strong> Questions,
@@ -491,18 +551,16 @@ export function About() {
               back to an older version fetches it from the registry again.
             </li>
             <li>
-              <strong>Built on GitHub, deployed at home.</strong> GitHub Actions
-              runs the checks and builds the image on GitHub's own machines.
-              Deployments run separately, on the project's own machines, which
-              never run code from the public repository. The site is served from
-              its own server, behind Cloudflare.
+              <strong>Built on GitHub, deployed separately.</strong> GitHub
+              Actions runs the checks and builds the app on GitHub's own
+              machines. The maintainer deploys the tested build separately.
             </li>
             <li>
-              <strong>Knows what it is.</strong> The version and build date at
-              the top of the page come from the running server, so they always
-              match what's deployed. The What's new page lists each release's
-              changes, from the titles of the merged pull requests, which are
-              written to be public.
+              <strong>Version information.</strong> The version and build date
+              at the bottom of the page come from the running server, so they
+              always match what's deployed. The What's new page lists each
+              release's changes, from the titles of the merged pull requests,
+              which are written to be public.
             </li>
           </ul>
         </Topic>
@@ -516,7 +574,7 @@ export function About() {
             <li>
               <strong>Unit tests</strong> in Vitest cover the logic: questions,
               answers, keys, timing and statistics, and the script that checks
-              the libraries for vulnerabilities. Over a hundred of them run in
+              the libraries for vulnerabilities. Hundreds of them run in
               seconds.
             </li>
             <li>
@@ -559,22 +617,8 @@ export function About() {
           <ul>
             <li>
               <strong>Nothing about you.</strong> No accounts, no ads and no
-              tracking. Your settings, stats, progress through the courses and
-              recent answers (which decide what to ask more often) are saved in
-              your browser, on your device only, and never sent anywhere. Reset
-              stats clears the stats and recent answers; your place in a course
-              stays. Safari on iPhones and iPads clears a site's saved data
-              after about a week of using Safari without visiting it, so they
-              may start over then. Adding the app to the Home Screen (Share,
-              then Add to Home Screen) runs it as an app of its own, which
-              WebKit says isn't cleared this way; on an iPhone it keeps its own
-              stats, apart from Safari's, so it starts afresh. The site moved
-              from ear.marsal.io to greatear.app in December 2026. Saved data
-              belongs to one address, so on greatear.app everything starts
-              afresh, and an app added to the Home Screen from the old address
-              needs adding again from the new one. The server and Cloudflare
-              keep ordinary access logs for security; nothing is used to follow
-              or profile you.
+              tracking. What the app saves stays in your browser, as Privacy
+              above describes.
             </li>
             <li>
               <strong>A locked-down server.</strong> The container runs without
@@ -618,8 +662,8 @@ export function About() {
               afterwards. So far:
               <ul>
                 <li>
-                  A script run by the AI handed a personal GitHub token to the
-                  build tools it started. A side agent watching the session
+                  A script run by the agent handed a personal GitHub token to
+                  the build tools it started. A side agent watching the session
                   caught it. Within minutes, the script was changed to remove
                   the token first, and the token was revoked.
                 </li>
@@ -637,20 +681,19 @@ export function About() {
                   now covers the whole class.
                 </li>
                 <li>
-                  The AI proposed keeping a key on the build machines that could
-                  have started a deployment of this site, not only the task it
-                  was meant for. It caught this itself, before anything was set
-                  up, and the plan was dropped.
+                  The agent proposed keeping a key on the build machines that
+                  could have started a deployment of this site, not only the
+                  task it was meant for. It caught this itself, before anything
+                  was set up, and the plan was dropped.
                 </li>
               </ul>
             </li>
             <li>
-              <strong>Separate roles.</strong> During development, Claude works
-              inside a local virtual machine, kept apart from Martin's own
-              files. On GitHub, it only reviews pull requests from the project's
-              own branches for now, and can read the code and comment but not
-              change it. Planning from issues waits for a setup of its own for a
-              public repository. Only a person can release to this site.
+              <strong>Separate roles.</strong> During development, the agent
+              works inside a virtual machine, kept apart from the maintainer's
+              own files. On GitHub, it reviews pull requests from the project's
+              own branches, and can read the code and comment but not change it.
+              Only a person can release to this site.
             </li>
           </ul>
         </Topic>

@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import { prefetchAudio } from "./audioModule";
-import { PRODUCTION_BRANDING, applyBranding, brandingFor } from "./branding";
+import {
+  PRODUCTION_BRANDING,
+  STAGING_BRANDING,
+  applyBranding,
+  brandingFor,
+} from "./branding";
 import { loadBuildLabel, loadEnvironment } from "./buildInfo";
 import { About } from "./About";
 import { Changes } from "./Changes";
 import { ChordQuiz } from "./ChordQuiz";
 import { DegreeQuiz } from "./DegreeQuiz";
+import { GitHubMark } from "./GitHubMark";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
+import { FEEDBACK_EMAIL, LICENSE_URL, NEW_ISSUE_URL, REPO_URL } from "./links";
 import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
 
@@ -30,7 +37,7 @@ export function App() {
 
   useEffect(prefetchAudio, []);
 
-  // Which build is running, shown next to the app's name.
+  // Which build is running, shown in the footer.
   const [build, setBuild] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -76,34 +83,36 @@ export function App() {
   return (
     <>
       <main ref={main} tabIndex={-1} className={`page-${route}`}>
+        {/* Complete at first paint: nothing here waits for the build files,
+            so the page below never moves when they arrive (#8). The staging
+            tag comes later, into a slot that always keeps its room. */}
         <header className="app-title">
           <h1>Great Ear</h1>
-          {/* The whole line appears at once, when the build is known, so
-              the link doesn't move as someone goes to tap it. */}
-          {build && (
-            <p className="build">
-              <span>{build} · by Martin &amp; Claude</span>
-              {/* Each page's link, except on that page itself. */}
-              {route !== "changes" && (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <a href={ROUTE_HASHES.changes}>What's new</a>
-                </>
-              )}
-              {route !== "about" && (
-                <>
-                  <span aria-hidden="true"> · </span>
-                  <a href={ROUTE_HASHES.about}>How is this built?</a>
-                </>
-              )}
-            </p>
-          )}
+          <span className="tag-slot">
+            {branding === STAGING_BRANDING && (
+              <span className="staging-tag">Staging</span>
+            )}
+          </span>
+          <nav aria-label="Site" className="site-nav">
+            {/* Each page's link, except on that page itself. */}
+            {route !== "changes" && (
+              <a href={ROUTE_HASHES.changes}>What's new</a>
+            )}
+            {route !== "about" && <a href={ROUTE_HASHES.about}>About</a>}
+            <a
+              className="github-link"
+              href={REPO_URL}
+              aria-label="Source code on GitHub"
+            >
+              <GitHubMark />
+            </a>
+          </nav>
         </header>
         {route === "home" ? (
           <Home />
         ) : (
           <>
-            <nav>
+            <nav aria-label="Back">
               <a href={ROUTE_HASHES.home}>← All exercises</a>
             </nav>
             {route === "intervals" ? (
@@ -123,6 +132,23 @@ export function App() {
         )}
       </main>
       <footer>
+        {/* role="list": Safari drops a list's meaning once its bullets are
+            styled away. */}
+        <ul className="footer-links" role="list">
+          {build && <li className="build">{build}</li>}
+          <li>
+            <a href={LICENSE_URL}>Code licence (MIT)</a>
+          </li>
+          <li>
+            <a href={REPO_URL}>Source on GitHub</a>
+          </li>
+          <li>
+            <a href={`mailto:${FEEDBACK_EMAIL}`}>Email feedback</a>
+          </li>
+          <li>
+            <a href={NEW_ISSUE_URL}>Report a problem on GitHub</a>
+          </li>
+        </ul>
         <p>
           Piano samples: Salamander Grand Piano by Alexander Holm,{" "}
           <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.

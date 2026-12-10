@@ -80,8 +80,14 @@ h3 {
 }
 
 /* The start page leads with the app's name; the quiz with its own. */
+/* The header: the name on the left, the site's links and the GitHub mark
+   on the right. Nothing in it waits for the build files (#8). */
 .app-title {
-  margin: 1.5rem 0 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  margin: 1rem 0 1rem;
 }
 
 .app-title h1 {
@@ -92,12 +98,8 @@ h3 {
   font-size: 2rem;
 }
 
-/* On the other pages, the name and build share one small line. */
+/* On the other pages, the header is one small line. */
 main:not(.page-home) .app-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 0.5rem;
   margin: 0.25rem 0 0;
 }
 
@@ -107,17 +109,78 @@ main:not(.page-home) h1 {
   color: var(--on-var);
 }
 
-/* Which build is running: version, date, and on staging the commit. */
-.build {
-  margin: 0.2rem 0 0;
-  font-size: 0.8rem;
-  color: var(--on-var);
-  font-variant-numeric: tabular-nums;
+/* Staging says so next to the name, so it isn't taken for the live site.
+   The slot keeps the tag's room on every site, at any text size, so the
+   header wraps the same way before and after the tag arrives (#8). Sized
+   in the tag's own font, with room to spare. */
+.tag-slot {
+  min-width: 6em;
+  /* The tag's own height, also while empty. */
+  height: calc(1em + 0.1rem);
+  font-size: 0.75rem;
+  line-height: 1;
 }
 
-/* The link moves to the next line whole, rather than breaking. */
-.build a {
+.staging-tag {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--human-container);
+  color: var(--on-human-container);
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 0 0.75rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+/* The links keep nav a's 44 px tap height; the mark gets a square. */
+.github-link {
+  justify-content: center;
+  min-width: 2.75rem;
+  /* The mark lines up with the page's right edge; its tap square reaches
+     into the margin. */
+  margin-right: -0.6rem;
+  color: var(--on-var);
+}
+
+.github-mark {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Which build is running, at the start of the footer: version and date,
+   and on staging the commit. Selectable, for bug reports. */
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Items are spaced, not separated by dots, so a wrapped line never starts
+   or ends with a stray one. Each item wraps whole. */
+.footer-links li {
+  white-space: nowrap;
+}
+
+.footer-links a {
+  display: inline-block;
+  padding: 0.35rem 0;
+}
+
+.build {
+  font-variant-numeric: tabular-nums;
+  user-select: text;
 }
 
 main:not(.page-home) .build {
@@ -1059,7 +1122,7 @@ footer p {
   margin: 0.35rem 0;
 }
 
-/* Running text, such as "How is this built?". */
+/* Running text, such as the About page. */
 .prose {
   max-width: 36rem;
 }
@@ -1107,7 +1170,7 @@ footer p {
   display: none;
 }
 
-.topic summary h3 {
+.topic summary h4 {
   margin: 0;
   font-size: 1.1rem;
 }
@@ -1141,7 +1204,7 @@ footer p {
   margin-top: 0.85rem;
 }
 
-/* The delivery loop on "How is this built?". */
+/* The delivery loop on About. */
 .loop {
   margin: 1rem 0;
 }
@@ -1174,12 +1237,12 @@ footer p {
 }
 
 /* Each step's card, coloured by who mainly does it. */
-.loop-claude {
+.loop-agent {
   --card: var(--primary-container);
   --card-text: var(--on-primary-container);
 }
 
-.loop-martin {
+.loop-maintainer {
   --card: var(--human-container);
   --card-text: var(--on-human-container);
 }
@@ -1260,7 +1323,7 @@ footer p {
   font-size: 11.5px;
 }
 
-/* "In numbers" on "How is this built?": a label, then its figures. */
+/* "In numbers" on About: a label, then its figures. */
 .metrics-as-of {
   font-size: 0.85rem;
   color: var(--on-var);
