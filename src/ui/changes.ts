@@ -19,9 +19,16 @@ export interface Release {
 export interface Changes {
   /** Merged since the last release: what the next one will contain. */
   unreleased: Change[];
+  /**
+   * The day of the commit the build is from, YYYY-MM-DD. A release tags
+   * that commit, so it's the release's date once it's released.
+   */
+  unreleasedDate?: string;
   /** Newest first. */
   releases: Release[];
 }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const KINDS: readonly ChangeKind[] = ["feat", "fix", "docs", "deps", "chore"];
 
@@ -61,15 +68,19 @@ function entries(data: unknown): Change[] {
 export function parseChanges(data: unknown): Changes | null {
   const releases = field(data, "releases");
   if (!Array.isArray(releases)) return null;
+  const unreleasedDate = field(data, "unreleasedDate");
   return {
     unreleased: entries(field(data, "unreleased")),
+    ...(typeof unreleasedDate === "string" && DAY.test(unreleasedDate)
+      ? { unreleasedDate }
+      : {}),
     releases: releases.flatMap((release) => {
       const version = field(release, "version");
       const date = field(release, "date");
       return typeof version === "string" &&
         VERSION_PATTERN.test(version) &&
         typeof date === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(date)
+        DAY.test(date)
         ? [{ version, date, entries: entries(field(release, "entries")) }]
         : [];
     }),
@@ -79,7 +90,7 @@ export function parseChanges(data: unknown): Changes | null {
 /** One group on the page: a release, or what's not released yet. */
 export interface Group {
   title: string;
-  /** "9 Nov 2026", for a tagged release. */
+  /** "9 Nov 2026", for a release. */
   date?: string;
   entries: Change[];
 }
@@ -90,6 +101,10 @@ const DATE = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "UTC",
 });
+
+function formatDay(day: string): string {
+  return DATE.format(new Date(`${day}T00:00:00Z`));
+}
 
 /**
  * The groups to show, newest first. The image is built before it's
@@ -107,19 +122,24 @@ export function changeGroups(
     all ? list : list.filter((change) => VISIBLE_KINDS.includes(change.kind));
   const groups: Group[] = [];
   if (changes.unreleased.length > 0) {
+    const released =
+      runningRelease !== undefined &&
+      runningRelease !== "" &&
+      !changes.releases.some((r) => r.version === runningRelease);
     groups.push({
-      title:
-        runningRelease &&
-        !changes.releases.some((r) => r.version === runningRelease)
-          ? runningRelease
-          : "Not released yet",
+      title: released ? runningRelease : "Not released yet",
+      // Only once it's released: a date on "Not released yet" would read
+      // as a release date.
+      ...(released && changes.unreleasedDate
+        ? { date: formatDay(changes.unreleasedDate) }
+        : {}),
       entries: shown(changes.unreleased),
     });
   }
   for (const release of changes.releases) {
     groups.push({
       title: release.version,
-      date: DATE.format(new Date(`${release.date}T00:00:00Z`)),
+      date: formatDay(release.date),
       entries: shown(release.entries),
     });
   }
