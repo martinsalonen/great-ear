@@ -6,6 +6,16 @@ Choices made along the way that someone reading the code later would otherwise h
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
 
+## 2026-12-11: CI runs the browser tests on three workers
+
+**Decision:** on CI, Playwright runs three workers instead of its default of two (`workers` in `playwright.config.ts`). Local runs keep the default.
+
+- **Why:** CI's runner has 4 vCPUs, and Playwright's default is half of them. In a benchmark on #16, three paired re-runs against `main`'s own CI run for the same commit, three workers finished `e2e` sooner every time: 12, 12 and 22 s, a median of 12 s, with no failed or flaky test in any of the six runs. The rule was set before measuring: all three faster, a median saving of at least 10 s, and no new flaky tests.
+- **Why the earlier speed-up isn't this:** before the repository went public, its runner had 2 vCPUs and Playwright used one worker; going public doubled both.
+- **Not chosen:** splitting the tests over two runners (sharding), which needs a matrix and a job that collects the results for about 10 s more; installing the browser at run time instead of the pinned Playwright image.
+
+**Revisit if:** a browser test turns flaky on CI. With `retries: 1`, it passes on retry and shows as "flaky" in the log, so check there first. Also revisit if the runner's size changes.
+
 ## 2026-12-10: The repository's front page: licence label, notices, description and topics
 
 **Decision:** `LICENSE` holds only the standard MIT text. The piano samples' licence and the GitHub mark's notice are in `THIRD-PARTY-NOTICES.md`, linked from the README. The repository's settings give it a description, "Free, open-source ear training", the website `https://greatear.app`, and the topics `ear-training`, `music-education`, `music-theory`, `pwa`, `react`, `tonejs`, `typescript` and `web-audio`. The README opens with a screenshot (`docs/screenshot.png`) and a Feedback section.
