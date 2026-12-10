@@ -47,6 +47,7 @@ Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports fro
 ## Testing rules
 
 - New logic in `src/core/` gets unit tests in the same PR.
+- Before adding a browser test, ask: what could break for a learner that the existing tests would miss? Scoring, weighting and note spelling belong in unit tests. The browser is for what a learner sees or does, such as a button moving under their finger, or an answer becoming available before playback finishes.
 - Never weaken, skip or delete an existing test to get a green run, and never commit `.only` or `.skip`. If a test looks wrong, stop and explain why instead of changing it.
 - A test may stop checking a detail of how the code works inside, which no user could notice (for example how many random numbers a question draws), when the maintainer asks for it. The PR description names each check removed, says why, and says the maintainer asked for it. That isn't weakening; anything a user could notice still is, such as how often a question comes up.
 - Test audio at the scheduling layer: assert on the note events the scheduler emits, never on sound output.
