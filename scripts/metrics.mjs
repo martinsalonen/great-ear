@@ -371,10 +371,6 @@ metrics.changes = await attempt("changes", () => {
     // /release.json once it's released (the image is built before that).
     // Merged after the last tag, so after v0.8.0: never early.
     unreleased: changesIn(last ? `${last}..HEAD` : "HEAD", false),
-    // The day of the commit this build is from. A release tags that commit,
-    // so the page shows it as the running release's date, like the tagged
-    // releases' dates below.
-    unreleasedDate: run("git", ["log", "-1", "--format=%cs", "HEAD"]).trim(),
     releases: releases.reverse(),
   };
 });

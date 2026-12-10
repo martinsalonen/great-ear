@@ -1,5 +1,5 @@
 import type { Change, ChangeKind } from "../core/changelog";
-import { VERSION_PATTERN } from "./buildInfo";
+import { VERSION_PATTERN, buildDate } from "./buildInfo";
 
 export type { Change, ChangeKind };
 
@@ -19,16 +19,9 @@ export interface Release {
 export interface Changes {
   /** Merged since the last release: what the next one will contain. */
   unreleased: Change[];
-  /**
-   * The day of the commit the build is from, YYYY-MM-DD. A release tags
-   * that commit, so it's the release's date once it's released.
-   */
-  unreleasedDate?: string;
   /** Newest first. */
   releases: Release[];
 }
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const KINDS: readonly ChangeKind[] = ["feat", "fix", "docs", "deps", "chore"];
 
@@ -68,19 +61,15 @@ function entries(data: unknown): Change[] {
 export function parseChanges(data: unknown): Changes | null {
   const releases = field(data, "releases");
   if (!Array.isArray(releases)) return null;
-  const unreleasedDate = field(data, "unreleasedDate");
   return {
     unreleased: entries(field(data, "unreleased")),
-    ...(typeof unreleasedDate === "string" && DAY.test(unreleasedDate)
-      ? { unreleasedDate }
-      : {}),
     releases: releases.flatMap((release) => {
       const version = field(release, "version");
       const date = field(release, "date");
       return typeof version === "string" &&
         VERSION_PATTERN.test(version) &&
         typeof date === "string" &&
-        DAY.test(date)
+        /^\d{4}-\d{2}-\d{2}$/.test(date)
         ? [{ version, date, entries: entries(field(release, "entries")) }]
         : [];
     }),
@@ -102,44 +91,41 @@ const DATE = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
-function formatDay(day: string): string {
-  return DATE.format(new Date(`${day}T00:00:00Z`));
-}
-
 /**
  * The groups to show, newest first. The image is built before it's
  * released, so its newest changes have no tag yet: they're named after the
  * running release (from /release.json) when there is one, and "Not
- * released yet" otherwise, as on staging. Only new features and fixes show
- * unless `all` is set.
+ * released yet" otherwise, as on staging. A running release is dated by
+ * `runningBuilt`, when the image was built (/version.json), the date the
+ * footer shows. Only new features and fixes show unless `all` is set.
  */
 export function changeGroups(
   changes: Changes,
   runningRelease: string | undefined,
   all: boolean,
+  runningBuilt?: string,
 ): Group[] {
   const shown = (list: Change[]) =>
     all ? list : list.filter((change) => VISIBLE_KINDS.includes(change.kind));
   const groups: Group[] = [];
   if (changes.unreleased.length > 0) {
     const released =
-      runningRelease !== undefined &&
-      runningRelease !== "" &&
-      !changes.releases.some((r) => r.version === runningRelease);
+      runningRelease &&
+      !changes.releases.some((r) => r.version === runningRelease)
+        ? runningRelease
+        : undefined;
     groups.push({
-      title: released ? runningRelease : "Not released yet",
+      title: released ?? "Not released yet",
       // Only once it's released: a date on "Not released yet" would read
       // as a release date.
-      ...(released && changes.unreleasedDate
-        ? { date: formatDay(changes.unreleasedDate) }
-        : {}),
+      ...(released && runningBuilt ? { date: buildDate(runningBuilt) } : {}),
       entries: shown(changes.unreleased),
     });
   }
   for (const release of changes.releases) {
     groups.push({
       title: release.version,
-      date: formatDay(release.date),
+      date: DATE.format(new Date(`${release.date}T00:00:00Z`)),
       entries: shown(release.entries),
     });
   }

@@ -28,14 +28,6 @@ describe("parseChanges", () => {
     expect(parseChanges(JSON.parse(JSON.stringify(list)))).toEqual(list);
   });
 
-  it("keeps the build's date only when it's a day", () => {
-    const with_ = (unreleasedDate: unknown) =>
-      parseChanges({ ...list, unreleasedDate })?.unreleasedDate;
-    expect(with_("2026-12-10")).toBe("2026-12-10");
-    expect(with_("yesterday")).toBeUndefined();
-    expect(with_(20261210)).toBeUndefined();
-  });
-
   it("drops anything malformed, and needs a list of releases", () => {
     expect(parseChanges(undefined)).toBeNull();
     expect(parseChanges({ unreleased: [] })).toBeNull();
@@ -95,17 +87,21 @@ describe("changeGroups", () => {
     );
   });
 
-  it("dates the newest changes once they're released, and not before", () => {
-    const dated = { ...list, unreleasedDate: "2026-12-10" };
-    expect(changeGroups(dated, "v0.9.0", false)[0]?.date).toBe("10 Dec 2026");
+  it("dates the newest changes by their build once released, not before", () => {
+    const built = "2026-12-10T23:05:22Z";
+    expect(changeGroups(list, "v0.9.0", false, built)[0]?.date).toBe(
+      "10 Dec 2026",
+    );
     // Staging, or a release the list already has: no date on "Not released
     // yet", which would read as a release date.
-    expect(changeGroups(dated, undefined, false)[0]?.date).toBeUndefined();
-    expect(changeGroups(dated, "v0.8.0", false)[0]?.date).toBeUndefined();
-    // An older build without the date still names the release.
-    const older = changeGroups(list, "v0.9.0", false)[0];
-    expect(older?.title).toBe("v0.9.0");
-    expect(older?.date).toBeUndefined();
+    expect(
+      changeGroups(list, undefined, false, built)[0]?.date,
+    ).toBeUndefined();
+    expect(changeGroups(list, "v0.8.0", false, built)[0]?.date).toBeUndefined();
+    // Without a build time, the release is still named.
+    const undated = changeGroups(list, "v0.9.0", false)[0];
+    expect(undated?.title).toBe("v0.9.0");
+    expect(undated?.date).toBeUndefined();
   });
 
   it("leaves out the newest group when nothing is waiting", () => {
