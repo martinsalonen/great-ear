@@ -110,20 +110,28 @@ jobs:
           fi
 
       # The image would otherwise keep the nginx base image's labels, which
-      # the package page and `docker inspect` show: its description, title,
-      # address, licence, version and maintainer. Version and maintainer are
-      # left empty: Release tags this same image vX.Y.Z later, without
-      # rebuilding it, so no version fits here.
+      # the package page and `docker inspect` show. Ours replace them:
+      # - created: when this image was built. Release tags the same image
+      #   vX.Y.Z later without rebuilding it, so the time stays true.
+      # - licenses: the OCI label covers everything the image ships (nginx,
+      #   Alpine packages, bundled npm code), so it is cleared rather than
+      #   guessed. The app's own licences, the code's and the piano
+      #   samples' (LICENSE), go in app.greatear.licenses.
+      # - version: empty, because one image can get more than one vX.Y.Z.
+      # - maintainer: empty, because nginx's contact isn't ours.
       - name: Build image
         run: |
+          created="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           docker build \
             --build-arg GIT_SHA="$GITHUB_SHA" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --label org.opencontainers.image.source="$SOURCE" \
+            --label org.opencontainers.image.created="$created" \
             --label org.opencontainers.image.description="Great Ear: an ear-training web app (greatear.app)" \
             --label org.opencontainers.image.title="great-ear" \
             --label org.opencontainers.image.url="https://greatear.app" \
-            --label org.opencontainers.image.licenses="MIT AND CC-BY-3.0" \
+            --label org.opencontainers.image.licenses= \
+            --label app.greatear.licenses="MIT AND CC-BY-3.0" \
             --label org.opencontainers.image.version= \
             --label maintainer= \
             --tag "$IMAGE_NAME:$TAG" \
