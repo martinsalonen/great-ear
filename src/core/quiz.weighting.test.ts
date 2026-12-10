@@ -62,6 +62,26 @@ function asked(state: QuizState, count: number): Map<IntervalName, number> {
   return counts;
 }
 
+/**
+ * The intervals asked with nothing missed: the first question, then 7,000
+ * more with seed 42, unanswered. Worked out once, on first use, and shared by
+ * the tests of how often each comes up and whether one repeats straight away.
+ */
+let unmissed: IntervalName[] | undefined;
+function unmissedSequence(): IntervalName[] {
+  if (unmissed === undefined) {
+    const random = seeded(42);
+    let state = startQuiz(fixed(0));
+    const sequence = [state.question.interval];
+    for (let i = 0; i < 7000; i++) {
+      state = nextQuestion(state, random);
+      sequence.push(state.question.interval);
+    }
+    unmissed = sequence;
+  }
+  return unmissed;
+}
+
 /** `times` wrong answers of `chosen` for `asked`, ascending. */
 function missed(
   history: History,
@@ -109,10 +129,23 @@ describe("answers are remembered for weighting", () => {
 
 describe("the next question", () => {
   it("is evenly spread with nothing missed", () => {
-    const counts = asked(startQuiz(fixed(0)), 7000);
-    for (const count of counts.values()) {
-      expect(count).toBeGreaterThan(800);
-      expect(count).toBeLessThan(1200);
+    // The 7,000 questions after the first, as before they were shared.
+    const counts = new Map<IntervalName, number>();
+    for (const name of unmissedSequence().slice(1)) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    expect([...counts.keys()].sort(), "intervals asked").toEqual([
+      "2M",
+      "3M",
+      "4P",
+      "5P",
+      "6M",
+      "7M",
+      "8P",
+    ]);
+    for (const [name, count] of counts) {
+      expect(count, `${name} asked ${count} times`).toBeGreaterThan(800);
+      expect(count, `${name} asked ${count} times`).toBeLessThan(1200);
     }
   });
 
@@ -160,13 +193,14 @@ describe("the next question", () => {
   });
 
   it("never repeats one straight away with nothing missed", () => {
-    const random = seeded(7);
-    let state = startQuiz(fixed(0));
-    for (let i = 0; i < 1000; i++) {
-      const next = nextQuestion(state, random);
-      expect(next.question.interval).not.toBe(state.question.interval);
-      state = next;
-    }
+    // From the first question on, so the first one asked after it counts too.
+    const sequence = unmissedSequence();
+    const at = sequence.findIndex(
+      (name, i) => i > 0 && name === sequence[i - 1],
+    );
+    const repeat =
+      at === -1 ? undefined : { question: at, interval: sequence[at] };
+    expect(repeat, "first immediate repeat").toBeUndefined();
   });
 });
 
