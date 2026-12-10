@@ -19,7 +19,7 @@ These are rules in `dependabot.yml`, so they're visible and reviewed like any ot
 
 ## Handling a PR
 
-Claude checks each Dependabot PR without being asked (`CLAUDE.md`, Dependencies):
+In a working session with the maintainer, Claude checks open Dependabot PRs without needing a separate request for each (`CLAUDE.md`, Dependencies). Nothing runs this automatically between sessions, so a new PR waits until the next one:
 
 - **It keeps PRs moving:** it rebases ones that are stale or have no checks.
 - **It reads** the release notes and changelog, and checks peer dependencies and the release's age.
@@ -28,7 +28,7 @@ Claude checks each Dependabot PR without being asked (`CLAUDE.md`, Dependencies)
   - `.nvmrc` for the Node image, which CI's `container` job compares.
 - **It reports** each PR as ready to merge, or as needing a decision.
 
-The maintainer merges; merging is the approval. Codex doesn't review Dependabot's PRs.
+The maintainer merges; merging is the approval. Neither Codex nor an automatic Claude review looks at Dependabot's PRs, so this check is the review.
 
 **Several open PRs:** `main` requires a branch to be up to date before merging, so after one merge the others fall behind. Merge one at a time, and let Dependabot rebase the next (`@dependabot rebase`).
 
