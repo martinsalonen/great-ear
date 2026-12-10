@@ -67,8 +67,8 @@ function asked(state: QuizState, count: number): Map<IntervalName, number> {
  * more with seed 42, unanswered. Worked out once, on first use, and shared by
  * the tests of how often each comes up and whether one repeats straight away.
  */
-let unmissed: IntervalName[] | undefined;
-function unmissedSequence(): IntervalName[] {
+let unmissed: readonly IntervalName[] | undefined;
+function unmissedSequence(): readonly IntervalName[] {
   if (unmissed === undefined) {
     const random = seeded(42);
     let state = startQuiz(fixed(0));
@@ -194,12 +194,13 @@ describe("the next question", () => {
 
   it("never repeats one straight away with nothing missed", () => {
     // From the first question on, so the first one asked after it counts too.
+    // Questions are counted from 1, the first question.
     const sequence = unmissedSequence();
     const at = sequence.findIndex(
       (name, i) => i > 0 && name === sequence[i - 1],
     );
     const repeat =
-      at === -1 ? undefined : { question: at, interval: sequence[at] };
+      at === -1 ? undefined : { question: at + 1, interval: sequence[at] };
     expect(repeat, "first immediate repeat").toBeUndefined();
   });
 });
