@@ -109,12 +109,23 @@ jobs:
             printf '%s\n' "$METRICS" > public/metrics.json
           fi
 
+      # The image would otherwise keep the nginx base image's labels, which
+      # the package page and `docker inspect` show: its description, title,
+      # address, licence, version and maintainer. Version and maintainer are
+      # left empty: Release tags this same image vX.Y.Z later, without
+      # rebuilding it, so no version fits here.
       - name: Build image
         run: |
           docker build \
             --build-arg GIT_SHA="$GITHUB_SHA" \
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             --label org.opencontainers.image.source="$SOURCE" \
+            --label org.opencontainers.image.description="Great Ear: an ear-training web app (greatear.app)" \
+            --label org.opencontainers.image.title="great-ear" \
+            --label org.opencontainers.image.url="https://greatear.app" \
+            --label org.opencontainers.image.licenses="MIT AND CC-BY-3.0" \
+            --label org.opencontainers.image.version= \
+            --label maintainer= \
             --tag "$IMAGE_NAME:$TAG" \
             .
 
