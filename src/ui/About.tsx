@@ -81,14 +81,14 @@ const FLOW: FlowStep[] = [
   {
     title: "Decide",
     plain: "The maintainer reviews, merges",
-    dev: "squash merge → staging",
+    dev: "merge · newest build → staging",
     who: "Maintainer",
     actor: "maintainer",
   },
   {
     title: "Release",
-    plain: "The same build goes live",
-    dev: "manual run · image tag vX.Y.Z",
+    plain: "A tested build goes live",
+    dev: "version vX.Y.Z · then deploy",
     who: "Maintainer",
     actor: "maintainer",
   },
@@ -108,8 +108,8 @@ const DIAGRAM_LABEL =
   "1, Start and plan, one of two ways: from a GitHub issue, which the AI agent plans in a live session, or hands-on in such a session in a terminal. The maintainer answers the agent's questions. " +
   "2, Build and try: the agent builds it on its own branch, and the maintainer tries it on a computer and a phone. " +
   "3, Verify: GitHub Actions runs seven automated checks, and AI tools assist with review; if a check fails, it goes back to building. " +
-  "4, Decide: the maintainer reviews and merges, which deploys to staging. " +
-  "5, Release: the maintainer starts a release, which puts the same build live with a version tag. " +
+  "4, Decide: the maintainer reviews and merges, which builds the app; the newest good build goes to staging, a private test copy. " +
+  "5, Release: the maintainer gives a build that passed staging a version, then puts that exact build live as a separate step. " +
   "Then the next change starts again at step 1.";
 
 /**
@@ -431,12 +431,14 @@ export function About() {
             </li>
             <li>
               <strong>Decide.</strong> The maintainer reviews the change and
-              merges it. It then goes to a private test copy of the site within
-              minutes.
+              merges it, which builds the app. The newest good build goes to a
+              private test copy of the site, so changes merged close together
+              may arrive there together.
             </li>
             <li>
-              <strong>Release.</strong> The maintainer starts a release by hand.
-              It puts the exact build that was tested into use here.
+              <strong>Release.</strong> The maintainer gives a build that passed
+              on the test copy a version number, then puts that exact build into
+              use here, as a separate step.
             </li>
           </ol>
           <p>What makes the loop work:</p>
@@ -465,7 +467,8 @@ export function About() {
             </li>
             <li>
               <strong>Everything is reversible.</strong> Small changes are easy
-              to undo, and any earlier release can be put back in a minute.
+              to undo, and any version that was live before can be put back in a
+              minute.
             </li>
             <li>
               <strong>Designed around an AI's limits.</strong> The agent's
@@ -543,12 +546,14 @@ export function About() {
             </li>
             <li>
               <strong>Build once, release the same thing.</strong> Every merge
-              builds one image, stores it in GitHub's container registry, and
-              puts it on the test copy of the site. A release doesn't rebuild
-              anything: it gives that same, tested image a version number and
-              puts it into use here. Production uses the same build that passed
-              the staging checks. The server keeps only the images in use; going
-              back to an older version fetches it from the registry again.
+              builds one image and stores it in GitHub's container registry. The
+              newest good build goes to the test copy of the site. A release
+              doesn't rebuild anything: it gives that same, tested image a
+              version number. Putting it into use here is a separate step, which
+              accepts only the exact build that passed on the test copy. Going
+              back puts a version that was live before into use again. The
+              server keeps only the images in use, and fetches an older one from
+              the registry again when it's needed.
             </li>
             <li>
               <strong>Built on GitHub, deployed separately.</strong> GitHub
