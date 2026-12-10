@@ -77,7 +77,15 @@ Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports fro
 - Check peer dependencies for compatibility before proposing a version.
 - Commit `package-lock.json` changes together with the `package.json` change that caused them.
 - In docs, name where a version is pinned rather than the number, except to record the version a decision was made or checked with. Then a version update needs no doc changes (see the top of `docs/decisions.md`).
-- Dependabot proposes updates as PRs; the maintainer approves them by merging. When asked to fix a Dependabot PR, push only the paired change it needs (the `e2e` Playwright image for `@playwright/test`, `.nvmrc` for the node image) or the code changes a major version requires. Don't change its version choices.
+- Dependabot proposes updates as PRs; the maintainer approves them by merging. When fixing a Dependabot PR, push only the paired change it needs (the `e2e` Playwright image for `@playwright/test`, `.nvmrc` for the node image) or the code changes a major version requires. Don't change its version choices.
+- **Dependabot triage is standing work (decided 2026-12-11, `docs/decisions.md`).** In a working session, without asking each time, Claude may:
+  - keep the next PR the maintainer intends to merge up to date: comment `@dependabot rebase`, and leave the others until their turn. When checks are missing, find out why first. Use `@dependabot recreate` only when nothing was added to the branch, or the additions can be reapplied, because it drops them;
+  - check each one: the release notes and changelog for breaking changes, peer dependencies, the 14-day age (security updates are exempt), and CI on the final commit;
+  - push the paired change or major-version code changes above, after any rebase.
+
+  Escalate, and look at the code that will actually run, when a PR brings a new install script, an unexpected new dependency, a change of publisher or provenance, or an Action used with write permissions.
+
+  Report briefly: whether it's ready to merge, anything unusual, and whether it needs a prompt release. A security fix in what visitors are served (nginx, Alpine packages, or a library in the app) needs one, followed by a check that production serves the new image digest. A build-only or lint-only fix waits for the next release. Merging stays the maintainer's: it's the approval. Never enable auto-merge, never comment `@dependabot merge`, and don't use `@dependabot ignore …` or close a PR without the maintainer agreeing.
 
 ## CI and releases
 
