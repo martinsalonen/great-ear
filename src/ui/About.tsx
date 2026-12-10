@@ -390,9 +390,12 @@ export function About() {
       <p>
         Great Ear is open source: the code is <a href={REPO_URL}>on GitHub</a>,
         under the MIT licence, and the piano samples are under CC BY 3.0,
-        credited at the bottom of every page. Please report security problems
-        privately, as <a href={SECURITY_URL}>the security policy</a> describes,
-        not in a public issue.
+        credited at the bottom of every page. The licence notices also come with
+        the app itself, at <a href="/LICENSE.txt">/LICENSE.txt</a> and{" "}
+        <a href="/THIRD-PARTY-NOTICES.txt">/THIRD-PARTY-NOTICES.txt</a>. Please
+        report security problems privately, as{" "}
+        <a href={SECURITY_URL}>the security policy</a> describes, not in a
+        public issue.
       </p>
 
       <h3>How it's made</h3>
