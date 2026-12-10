@@ -10,6 +10,8 @@ Choices made along the way that someone reading the code later would otherwise h
 
 **Decision:** `LICENSE` holds only the standard MIT text. The piano samples' licence and the GitHub mark's notice are in `THIRD-PARTY-NOTICES.md`, linked from the README. The repository's settings give it a description, "Free, open-source ear training", the website `https://greatear.app`, and the topics `ear-training`, `music-education`, `music-theory`, `pwa`, `react`, `tonejs`, `typescript` and `web-audio`. The README opens with a screenshot (`docs/screenshot.png`) and a Feedback section.
 
+**In the built app too (#14):** the build copies both files into `dist/`, served as `/LICENSE.txt` and `/THIRD-PARTY-NOTICES.txt` (`vite.config.ts`), so every copy of the app and every image carries the notices MIT asks for.
+
 **Why:** GitHub labels a repository's licence only when `LICENSE` matches a standard text, so with the extra sections appended the sidebar showed none. Topics make the project findable in GitHub's search; the description and website are the first things a visitor reads.
 
 **Revisit when:** a dependency or asset with its own licence is added (its notice goes in `THIRD-PARTY-NOTICES.md`), or the app's look changes enough that the screenshot misleads.

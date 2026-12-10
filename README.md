@@ -103,4 +103,4 @@ Please report vulnerabilities privately, as described in [`SECURITY.md`](SECURIT
 
 ## Licence
 
-The code is under the [MIT License](LICENSE). The piano samples are not: they're the [Salamander Grand Piano](src/audio/samples/piano/README.md) by Alexander Holm, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and credited in the app's footer. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) has their licence and the other notices.
+The code is under the [MIT License](LICENSE). The piano samples are not: they're the [Salamander Grand Piano](src/audio/samples/piano/README.md) by Alexander Holm, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and credited in the app's footer. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) has their licence and the other notices. The built app serves both files too, as `/LICENSE.txt` and `/THIRD-PARTY-NOTICES.txt`.
