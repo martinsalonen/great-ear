@@ -26,6 +26,10 @@ test("staging gets its own name and amber icon, to install apart", async ({
   await expect(
     head.locator('meta[name="apple-mobile-web-app-title"]'),
   ).toHaveAttribute("content", "GE Staging");
+  // The header says so too, next to the name (#8).
+  await expect(
+    page.locator("header").getByText("Staging", { exact: true }),
+  ).toBeVisible();
 
   // Every page keeps the prefix.
   await page.getByRole("link", { name: /^Intervals/ }).click();

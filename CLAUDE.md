@@ -58,7 +58,7 @@ Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports fro
 - New behaviour has tests, and no existing test was weakened or removed, except checks on details no user could notice that the maintainer asked to remove (see Testing rules).
 - No dependency was added, removed or upgraded without the maintainer's approval.
 - The PR description says what changed, why, and how it was tested.
-- If the change affects how the app is built, tested, deployed or secured, or what it does with people's data, the "How is this built?" page (`src/ui/About.tsx`) is updated in the same PR, so it stays true. It's public: describe the approach in general terms, never host names, servers or network details. The one exception is the site's own public address, `greatear.app`, and its old address `ear.marsal.io`, which redirects there.
+- If the change affects how the app is built, tested, deployed or secured, or what it does with people's data, the About page (`src/ui/About.tsx`) is updated in the same PR, so it stays true. It's public: describe the approach in general terms, never host names, servers or network details. The one exception is the site's own public address, `greatear.app`, and its old address `ear.marsal.io`, which redirects there.
 
 ## Git and pull requests
 

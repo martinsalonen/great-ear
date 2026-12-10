@@ -44,10 +44,12 @@ test("sends the security headers, and the app works within them", async ({
   await page.getByRole("button", { name: "Next" }).click();
 
   // The about page, with every card open, the picture included.
-  await page.getByRole("link", { name: "How is this built?" }).click();
-  await expect(page.getByRole("heading", { name: "Philosophy" })).toBeVisible();
-  // Each card's title is a level-3 heading; nothing else on the page is.
-  for (const heading of await page.getByRole("heading", { level: 3 }).all()) {
+  await page.getByRole("link", { name: "About", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "How changes are made" }),
+  ).toBeVisible();
+  // Each card's title is a level-4 heading; nothing else on the page is.
+  for (const heading of await page.getByRole("heading", { level: 4 }).all()) {
     await heading.click();
   }
   await expect(

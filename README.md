@@ -20,7 +20,7 @@ Each exercise opens in a course that adds one new item at a time as you earn poi
 - **Music theory:** [Tonal](https://github.com/tonaljs/tonal) works out intervals, chords and scales.
 - **Tests:** [Vitest](https://vitest.dev/) for unit tests, and [Playwright](https://playwright.dev/) for end-to-end tests that click through the app in a real browser.
 
-It's made by one person together with Claude, an AI coding agent, working through issues and pull requests like any other project. The site's "How is this built?" page tells the whole story.
+It's made by one person together with Claude, an AI coding agent, working through issues and pull requests like any other project. The site's About page tells the whole story.
 
 ## Running it locally
 
@@ -66,7 +66,7 @@ CI also checks the dependencies for known vulnerabilities, scans the history for
 | `src/ui/`    | React components: the screens and buttons.                                                                                                 |
 | `e2e/`       | Playwright end-to-end tests.                                                                                                               |
 | `docker/`    | The web server configuration used in the container image.                                                                                  |
-| `scripts/`   | Helper scripts: the dependency audit, the container smoke test, and the numbers on the "How is this built?" page.                          |
+| `scripts/`   | Helper scripts: the dependency audit, the container smoke test, and the numbers on the About page.                                         |
 | `docs/`      | The [decision log](docs/decisions.md), which explains choices the code can't, and the [security incident log](docs/security-incidents.md). |
 
 Dependencies point one way: `ui` uses `audio`, which uses `core`. ESLint fails if code in `src/core/` imports React, Tone.js, `audio` or `ui`.

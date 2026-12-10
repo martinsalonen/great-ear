@@ -430,11 +430,11 @@ test("lays the answers out as tiles, at most four in a row (#172)", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/degrees");
-  // The build line arrives a moment after the page and moves everything
-  // down; the rows are measured once it's there. It comes all at once, with
-  // its "How is this built?" link.
+  // The rows are measured once the build files have loaded, which the
+  // build label at the bottom shows, so the layout is final. (That nothing
+  // moves when they load is home.spec.ts's test, #8.)
   await expect(
-    page.getByRole("link", { name: "How is this built?" }),
+    page.getByRole("contentinfo").getByText("Development build"),
   ).toBeVisible();
   expect(await answerRows(page)).toEqual([3]);
 
@@ -471,13 +471,12 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   const asked = await learnAsked(page);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  // The page at rest, at its top. The build line arrives a moment after
-  // the page and moves everything down, and learnAsked's clicks and reload
-  // can leave the page scrolled: the bar is then where it rests above the
-  // stats, not at the bottom of the screen. The build line comes all at
-  // once, with its "How is this built?" link.
+  // The page at rest, at its top, once the build files have loaded (the
+  // build label at the bottom shows it), so the layout is final. learnAsked's clicks and reload can
+  // leave the page scrolled: the bar is then where it rests above the
+  // stats, not at the bottom of the screen.
   await expect(
-    page.getByRole("link", { name: "How is this built?" }),
+    page.getByRole("contentinfo").getByText("Development build"),
   ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   /** Where something is on the page, however far the page is scrolled. */

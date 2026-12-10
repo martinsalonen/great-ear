@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Works out the numbers for the "In numbers" card on "How is this built?"
+// Works out the numbers for the "In numbers" card on the About page
 // (src/ui/About.tsx) and prints them as one line of JSON.
 //
 // CD's metrics job runs it on every merge to main (.github/workflows/cd.yml),

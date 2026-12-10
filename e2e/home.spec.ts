@@ -48,7 +48,7 @@ test("shows the home page for an unknown link", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
 });
 
-test("shows which build is running, next to the app's name", async ({
+test("shows which build is running, at the bottom of every page", async ({
   page,
 }) => {
   // What production serves (see the Dockerfile and deploy/deploy.sh).
@@ -65,11 +65,12 @@ test("shows which build is running, next to the app's name", async ({
   );
 
   await page.goto("/");
-  const build = page.getByText("v0.5.0 · built 8 Nov 2026");
+  // In the footer since #8; the header no longer names anyone.
+  const build = page
+    .getByRole("contentinfo")
+    .getByText("v0.5.0 · built 8 Nov 2026");
   await expect(build).toBeVisible();
-  await expect(build).toHaveText(
-    "v0.5.0 · built 8 Nov 2026 · by Martin & Claude",
-  );
+  await expect(build).toHaveText("v0.5.0 · built 8 Nov 2026");
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
@@ -78,26 +79,152 @@ test("shows which build is running, next to the app's name", async ({
 
 test("says it's a development build without those files", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Development build")).toBeVisible();
+  await expect(
+    page.getByRole("contentinfo").getByText("Development build"),
+  ).toBeVisible();
 });
 
-test("explains how the app is built, from a link on every page", async ({
+test("links to the source, the licence and a new issue (#8)", async ({
   page,
 }) => {
   await page.goto("/");
-  const link = page.getByRole("link", { name: "How is this built?" });
+  // The mark in the header, found there so the footer's text link can't
+  // stand in for it.
+  const header = page.getByRole("navigation", { name: "Site" });
+  await expect(
+    header.getByRole("link", { name: "Source code on GitHub" }),
+  ).toHaveAttribute("href", "https://github.com/martinsalonen/great-ear");
+
+  const footer = page.getByRole("contentinfo");
+  await expect(
+    footer.getByRole("link", { name: "Code licence (MIT)" }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/martinsalonen/great-ear/blob/main/LICENSE",
+  );
+  await expect(
+    footer.getByRole("link", { name: "Source on GitHub" }),
+  ).toHaveAttribute("href", "https://github.com/martinsalonen/great-ear");
+  // Feedback by email, for people without a GitHub account.
+  await expect(
+    footer.getByRole("link", { name: "Email feedback" }),
+  ).toHaveAttribute("href", "mailto:feedback@greatear.app");
+  await expect(
+    footer.getByRole("link", { name: "Report a problem on GitHub" }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/martinsalonen/great-ear/issues/new/choose",
+  );
+  // The piano samples are credited, with their licence.
+  await expect(
+    footer.getByText(/Salamander Grand Piano by Alexander Holm/),
+  ).toBeVisible();
+  await expect(footer.getByRole("link", { name: "CC BY 3.0" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by/3.0/",
+  );
+});
+
+// The home page's large name and an exercise page's small one wrap at
+// different widths, so both are checked, on a common phone and the
+// narrowest one still in use.
+// Larger text, as some people set in their browser, wraps them sooner still.
+for (const { width, text } of [
+  { width: 320, text: 16 },
+  { width: 360, text: 16 },
+  { width: 360, text: 20 },
+  { width: 481, text: 20 },
+]) {
+  for (const { path, measured } of [
+    { path: "/", measured: "Exercises" },
+    { path: "/#/intervals", measured: "Play" },
+  ]) {
+    test(`keeps ${path} still while the build files load, ${width} px wide, ${text} px text (#8)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 760 });
+      await page.addInitScript((size) => {
+        document.addEventListener("DOMContentLoaded", () => {
+          document.documentElement.style.fontSize = `${size}px`;
+        });
+      }, text);
+      // Hold both build files until the page has been measured.
+      let release: () => void = () => undefined;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/version.json", async (route) => {
+        await released;
+        await route.fulfill({
+          json: {
+            commit: "e61a10e5f9d9e5c5c3a15e63b9a14b606aaef58d",
+            built: "2026-11-08T21:53:02Z",
+          },
+        });
+      });
+      await page.route("**/release.json", async (route) => {
+        await released;
+        await route.fulfill({
+          json: { release: "sha-e61a10e", environment: "staging" },
+        });
+      });
+
+      await page.goto(path);
+      // The header works before anything has loaded.
+      const site = page.getByRole("navigation", { name: "Site" });
+      await expect(site.getByRole("link", { name: "About" })).toBeVisible();
+      const control =
+        measured === "Play"
+          ? page.getByRole("button", { name: "Play" })
+          : page.getByRole("heading", { name: "Exercises" });
+      await expect(control).toBeVisible();
+      const before = await control.boundingBox();
+
+      release();
+      // Staging says so in the header, next to the name.
+      await expect(
+        page.locator("header").getByText("Staging", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("contentinfo").getByText("Staging · built 8 Nov 2026"),
+      ).toBeVisible();
+      expect(await control.boundingBox()).toEqual(before);
+      // Nothing sticks out sideways.
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    });
+  }
+}
+
+test("explains the app and how it's made, from a link on every page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "About", exact: true });
   await link.click();
   await expect(page).toHaveURL(/#\/about$/);
-  await expect(page).toHaveTitle("How is this built? · Great Ear");
+  await expect(page).toHaveTitle("About · Great Ear");
   await expect(
-    page.getByRole("heading", { name: "How is this built?" }),
+    page.getByRole("heading", { name: "About", exact: true }),
   ).toBeVisible();
+  // Ideas by email, for people without a GitHub account, or on GitHub.
+  const about = page.getByRole("region", { name: "About" });
+  await expect(
+    about.getByRole("link", { name: "feedback@greatear.app" }),
+  ).toHaveAttribute("href", "mailto:feedback@greatear.app");
+  await expect(
+    about.getByRole("link", { name: "suggest it on GitHub" }),
+  ).toHaveAttribute(
+    "href",
+    "https://github.com/martinsalonen/great-ear/issues/new/choose",
+  );
   // The page doesn't link to itself.
   await expect(link).toBeHidden();
 
   // Each topic opens when its title is clicked.
   for (const topic of [
-    "Philosophy",
+    "How changes are made",
     "Front-end",
     "Back-end",
     "Testing",
@@ -110,8 +237,8 @@ test("explains how the app is built, from a link on every page", async ({
   await page.getByRole("heading", { name: "Security" }).click();
   await expect(leaked).toBeVisible();
 
-  // Philosophy has a picture of the delivery loop, described for screen readers.
-  await page.getByRole("heading", { name: "Philosophy" }).click();
+  // "How changes are made" has a picture of the delivery loop, described for screen readers.
+  await page.getByRole("heading", { name: "How changes are made" }).click();
   await expect(
     page.getByRole("img", { name: /^A loop of five steps/ }),
   ).toBeVisible();
