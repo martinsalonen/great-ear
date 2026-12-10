@@ -77,7 +77,13 @@ Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports fro
 - Check peer dependencies for compatibility before proposing a version.
 - Commit `package-lock.json` changes together with the `package.json` change that caused them.
 - In docs, name where a version is pinned rather than the number, except to record the version a decision was made or checked with. Then a version update needs no doc changes (see the top of `docs/decisions.md`).
-- Dependabot proposes updates as PRs; the maintainer approves them by merging. When asked to fix a Dependabot PR, push only the paired change it needs (the `e2e` Playwright image for `@playwright/test`, `.nvmrc` for the node image) or the code changes a major version requires. Don't change its version choices.
+- Dependabot proposes updates as PRs; the maintainer approves them by merging. When fixing a Dependabot PR, push only the paired change it needs (the `e2e` Playwright image for `@playwright/test`, `.nvmrc` for the node image) or the code changes a major version requires. Don't change its version choices.
+- **Dependabot triage is standing work (decided 2026-12-11, `docs/decisions.md`).** Without asking each time, Claude may:
+  - keep Dependabot PRs moving: comment `@dependabot rebase` or `@dependabot recreate` when one is stale, conflicted or has no checks;
+  - check each one: the release notes and changelog for breaking changes, peer dependencies, the 14-day age (security updates are exempt), CI and Codex's review;
+  - push the paired change or major-version code changes above.
+
+  Then report each PR as ready to merge, or as needing a decision and why. Merging stays the maintainer's: it's the approval. Never enable auto-merge, never comment `@dependabot merge`, and don't use `@dependabot ignore …` or close a PR without the maintainer agreeing.
 
 ## CI and releases
 
