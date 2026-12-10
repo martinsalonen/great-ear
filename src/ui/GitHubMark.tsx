@@ -1,6 +1,6 @@
 /**
  * GitHub's mark, unmodified, from Octicons (`mark-github`, 24 px; MIT,
- * Copyright (c) 2026 GitHub Inc.; the notice is in LICENSE). GitHub allows
+ * Copyright (c) 2026 GitHub Inc.; the notice is in THIRD-PARTY-NOTICES.md). GitHub allows
  * it as a link to a GitHub repository. Hidden from screen readers: the link
  * around it carries the name.
  */

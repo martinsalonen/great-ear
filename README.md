@@ -4,6 +4,10 @@ An ear-training web app. It plays intervals, chords, notes in a key and chord pr
 
 It's a PWA (Progressive Web App): a website you can install like an app, with "Add to Home Screen" on an iPhone or iPad, or "Install app" in Chrome. There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
 
+<p align="center">
+  <img src="docs/screenshot.png" width="300" alt="The scale-degrees exercise on a phone: a correct answer, 1 do, highlighted above a piano keyboard, with buttons to hear the note, its path home, and the next question.">
+</p>
+
 ## What it trains
 
 - **Intervals:** two notes, one after the other or together, and you name the distance between them. You choose the scale the intervals come from, the octave and the direction.
@@ -12,6 +16,10 @@ It's a PWA (Progressive Web App): a website you can install like an app, with "A
 - **Chord progressions:** a short progression in a major or minor key, and you name each chord by its Roman numeral (I, IV, V, vi …).
 
 Each exercise opens in a course that adds one new item at a time as you earn points, and introduces each new item first by ear. Free practice lets you choose everything yourself.
+
+## Feedback
+
+Ideas, bug reports and questions about the music theory are welcome. Email **[feedback@greatear.app](mailto:feedback@greatear.app)**, or, if you have a GitHub account, [open an issue](https://github.com/martinsalonen/great-ear/issues/new/choose). Please report security problems privately instead, as [`SECURITY.md`](SECURITY.md) describes.
 
 ## How it's built
 
@@ -87,7 +95,7 @@ scripts/smoke-image.sh http://localhost:8080 "$(git rev-parse HEAD)"
 - Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat: …`, `fix: …`, `docs: …`). Pull requests are squash-merged, so each becomes one commit on `main`. Their titles are public: the app's "What's new" page lists them.
 - Every merge builds a new image. The maintainer checks it on a test copy of the site, then releases it to the live site by hand. That's why a merged change can take a while to appear.
 
-**Issues are welcome:** bug reports, ideas and questions about the music theory. Pull requests from outside will be invited here once the repository's setup for them has been tested.
+Ideas and bug reports are welcome, as [Feedback](#feedback) describes. Pull requests from outside aren't accepted yet.
 
 ## Security
 
@@ -95,4 +103,4 @@ Please report vulnerabilities privately, as described in [`SECURITY.md`](SECURIT
 
 ## Licence
 
-The code is under the [MIT License](LICENSE). The piano samples are not: they're the [Salamander Grand Piano](src/audio/samples/piano/README.md) by Alexander Holm, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and credited in the app's footer.
+The code is under the [MIT License](LICENSE). The piano samples are not: they're the [Salamander Grand Piano](src/audio/samples/piano/README.md) by Alexander Holm, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and credited in the app's footer. [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) has their licence and the other notices.

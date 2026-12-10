@@ -6,6 +6,14 @@ Choices made along the way that someone reading the code later would otherwise h
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
 
+## 2026-12-10: The repository's front page: licence label, notices, description and topics
+
+**Decision:** `LICENSE` holds only the standard MIT text. The piano samples' licence and the GitHub mark's notice are in `THIRD-PARTY-NOTICES.md`, linked from the README. The repository's settings give it a description, "Free, open-source ear training", the website `https://greatear.app`, and the topics `ear-training`, `music-education`, `music-theory`, `pwa`, `react`, `tonejs`, `typescript` and `web-audio`. The README opens with a screenshot (`docs/screenshot.png`) and a Feedback section.
+
+**Why:** GitHub labels a repository's licence only when `LICENSE` matches a standard text, so with the extra sections appended the sidebar showed none. Topics make the project findable in GitHub's search; the description and website are the first things a visitor reads.
+
+**Revisit when:** a dependency or asset with its own licence is added (its notice goes in `THIRD-PARTY-NOTICES.md`), or the app's look changes enough that the screenshot misleads.
+
 ## 2026-12-10: A site header and footer for a public project, and "About" instead of "How is this built?"
 
 **Decision:** the header holds the name, links to What's new and About, and GitHub's mark linking to the source. It names no one. The footer holds the build label, links to the licence, the source and a new issue, and the piano credit. The page `#/about` is now titled "About", and is written for people who use the app: what it is, an invitation to suggest ideas, privacy and the source, and last, briefly, how it's made, with the detail in folded cards. People are named by role, "the maintainer", with one link to the maintainer's GitHub account.

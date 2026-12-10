@@ -1,0 +1,39 @@
+# Third-party notices
+
+The code in this repository is under the MIT License in [`LICENSE`](LICENSE). These parts are not, or come with their own notice.
+
+## The piano samples
+
+The audio files in [`src/audio/samples/piano/`](src/audio/samples/piano/) are not under the MIT License. They are the Salamander Grand Piano by Alexander Holm, licensed under the [Creative Commons Attribution 3.0 Unported licence (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/).
+
+You may share and adapt them if you credit the author. The app credits him in its footer. Where the files come from, and their checksums, are in [`src/audio/samples/piano/README.md`](src/audio/samples/piano/README.md).
+
+## The GitHub mark
+
+The GitHub mark in [`src/ui/GitHubMark.tsx`](src/ui/GitHubMark.tsx) is from [Octicons](https://github.com/primer/octicons), copied unmodified, under this licence:
+
+```
+MIT License
+
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+GitHub's logo guidelines also apply to the mark: it may be used to link to GitHub, as here, but not changed or used as the app's own logo.
