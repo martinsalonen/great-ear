@@ -6,6 +6,15 @@ Choices made along the way that someone reading the code later would otherwise h
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
 
+## 2026-12-11: Claude triages Dependabot PRs; merging stays with the maintainer
+
+**Decision:** Claude keeps Dependabot PRs moving and checked without asking each time: rebasing or recreating stale ones, reading release notes and changelogs, checking peer dependencies and the 14-day age, and pushing the paired changes `CLAUDE.md` already allows. It then reports each PR as ready to merge or needing a decision. Merging, the approval, stays with the maintainer.
+
+- **Why:** most of the work in a Dependabot PR is routine checking, and stale PRs sat without CI for a day. The approval is one click.
+- **Not chosen:** GitHub auto-merge for Dependabot PRs once checks pass. A hijacked release would then reach the code with nobody reading it, which is the supply-chain risk the 14-day cooldown exists to catch.
+
+**Revisit if:** the volume of Dependabot PRs makes the one click a burden.
+
 ## 2026-12-11: CI runs the browser tests on three workers
 
 **Decision:** on CI, Playwright runs three workers instead of its default of two (`workers` in `playwright.config.ts`). Local runs keep the default.
