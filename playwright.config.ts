@@ -8,6 +8,9 @@ export default defineConfig({
   // the file with the most tests runs alone at the end. Each test has its
   // own browser context, so they share nothing (docs/decisions.md).
   fullyParallel: true,
+  // Benchmark only (draft PR, never merged): three workers on CI's 4-vCPU
+  // runner, against the default of two. Local runs keep the default.
+  workers: process.env.CI ? 3 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
