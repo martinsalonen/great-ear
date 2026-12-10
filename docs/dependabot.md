@@ -21,18 +21,18 @@ These are rules in `dependabot.yml`, so they're visible and reviewed like any ot
 
 In a working session with the maintainer, Claude checks open Dependabot PRs without needing a separate request for each (`CLAUDE.md`, Dependencies). Nothing runs this automatically between sessions, so a new PR waits until the next one:
 
-- **It keeps PRs moving:** it rebases ones that are stale or have no checks.
+- **It keeps the next PR to merge up to date** with `@dependabot rebase`, and leaves the others until their turn.
 - **It reads** the release notes and changelog, and checks peer dependencies and the release's age.
 - **It pushes paired changes:**
   - the `e2e` job's Playwright image for `@playwright/test`, whose browsers must match;
   - `.nvmrc` for the Node image, which CI's `container` job compares.
-- **It reports** each PR as ready to merge, or as needing a decision.
+- **It reports briefly:** ready to merge or not, anything unusual, and whether a prompt release is needed. An unusual release (a new install script, an unexpected new dependency, a new publisher, an Action with write permissions) gets a closer look at the code that will actually run.
 
 The maintainer merges; merging is the approval. Neither Codex nor an automatic Claude review looks at Dependabot's PRs, so this check is the review.
 
-**Several open PRs:** `main` requires a branch to be up to date before merging, so after one merge the others fall behind. Merge one at a time, and let Dependabot rebase the next (`@dependabot rebase`).
+**Several open PRs:** `main` requires a branch to be up to date before merging, so after one merge the others fall behind. Merge one at a time, and refresh only the next one with `@dependabot rebase`. Refreshing all of them after every merge only repeats work. Commits added to a Dependabot branch (the paired changes) survive a rebase, but `@dependabot recreate` drops them.
 
-**Release promptly** when a security fix reaches what visitors are served: nginx, or a package in the app itself. A fix in a build-only tool, such as the Node image or a lint package, can wait for the next release.
+**Release promptly** when a security fix reaches what visitors are served: nginx, the image's Alpine packages, or a library in the app itself. Then check that production serves the new image digest; for a base-image fix, the site looks the same. A fix in a build-only tool, such as the Node image or a lint package, can wait for the next release, unless the flaw could have affected images already published. In that case, investigate and rebuild.
 
 ## Useful comments on a Dependabot PR
 
