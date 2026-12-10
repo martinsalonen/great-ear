@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LAST_EARLY_RELEASE } from "../core/changelog";
-import { fetchJson, loadRunningVersion } from "./buildInfo";
+import { fetchJson, loadRunningVersion, parseBuildInfo } from "./buildInfo";
 import {
   KIND_LABELS,
   changeGroups,
@@ -18,21 +18,26 @@ export function Changes() {
   // undefined while loading, null if the build has no list (dev, tests).
   const [changes, setChanges] = useState<ChangeList | null | undefined>();
   const [running, setRunning] = useState<string | undefined>();
+  // When the running image was built, as the footer shows it.
+  const [built, setBuilt] = useState<string | undefined>();
   const [all, setAll] = useState(() => loadPreference("changes-all") === true);
 
   useEffect(() => {
     let current = true;
-    void Promise.all([fetchJson("/metrics.json"), loadRunningVersion()]).then(
-      ([metrics, version]) => {
-        if (!current) return;
-        const changes =
-          typeof metrics === "object" && metrics !== null
-            ? (metrics as Record<string, unknown>)["changes"]
-            : undefined;
-        setChanges(parseChanges(changes));
-        setRunning(version);
-      },
-    );
+    void Promise.all([
+      fetchJson("/metrics.json"),
+      loadRunningVersion(),
+      fetchJson("/version.json"),
+    ]).then(([metrics, version, buildFile]) => {
+      if (!current) return;
+      const changes =
+        typeof metrics === "object" && metrics !== null
+          ? (metrics as Record<string, unknown>)["changes"]
+          : undefined;
+      setChanges(parseChanges(changes));
+      setRunning(version);
+      setBuilt(parseBuildInfo(buildFile, undefined).built);
+    });
     return () => {
       current = false;
     };
@@ -67,7 +72,7 @@ export function Changes() {
               fix only.
             </p>
           )}
-          {changeGroups(changes, running, all).map((group) => (
+          {changeGroups(changes, running, all, built).map((group) => (
             <section key={group.title} className="release">
               <h3>
                 {group.title}

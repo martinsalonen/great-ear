@@ -1,5 +1,5 @@
 import type { Change, ChangeKind } from "../core/changelog";
-import { VERSION_PATTERN } from "./buildInfo";
+import { VERSION_PATTERN, buildDate } from "./buildInfo";
 
 export type { Change, ChangeKind };
 
@@ -79,7 +79,7 @@ export function parseChanges(data: unknown): Changes | null {
 /** One group on the page: a release, or what's not released yet. */
 export interface Group {
   title: string;
-  /** "9 Nov 2026", for a tagged release. */
+  /** "9 Nov 2026", for a release. */
   date?: string;
   entries: Change[];
 }
@@ -95,24 +95,30 @@ const DATE = new Intl.DateTimeFormat("en-GB", {
  * The groups to show, newest first. The image is built before it's
  * released, so its newest changes have no tag yet: they're named after the
  * running release (from /release.json) when there is one, and "Not
- * released yet" otherwise, as on staging. Only new features and fixes show
- * unless `all` is set.
+ * released yet" otherwise, as on staging. A running release is dated by
+ * `runningBuilt`, when the image was built (/version.json), the date the
+ * footer shows. Only new features and fixes show unless `all` is set.
  */
 export function changeGroups(
   changes: Changes,
   runningRelease: string | undefined,
   all: boolean,
+  runningBuilt?: string,
 ): Group[] {
   const shown = (list: Change[]) =>
     all ? list : list.filter((change) => VISIBLE_KINDS.includes(change.kind));
   const groups: Group[] = [];
   if (changes.unreleased.length > 0) {
+    const released =
+      runningRelease &&
+      !changes.releases.some((r) => r.version === runningRelease)
+        ? runningRelease
+        : undefined;
     groups.push({
-      title:
-        runningRelease &&
-        !changes.releases.some((r) => r.version === runningRelease)
-          ? runningRelease
-          : "Not released yet",
+      title: released ?? "Not released yet",
+      // Only once it's released: a date on "Not released yet" would read
+      // as a release date.
+      ...(released && runningBuilt ? { date: buildDate(runningBuilt) } : {}),
       entries: shown(changes.unreleased),
     });
   }

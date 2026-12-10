@@ -87,6 +87,23 @@ describe("changeGroups", () => {
     );
   });
 
+  it("dates the newest changes by their build once released, not before", () => {
+    const built = "2026-12-10T23:05:22Z";
+    expect(changeGroups(list, "v0.9.0", false, built)[0]?.date).toBe(
+      "10 Dec 2026",
+    );
+    // Staging, or a release the list already has: no date on "Not released
+    // yet", which would read as a release date.
+    expect(
+      changeGroups(list, undefined, false, built)[0]?.date,
+    ).toBeUndefined();
+    expect(changeGroups(list, "v0.8.0", false, built)[0]?.date).toBeUndefined();
+    // Without a build time, the release is still named.
+    const undated = changeGroups(list, "v0.9.0", false)[0];
+    expect(undated?.title).toBe("v0.9.0");
+    expect(undated?.date).toBeUndefined();
+  });
+
   it("leaves out the newest group when nothing is waiting", () => {
     const released = { ...list, unreleased: [] };
     expect(changeGroups(released, "v0.8.0", false)[0]?.title).toBe("v0.8.0");
