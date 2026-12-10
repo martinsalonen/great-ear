@@ -656,8 +656,10 @@ export function About() {
             <li>
               <strong>Updates go through review.</strong> Dependabot proposes
               library updates as pull requests, which pass the same checks and a
-              human review. GitHub Actions steps and Docker base images are
-              pinned to exact versions too.
+              human review. A new version waits two weeks after its release,
+              unless it fixes a security problem; a security fix in what this
+              site serves goes live promptly. GitHub Actions steps and Docker
+              base images are pinned to exact versions too.
             </li>
             <li>
               <strong>Least privilege everywhere.</strong> Each automated step
