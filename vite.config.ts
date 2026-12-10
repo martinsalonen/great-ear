@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
-import { loadEnv } from "vite";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { SECURITY_HEADERS } from "./src/securityHeaders.ts";
 
@@ -20,8 +21,32 @@ function allowedHosts(mode: string): string[] {
   ];
 }
 
+// The licence notices travel with every copy of the built app, and so with
+// the container image: MIT asks for its notice in all copies (#14). Plain
+// text, so a browser shows them as they are.
+const NOTICES = [
+  ["LICENSE", "LICENSE.txt"],
+  ["THIRD-PARTY-NOTICES.md", "THIRD-PARTY-NOTICES.txt"],
+] as const;
+
+function licenceNotices(): Plugin {
+  return {
+    name: "licence-notices",
+    apply: "build",
+    generateBundle() {
+      for (const [source, fileName] of NOTICES) {
+        this.emitFile({
+          type: "asset",
+          fileName,
+          source: readFileSync(source, "utf8"),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), licenceNotices()],
   server: { allowedHosts: allowedHosts(mode) },
   // The e2e tests run against the preview, under the same security headers
   // as production. The dev server doesn't send them: its hot reloading needs

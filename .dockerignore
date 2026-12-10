@@ -11,3 +11,5 @@ docs
 .env.local
 .env.*.local
 *.md
+# The build copies this one into the app (vite.config.ts, #14).
+!THIRD-PARTY-NOTICES.md
