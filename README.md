@@ -95,7 +95,7 @@ scripts/smoke-image.sh http://localhost:8080 "$(git rev-parse HEAD)"
 - Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat: …`, `fix: …`, `docs: …`). Pull requests are squash-merged, so each becomes one commit on `main`. Their titles are public: the app's "What's new" page lists them.
 - Every merge builds a new image. The maintainer checks it on a test copy of the site, then releases it to the live site by hand. That's why a merged change can take a while to appear.
 
-Ideas and bug reports are welcome, as [Feedback](#feedback) describes. Pull requests from outside aren't accepted yet.
+Ideas and bug reports are welcome, as [Feedback](#feedback) describes. Pull requests from forks are still being tested, so please don't send one yet; to help with a change, comment on or open an issue first. [`CONTRIBUTING.md`](CONTRIBUTING.md) describes how it works.
 
 ## Security
 
