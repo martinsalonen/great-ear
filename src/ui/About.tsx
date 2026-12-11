@@ -695,6 +695,12 @@ export function About() {
                   task it was meant for. It caught this itself, before anything
                   was set up, and the plan was dropped.
                 </li>
+                <li>
+                  An app installed for code review had permission to start the
+                  workflows that release and deploy the site, which are meant to
+                  be started only by the maintainer. Nothing shows it ever did;
+                  those workflows now refuse to run for anyone else.
+                </li>
               </ul>
             </li>
             <li>
