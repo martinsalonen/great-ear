@@ -2,8 +2,6 @@
 
 Thanks for wanting to help. Great Ear is maintained by one person, so this guide keeps things simple: agree on the work in an issue first, then send a small pull request.
 
-**Status:** pull requests from forks are still being tested. Until the README says they're open, please don't send one yet. You can already open issues and comment on them.
-
 ## Security problems
 
 Don't open a public issue. Report them privately, as [`SECURITY.md`](SECURITY.md) describes.
