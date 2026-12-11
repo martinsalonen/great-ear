@@ -17,11 +17,11 @@ about: Something that doesn't work as it should
 
 ## Where
 
-<!-- For example: iPhone Safari on production, or Firefox on staging. The version is the "commit" in /version.json. -->
+<!-- For example: iPhone Safari on greatear.app. The version is optional: on greatear.app it's the "commit" in greatear.app/version.json; on your own copy, the commit you ran (git rev-parse HEAD). -->
 
 - Device and browser:
-- Staging or production:
-- Version:
+- The live site or your own copy:
+- Version (optional):
 
 ## How to check it's fixed
 
