@@ -22,6 +22,16 @@ Every security problem this project has had: things that were exposed, and near 
 - **To stop it happening again:**
 ```
 
+## 2026-12-12: Installed GitHub Apps could start the release workflow
+
+- **Status:** fixed. A gap found before any sign of use.
+- **Severity:** low. A release only adds a version tag to an image that was already built and tested; it doesn't change what the live site runs.
+- **What happened:** releases are meant to be started only by the maintainer, by hand. But any GitHub App with the Actions: write permission on this repository can start a workflow, and the AI review app installed here has that permission. No setting in the app can narrow it.
+- **Impact:** an app, or whoever controlled it, could have created a release tag without the maintainer. All three releases so far were attributed to the maintainer.
+- **How it was found:** while checking what the AI review app is allowed to do on this repository.
+- **Fixed by:** the release job now runs only when the maintainer's account started the run (`github.triggering_actor`).
+- **To stop it happening again:** before installing a GitHub App, read its permissions. Actions: write can start every workflow in the repository, including ones meant to be started only by hand.
+
 ## 2026-12-09: A key that could start deployments nearly proposed for the build machines (near miss)
 
 - **Status:** near miss. Withdrawn before any key was created or anything was set up.
