@@ -427,10 +427,9 @@ export function About() {
             </li>
             <li>
               <strong>Verify.</strong> A pull request on GitHub runs the
-              automated checks in GitHub Actions, and AI tools assist with
-              review: two of them, from different companies, as each tends to
-              notice different things. They can read the code and comment, but
-              can't change it or merge anything.
+              automated checks in GitHub Actions, and an AI reviewer can comment
+              on it. It can read the code, but can't change it or merge
+              anything.
             </li>
             <li>
               <strong>Decide.</strong> The maintainer reviews the change and
@@ -701,9 +700,7 @@ export function About() {
             <li>
               <strong>Separate roles.</strong> During development, the agent
               works inside a virtual machine, kept apart from the maintainer's
-              own files. On GitHub, it reviews pull requests from the project's
-              own branches, and can read the code and comment but not change it.
-              Only a person can release to this site.
+              own files. Only a person can release to this site.
             </li>
           </ul>
         </Topic>
