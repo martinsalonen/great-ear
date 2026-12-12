@@ -1,19 +1,18 @@
 /**
- * Which build of the app is running, from two small files the server
- * serves (see the Dockerfile):
+ * Which build of the app is running, from two small files served next to it,
+ * which scripts/hosting-files.mjs adds to the build:
  *
- * - /version.json, written when the image is built: the commit and the
- *   build time.
- * - /release.json, written when the container starts: the image tag that
- *   deploy.sh started it from (vX.Y.Z or sha-<commit>) and the environment.
+ * - /version.json: the commit and the build time.
+ * - /release.json: the version (vX.Y.Z), or sha-<commit> on staging, and the
+ *   environment.
  *
  * Neither exists on the dev server, where the label says so.
  */
 export interface BuildInfo {
   commit?: string;
-  /** When the image was built, as an ISO 8601 date-time in UTC. */
+  /** When the app was built, as an ISO 8601 date-time in UTC. */
   built?: string;
-  /** The image tag, e.g. "v0.5.0" or "sha-e61a10e". */
+  /** The version or commit, e.g. "v0.5.0" or "sha-e61a10e". */
   release?: string;
   environment?: "staging" | "production";
 }

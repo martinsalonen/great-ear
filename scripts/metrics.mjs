@@ -2,9 +2,9 @@
 // Works out the numbers for the "In numbers" card on the About page
 // (src/ui/About.tsx) and prints them as one line of JSON.
 //
-// CD's metrics job runs it on every merge to main (.github/workflows/cd.yml),
-// and the image job puts the result in public/metrics.json, which Vite copies
-// into the build. It needs the whole git history (fetch-depth: 0) and
+// The metrics job runs it on every merge to main (.github/workflows/cd.yml)
+// and for each release (release.yml), and the site job puts the result in
+// public/metrics.json, which Vite copies into the build. It needs the whole git history (fetch-depth: 0) and
 // node_modules. With GITHUB_TOKEN and GITHUB_REPOSITORY set, it also asks the
 // GitHub API for pull requests, issues, required checks and run times; a token
 // with read access is enough.
@@ -368,7 +368,7 @@ metrics.changes = await attempt("changes", () => {
   const last = tags.at(-1);
   return {
     // Merged since the last release: the next one. The page names it from
-    // /release.json once it's released (the image is built before that).
+    // /release.json once it's released (the app is built before it's tagged).
     // Merged after the last tag, so after v0.8.0: never early.
     unreleased: changesIn(last ? `${last}..HEAD` : "HEAD", false),
     releases: releases.reverse(),
