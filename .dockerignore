@@ -3,6 +3,7 @@
 .git
 .github
 node_modules
+hosting
 dist
 coverage
 playwright-report

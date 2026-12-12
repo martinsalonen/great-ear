@@ -2,9 +2,26 @@
 
 Choices made along the way that someone reading the code later would otherwise have to guess at. Newest first. Each entry says what was decided, why, and when to revisit it.
 
-**This is a reviewed copy.** The project started in a private repository, which still handles deployment. Entries there that are only about deployment and the project's own machines aren't copied here; the rest are shortened to the decision and the reason that still matters. Issue and pull request numbers from before the move are left out, as they point to the private repository.
+**This is a reviewed copy.** The project started in a private repository, which still handles deployment of the live site. Entries there that are only about deployment and the project's own machines aren't copied here; the rest are shortened to the decision and the reason that still matters. Issue and pull request numbers from before the move are left out, as they point to the private repository.
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
+
+## 2026-12-12: A public test copy on Cloudflare, deployed on every merge
+
+**Decision:** CD deploys every push to `main` to `staging.greatear.app`, served by Cloudflare Workers as static files, with no server code. It's the first step of moving the live site there; until then the live site still runs from the container image, and nothing about releases changes.
+
+- **Why Cloudflare:** the app is only static files, and this serves them without a server to maintain, with our own headers. Deploying from this repository also makes the whole route visible in one place.
+- **Public, not behind a login:** the code and every merged change are public already, and anyone can try what's coming. `X-Robots-Tag: noindex, nofollow` keeps it out of search results.
+- **`wrangler` in `hosting/`, with its own lockfile:** it takes over 270 MB, more than everything else together, and only the deploy uses it. CI's `audit` job checks it when a change touches the folder; Dependabot watches it all the time. Version 4.171.0 is the oldest without a known high-severity advisory.
+- **The token goes to one step.** One job builds, without it; another uploads the finished files. The token can edit only the staging Worker, and its GitHub environment works only from `main`. Install scripts are skipped, as uploading doesn't need them.
+- **Headers have one source:** `scripts/hosting-files.mjs` writes Cloudflare's `_headers` file from `src/securityHeaders.ts`. It adds `Referrer-Policy` and `X-Robots-Tag`, which the live site gets from the hosting in front of nginx. Matching rules are joined, so `/assets/*` and the two version files first remove the general `Cache-Control`.
+- **A missing file is a 404,** where nginx answers with `index.html`. Pages are picked by the URL fragment, so the app never asks the server for another path.
+- **A smoke test of its own,** `scripts/smoke-site.mjs`: it waits until the new version shows, then checks every header. `scripts/smoke-image.sh` still tests the image.
+- **Domains and routes stay in the dashboard,** so the token needs no access to them. `workers_dev` and `preview_urls` are set in the configuration, because a deploy overrides the dashboard for those.
+
+**Consequence until the live site moves:** a release needs the commit's whole CD run to have passed, so a failed staging deploy also holds back a release of that commit. Re-run the failed job.
+
+**Revisit when:** the live site moves, which ends the container image.
 
 ## 2026-12-11: Claude triages Dependabot PRs; merging stays with the maintainer
 
