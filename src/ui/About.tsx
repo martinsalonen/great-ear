@@ -108,7 +108,7 @@ const DIAGRAM_LABEL =
   "1, Start and plan, one of two ways: from a GitHub issue, which the AI agent plans in a live session, or hands-on in such a session in a terminal. The maintainer answers the agent's questions. " +
   "2, Build and try: the agent builds it on its own branch, and the maintainer tries it on a computer and a phone. " +
   "3, Verify: GitHub Actions runs seven automated checks, and AI tools assist with review; if a check fails, it goes back to building. " +
-  "4, Decide: the maintainer reviews and merges, which builds the app; the newest good build goes to staging, a private test copy. " +
+  "4, Decide: the maintainer reviews and merges, which builds the app; the newest good build goes to staging, a test copy. " +
   "5, Release: the maintainer gives a build that passed staging a version, then puts that exact build live as a separate step. " +
   "Then the next change starts again at step 1.";
 
@@ -335,7 +335,7 @@ function InNumbers() {
 /**
  * What the app is, privacy, where the source is, and how it's made. It's a
  * public page, so it describes the approach, not the infrastructure: no
- * hostnames, servers or network details.
+ * hostnames except the site's own public ones, no servers or network details.
  */
 export function About() {
   return (
@@ -544,23 +544,32 @@ export function About() {
           <ul>
             <li>
               <strong>One small Docker image</strong> serves those files with
-              nginx. It contains no build tools and no source code.
+              nginx on this site. It contains no build tools and no source code.
+            </li>
+            <li>
+              <strong>A public test copy.</strong> Every merge also goes
+              straight to{" "}
+              <a href="https://staging.greatear.app">staging.greatear.app</a>,
+              where anyone can try what's coming. Cloudflare serves its files
+              directly, and this site is planned to move there too. It may be
+              broken at times, and it keeps its own stats.
             </li>
             <li>
               <strong>Build once, release the same thing.</strong> Every merge
               builds one image and stores it in GitHub's container registry. The
-              newest good build goes to the test copy of the site. A release
+              newest good image goes to a test copy of its own. A release
               doesn't rebuild anything: it gives that same, tested image a
               version number. Putting it into use here is a separate step, which
-              accepts only the exact build that passed on the test copy. Going
+              accepts only the exact image that passed on that test copy. Going
               back puts a version that was live before into use again. The
               server keeps only the images in use, and fetches an older one from
               the registry again when it's needed.
             </li>
             <li>
-              <strong>Built on GitHub, deployed separately.</strong> GitHub
-              Actions runs the checks and builds the app on GitHub's own
-              machines. The maintainer deploys the tested build separately.
+              <strong>Built on GitHub, released separately.</strong> GitHub
+              Actions runs the checks, builds the app on GitHub's own machines
+              and updates the public test copy. The maintainer puts a tested
+              image live on this site separately.
             </li>
             <li>
               <strong>Version information.</strong> The version and build date
@@ -601,10 +610,11 @@ export function About() {
               send the right caching headers.
             </li>
             <li>
-              <strong>After every deploy,</strong> the same smoke tests run
-              again: against the test copy, and for a release, against this
-              site, along with a check that the site's old address still
-              forwards here.
+              <strong>After every deploy,</strong> smoke tests run again:
+              against the test copies, and for a release, against this site,
+              along with a check that the site's old address still forwards
+              here. On the public test copy, they also check every security
+              header.
             </li>
             <li>
               <strong>Human testing when needed.</strong> Automated tests check
@@ -662,8 +672,10 @@ export function About() {
             </li>
             <li>
               <strong>Least privilege everywhere.</strong> Each automated step
-              gets only the permissions it needs. Deploying can do one thing
-              only: put a given, checked version in place.
+              gets only the permissions it needs. Deploying to this site can do
+              one thing only: put a given, checked version in place. The key
+              that updates the public test copy can't change anything else, and
+              only the upload step gets it, not the steps that build the app.
             </li>
             <li>
               <strong>Mistakes are written down.</strong> Every security

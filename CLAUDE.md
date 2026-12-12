@@ -19,7 +19,7 @@ Choices that aren't obvious from the code (pinned versions, accepted audit findi
 
 ## Commands
 
-CI runs exactly these scripts. Run the relevant ones before saying a task is done. CI's `audit` job also runs `scripts/audit.mjs` and `npm audit signatures`, and its `secrets` job scans the git history with gitleaks.
+CI runs exactly these scripts. Run the relevant ones before saying a task is done. CI's `audit` job also runs `scripts/audit.mjs` and `npm audit signatures`, and its `secrets` job scans the git history with gitleaks. When `hosting/` changes, the `audit` job checks it too.
 
 | Command                | Runs                                                             |
 | ---------------------- | ---------------------------------------------------------------- |
@@ -40,6 +40,7 @@ Prettier also checks Markdown, so run `npm run format` after editing docs.
 - `src/audio/`: turns core output (note events with pitch, start time and duration) into sound with Tone.js.
 - `src/ui/`: React components.
 - `e2e/`: Playwright specs.
+- `hosting/`: `wrangler` (Cloudflare's deploy tool) and its configuration, with a lockfile of its own so the app's install stays small. `scripts/hosting-files.mjs` adds the headers and version files to `dist/`, and `scripts/smoke-site.mjs` tests a deployed copy.
 - `docs/`: the decision log and the security incident log.
 
 Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports from `audio` or `ui`. ESLint enforces this for `src/core/` with a `no-restricted-imports` rule; don't loosen it.
@@ -59,13 +60,13 @@ Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports fro
 - New behaviour has tests, and no existing test was weakened or removed, except checks on details no user could notice that the maintainer asked to remove (see Testing rules).
 - No dependency was added, removed or upgraded without the maintainer's approval.
 - The PR description says what changed, why, and how it was tested.
-- If the change affects how the app is built, tested, deployed or secured, or what it does with people's data, the About page (`src/ui/About.tsx`) is updated in the same PR, so it stays true. It's public: describe the approach in general terms, never host names, servers or network details. The one exception is the site's own public address, `greatear.app`, and its old address `ear.marsal.io`, which redirects there.
+- If the change affects how the app is built, tested, deployed or secured, or what it does with people's data, the About page (`src/ui/About.tsx`) is updated in the same PR, so it stays true. It's public: describe the approach in general terms, never host names, servers or network details. The exceptions are the site's own public addresses: `greatear.app`, the public test copy `staging.greatear.app`, and the old address `ear.marsal.io`, which redirects to `greatear.app`.
 
 ## Git and pull requests
 
 - Never commit to or push `main`. Work on a branch named `feat/…`, `fix/…`, `chore/…` or `docs/…` and open a PR into `main`.
 - Write commit messages and PR titles as Conventional Commits (`feat: …`, `fix: …`). PRs are squash-merged, so the PR title becomes the commit on `main`.
-- PR titles are public: the app's "What's new" page lists them (`scripts/metrics.mjs`). Write them in plain words for a reader of the site, and never name host names other than `greatear.app` and `ear.marsal.io`, servers, networks, credentials or other infrastructure details.
+- PR titles are public: the app's "What's new" page lists them (`scripts/metrics.mjs`). Write them in plain words for a reader of the site, and never name host names other than `greatear.app`, `staging.greatear.app` and `ear.marsal.io`, servers, networks, credentials or other infrastructure details.
 - Commits Claude writes or helps with end with `Co-Authored-By: Claude <noreply@anthropic.com>`, so each one shows Claude took part. PR descriptions, issues and comments get no Claude signature. `.claude/settings.json` sets both.
 - One issue per PR. Keep changes to what the issue asks for, with no drive-by refactors.
 - Don't merge PRs. The maintainer reviews and merges them.
@@ -93,6 +94,7 @@ Imports flow one way: `ui` → `audio` → `core`. Nothing in `core` imports fro
 - The required checks on `main` are the jobs `quality`, `audit`, `secrets`, `unit`, `build`, `e2e` and `container`. The branch ruleset refers to these names, so don't rename them without the maintainer's agreement.
 - Every workflow runs on GitHub-hosted runners. Never add a self-hosted runner: on a public repository, a pull request from a fork could run code on it.
 - CD (`cd.yml`) builds and publishes the container image on every push to `main`. It names each image by the full commit SHA and never overwrites an existing image. Never add a `pull_request` trigger to `cd.yml`.
+- CD also deploys every push to `main` to the public test copy, `staging.greatear.app`. The deploy token is in the GitHub environment `staging`, can edit only that Worker (Cloudflare's name for a hosted project), and goes only to the step that runs `wrangler deploy`, never to a step that installs packages or builds the app. Domains and routes are managed in Cloudflare's dashboard, never in `hosting/wrangler.jsonc`.
 - A release only tags an image CD already built, as `vX.Y.Z`, without rebuilding. The maintainer starts the release workflow by hand. Never give it another trigger, never start it yourself, and never move an existing `vX.Y.Z` image or git tag. Its version input is user input: pass it to scripts only through `env`, never with `${{ }}` inside `run` or `script`.
 - Ask before changing anything under `.github/workflows/` or the `Dockerfile`, and call those changes out in the PR description.
 - In workflows: least-privilege `permissions`, `timeout-minutes` on every job, and no secrets in workflows triggered by `pull_request`. `pull_request_target` (which runs `main`'s copy of the workflow, with secrets) is allowed only with a checkout of the base branch, never the PR's code, and must never run anything from the PR.

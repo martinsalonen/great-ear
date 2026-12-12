@@ -1,10 +1,14 @@
 name: CD
 
-# Publishes one container image per commit on main to GHCR, tagged
-# sha-<full commit SHA>. Deployment happens elsewhere: a separate, private
-# repository picks up each run's result (the cd-result artifact) and deploys
-# that exact image. Images are never rebuilt, and an image once published
-# is never overwritten.
+# Does two things for each commit on main:
+#
+# - Deploys it to the public test copy, staging.greatear.app, on Cloudflare
+#   (the site and staging jobs), and smoke-tests it there.
+# - Publishes one container image to GHCR, tagged sha-<full commit SHA> (the
+#   image job). The live site still runs from these images: a separate,
+#   private repository picks up each run's result (the cd-result artifact)
+#   and deploys that exact image. Images are never rebuilt, and an image once
+#   published is never overwritten.
 
 on:
   push:
@@ -62,6 +66,104 @@ jobs:
           json="$(node scripts/metrics.mjs)"
           echo "json=$json" >> "$GITHUB_OUTPUT"
           echo "$json"
+
+  # Builds the app for staging. It runs the build tools and everything they
+  # load, so it's a job of its own with no deploy token: the staging job only
+  # receives the finished files.
+  site:
+    needs: metrics
+    # Build even if the metrics job failed: the numbers are optional.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      # As in the image job: Vite copies public/ into the build.
+      - name: Add the numbers for "In numbers"
+        env:
+          METRICS: ${{ needs.metrics.outputs.json }}
+        run: |
+          if [ -n "$METRICS" ]; then
+            mkdir -p public
+            printf '%s\n' "$METRICS" > public/metrics.json
+          fi
+
+      - run: npm run build
+
+      - name: Add the headers, version and environment
+        env:
+          APP_ENVIRONMENT: staging
+        run: GIT_SHA="$GITHUB_SHA" APP_RELEASE="sha-$GITHUB_SHA" node scripts/hosting-files.mjs
+
+      - name: Save the built site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-staging
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  # Uploads the built site to Cloudflare, then checks what it serves. The
+  # GitHub environment can only be used from main, and its token can edit only
+  # the staging Worker (Cloudflare's name for a hosted project).
+  staging:
+    needs: site
+    # Without this, a failed metrics job would skip this one too: by default
+    # a job needs everything before it to pass, not only what it names.
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: staging
+      url: https://staging.greatear.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: hosting/package-lock.json
+
+      # wrangler, Cloudflare's upload tool. Uploading files doesn't need any
+      # package's install script, so none of them run.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: hosting
+
+      - name: Get the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-staging
+          path: dist/
+
+      # The only step that gets the token. The message shows in Cloudflare's
+      # list of deployments, to tell which one to go back to.
+      - name: Deploy to staging
+        working-directory: hosting
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: ./node_modules/.bin/wrangler deploy --env staging --message "sha-$GITHUB_SHA"
+
+      - name: Smoke test staging
+        run: node scripts/smoke-site.mjs https://staging.greatear.app "$GITHUB_SHA" "sha-$GITHUB_SHA" staging
 
   image:
     needs: metrics

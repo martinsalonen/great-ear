@@ -55,6 +55,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The commit and the one before it, to see whether hosting/ changed.
+          fetch-depth: 2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -70,6 +72,19 @@ jobs:
       # Checks every installed package against the npm registry's signatures,
       # which catches a package that was changed after it was published.
       - run: npm audit signatures
+      # The same checks for the deploy tool in hosting/, which has its own
+      # lockfile, only when a change touches it: it's a big install that most
+      # changes don't need. HEAD^1 is main, or on main the commit before.
+      - name: Check hosting/ too, if it changed
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- hosting/; then
+            echo "hosting/ didn't change"
+            exit 0
+          fi
+          cd hosting
+          npm ci --ignore-scripts --no-audit --no-fund
+          node ../scripts/audit.mjs
+          npm audit signatures
 
   # Scans the git history of the commit being tested for committed secrets,
   # with gitleaks' official image, pinned by digest. On a PR

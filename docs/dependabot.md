@@ -4,7 +4,7 @@ Dependabot proposes dependency updates as pull requests. The configuration is [`
 
 ## What it proposes
 
-- **npm packages, GitHub Actions and the Dockerfile's base images,** once a week.
+- **npm packages, GitHub Actions and the Dockerfile's base images,** once a week. `wrangler`, the deploy tool, has its own folder and lockfile (`hosting/`), so it gets its own PRs.
 - **Each update waits 14 days after its release** (a cooldown), so a hijacked release has time to be noticed before it's proposed. Security updates don't wait.
 - **Grouped:** minor and patch npm updates come as one PR, and Actions updates as another. Major versions and `@playwright/test` each get their own.
 

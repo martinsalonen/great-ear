@@ -1,0 +1,32 @@
+// How the built app (dist/) is uploaded to Cloudflare Workers, which serves it
+// as static files: there's no code of ours on the server (docs/decisions.md).
+// Always deploy with --env: without it, wrangler takes the Worker's name from
+// package.json, which is neither of the two below.
+//
+// Domains and routes are managed in Cloudflare's dashboard and deliberately
+// left out: the deploy tokens can't change them.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "compatibility_date": "2026-11-01",
+  "send_metrics": false,
+  "assets": {
+    "directory": "../dist",
+    // A missing file is a real 404. The app's pages are picked by the URL
+    // fragment (#/about), so the server only ever sees "/" for them.
+    "not_found_handling": "none",
+  },
+  // Set here because a deploy overrides what the dashboard says about both.
+  "preview_urls": false,
+  "env": {
+    "staging": {
+      "name": "great-ear-staging",
+      "workers_dev": false,
+    },
+    // Not deployed by any workflow yet. Its workers.dev address is for trying
+    // a release before greatear.app points here; it's switched off after.
+    "production": {
+      "name": "great-ear",
+      "workers_dev": true,
+    },
+  },
+}
