@@ -2,9 +2,26 @@
 
 Choices made along the way that someone reading the code later would otherwise have to guess at. Newest first. Each entry says what was decided, why, and when to revisit it.
 
-**This is a reviewed copy.** The project started in a private repository, which still handles deployment of the live site. Entries there that are only about deployment and the project's own machines aren't copied here; the rest are shortened to the decision and the reason that still matters. Issue and pull request numbers from before the move are left out, as they point to the private repository.
+**This is a reviewed copy.** The project started in a private repository, which used to deploy the live site. Entries there that are only about deployment and the project's own machines aren't copied here; the rest are shortened to the decision and the reason that still matters. Issue and pull request numbers from before the move are left out, as they point to the private repository.
 
 **Version numbers in entries** are the ones a decision was made or checked with, and stay as written. The versions in use are wherever they're pinned: `package.json` and `package-lock.json`, `.nvmrc`, the `Dockerfile`, and the workflows' `uses:` and `image:` lines. So a version update, from Dependabot for example, doesn't change this file, unless it changes a decision.
+
+## 2026-12-12: Releases deploy the live site from this repository, and images are no longer published
+
+**Decision:** the Release workflow takes a version, builds `main`'s newest commit for production, and deploys it to Cloudflare Workers. CD no longer builds or publishes a container image. This replaces "How releases work" (2026-11-07) and "CD publishes one image per commit on `main`" (2026-11-06).
+
+- **Built again, not reused:** the version and the environment are files in the build, so staging's copy can't be used as it is. Both builds use the same commit and lockfile, with the numbers on the About page worked out afresh. The release accepts only a commit whose `staging` job, deploy and smoke test, passed.
+- **No commit to copy by hand:** it's the one the run started on, and stays the same when failed jobs are re-run.
+- **The git tag comes before the deploy.** It ties the version to one commit, so a retry can't put other code live under the same number. A version that fails keeps its tag, and the fix gets the next number.
+- **The GitHub Release comes last,** after the smoke test on the live site. So the newest one names the last version that passed, the one to go back to.
+- **Only the maintainer, in every job:** GitHub can re-run a single job, so a check only in the first one could be skipped.
+- **The live site's address is a repository variable,** `PRODUCTION_URL`, so a release can be rehearsed on another address and the switch needs no code change. It isn't in the `production` environment, so that the first job can check it before anything is tagged.
+- **Rollback is Cloudflare's own,** in its dashboard: quick, and it needs no workflow.
+- **The image's files stay for now,** with CI's `container` check, until the live site has moved. Images already published aren't removed.
+
+**Not chosen:** a shared workflow for the steps CD and Release have in common. Two written-out copies are easier to follow, and a failed numbers job inside a shared one could count as a failed build. A change to the build steps in one needs making in the other.
+
+**Revisit if:** the two copies drift apart, or someone besides the maintainer needs to release.
 
 ## 2026-12-12: A public test copy on Cloudflare, deployed on every merge
 

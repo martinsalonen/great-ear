@@ -22,8 +22,8 @@
       "name": "great-ear-staging",
       "workers_dev": false,
     },
-    // Not deployed by any workflow yet. Its workers.dev address is for trying
-    // a release before greatear.app points here; it's switched off after.
+    // Deployed by release.yml. Its workers.dev address is for trying a release
+    // before greatear.app points here; it's switched off after.
     "production": {
       "name": "great-ear",
       "workers_dev": true,

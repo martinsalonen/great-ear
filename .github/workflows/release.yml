@@ -1,20 +1,22 @@
 name: Release
 
-# Gives a build that passed staging a version, started by hand:
-# Actions → Release → Run workflow, with a version such as 1.2.3 and the full
-# commit the staging summary names.
+# Puts the newest commit on main live, started by hand:
+# Actions → Release → Run workflow, with a version such as 1.2.3.
 #
-# Nothing is rebuilt or deployed. The image CD already built for that commit
-# (sha-<commit>) also gets the tag vX.Y.Z, with the same digest; then come the
-# git tag and a GitHub pre-release. A separate, private repository deploys
-# releases. It accepts a version only if exactly this build passed its staging
-# checks, so copying the right commit is the maintainer's step, and production
-# is where it's enforced.
+# In order: check, build, tag the commit, deploy, smoke test, and publish the
+# GitHub Release. So the newest GitHub Release is always the last version that
+# passed its smoke test on the live site, the one to go back to.
 #
-# A new version stops unless main's tip is that commit. A version that already
-# has some of its pieces (interrupted earlier) is resumed instead: every piece
-# already there must match the commit and image, and only the missing ones are
-# added. An existing vX.Y.Z image or git tag is never moved.
+# - The commit is the one the run started on, also when it's re-run. It must
+#   have passed its own staging deploy and smoke test in CD.
+# - The app is built again from that commit, as the version and environment
+#   are part of the build.
+# - The git tag comes before the deploy. It ties the version to one commit, so
+#   a retry can't put another commit live under the same number.
+#
+# If a job fails: "Re-run failed jobs" keeps the same commit. If the version
+# itself is broken: roll back in Cloudflare's dashboard, then release the fix
+# under the next number.
 on:
   workflow_dispatch:
     inputs:
@@ -22,11 +24,8 @@ on:
         description: "Version, without the v (for example 1.2.3)"
         required: true
         type: string
-      commit:
-        description: "Full commit to release, from the staging summary"
-        required: true
-        type: string
 
+# Nothing by default; each job asks for exactly what it needs.
 permissions: {}
 
 # Explicit bash adds -o pipefail, so a failing command in a pipeline fails.
@@ -34,150 +33,307 @@ defaults:
   run:
     shell: bash
 
-# One release at a time, so two runs can't claim the same version. Never
-# cancelled, and with queue: max a waiting run is never replaced by a newer one.
+# One release at a time. Never cancelled, and with queue: max a waiting run is
+# never replaced by a newer one.
 concurrency:
   group: release
   cancel-in-progress: false
   queue: max
 
+# Every job checks who started it: only the maintainer may release. Installed
+# GitHub Apps with Actions write could otherwise start one, or re-run a single
+# job of an earlier one.
 jobs:
-  release:
-    # Only the maintainer may start a release: installed GitHub Apps with
-    # Actions write could otherwise dispatch it.
+  check:
     if: ${{ github.triggering_actor == 'martinsalonen' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       actions: read # find the commit's CD run
-      contents: write # create the git tag and the release
-      packages: write # add the version tag to the image
+      contents: read # look up the version's tag
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      cd_run: ${{ steps.check.outputs.cd_run }}
     steps:
-      # DOCKER_CONFIG in the job's temp directory keeps the registry login
-      # out of ~/.docker, so it can't outlive this job.
-      - name: Log in to GHCR with a job-private Docker config
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/docker-config"
-          printf '%s' "$TOKEN" | DOCKER_CONFIG="$RUNNER_TEMP/docker-config" \
-            docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-
-      # Both inputs are user input: they reach the script only through env,
-      # and are checked before anything uses them.
-      - name: Check, then add what's missing
+      # The version is user input: it reaches the script only through env, and
+      # is checked before anything uses it. Later jobs get the checked one.
+      - name: Check the version, the address and the staging result
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_INPUT: ${{ inputs.version }}
-          COMMIT: ${{ inputs.commit }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |
           # To stderr, so a failure inside $(…) still shows in the log.
           fail() { echo "::error::$*" >&2; exit 1; }
           repo="$GITHUB_REPOSITORY"
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
 
-          [[ "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+          [[ "$VERSION_INPUT" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
             fail "Version must look like 1.2.3 (no v), got: $(printf '%q' "$VERSION_INPUT")"
-          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
-            fail "Commit must be the full 40-character SHA from the staging summary, got: $(printf '%q' "$COMMIT")"
           [[ "$GITHUB_REF" == refs/heads/main ]] || fail "Releases run from main only, not $GITHUB_REF"
+          [[ "$PRODUCTION_URL" =~ ^https://[a-z0-9.-]+$ ]] ||
+            fail "The repository variable PRODUCTION_URL must be an https address without a path, got: $(printf '%q' "$PRODUCTION_URL")"
           version="v$VERSION_INPUT"
 
-          # Reads that answer "not there" with 404 return empty; any other
-          # error fails the run rather than being taken for "not there".
-          api() {
-            local out
-            if out="$(gh api "$@" 2>&1)"; then
-              printf '%s' "$out"
-            elif grep -q 'HTTP 404' <<<"$out"; then
-              printf ''
-            else
-              fail "GitHub API: $out"
-            fi
-          }
-          digest_of() {
-            local out
-            if out="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1" 2>&1)"; then
-              printf '%s' "$out"
-            elif grep -qiE 'not found|manifest unknown' <<<"$out"; then
-              printf ''
-            else
-              fail "Registry: $out"
-            fi
-          }
+          # The staging job deploys and smoke-tests, so its result covers both.
+          # The run as a whole can fail for the numbers, which are optional.
+          run="$(gh api "repos/$repo/actions/workflows/cd.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1" \
+            --jq '.workflow_runs[0] // empty | "\(.id) \(.html_url)"')"
+          [ -n "$run" ] || fail "No CD run on main for $GITHUB_SHA."
+          staging="$(gh api "repos/$repo/actions/runs/${run%% *}/jobs?filter=latest&per_page=100" \
+            --jq '[.jobs[] | select(.name == "staging")][0] | .conclusion // .status // "missing"')"
+          [ "$staging" = success ] ||
+            fail "The staging deploy of $GITHUB_SHA hasn't passed ($staging): ${run#* }"
 
-          # The commit's own CD run on main must have passed.
-          cd_run="$(api "repos/$repo/actions/workflows/cd.yml/runs?branch=main&event=push&status=success&head_sha=$COMMIT&per_page=1" \
-            --jq '.workflow_runs[0].html_url // empty')"
-          [ -n "$cd_run" ] || fail "No successful CD run on main for $COMMIT."
-          digest="$(digest_of "$image:sha-$COMMIT")"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "No image $image:sha-$COMMIT."
-
-          # What the version has already.
-          image_digest="$(digest_of "$image:$version")"
-          tag_commit=""
-          ref="$(api "repos/$repo/git/ref/tags/$version" --jq '.object.type + " " + .object.sha')"
-          if [ -n "$ref" ]; then
-            tag_commit="${ref#* }"
-            if [[ "$ref" == tag\ * ]]; then
-              tag_commit="$(api "repos/$repo/git/tags/$tag_commit" --jq '.object.sha')"
-            fi
-          fi
-          release_url="$(api "repos/$repo/releases/tags/$version" --jq '.html_url')"
-
-          if [ -z "$image_digest$tag_commit$release_url" ]; then
-            tip="$(api "repos/$repo/commits/main" --jq '.sha')"
-            [ "$tip" = "$COMMIT" ] ||
-              fail "main moved on: its tip is $tip, not $COMMIT. Release the newly staged tip instead, with the commit from its staging summary."
-            echo "New version $version for $COMMIT"
+          # A missing tag answers 404; any other error fails the run rather
+          # than being taken for "not there".
+          if ref="$(gh api "repos/$repo/git/ref/tags/$version" --jq '.object.type + " " + .object.sha' 2>&1)"; then
+            [ "$ref" = "commit $GITHUB_SHA" ] ||
+              fail "$version is already taken: its tag is on ${ref#* }, not $GITHUB_SHA. Use the next number."
+            echo "$version is already tagged on this commit: continuing it"
+          elif grep -q 'HTTP 404' <<<"$ref"; then
+            echo "New version $version for $GITHUB_SHA"
           else
-            echo "Resuming $version: image ${image_digest:-missing}, git tag ${tag_commit:-missing}, release ${release_url:-missing}"
-            [ -z "$image_digest" ] || [ "$image_digest" = "$digest" ] ||
-              fail "$image:$version is $image_digest, not the image of $COMMIT ($digest). Nothing was changed."
-            [ -z "$tag_commit" ] || [ "$tag_commit" = "$COMMIT" ] ||
-              fail "Git tag $version is on $tag_commit, not $COMMIT. Nothing was changed."
-            [ -z "$release_url" ] || [ -n "$tag_commit" ] ||
-              fail "Release $version exists without its git tag. Nothing was changed."
+            fail "GitHub API: $ref"
+          fi
+          {
+            echo "version=$version"
+            echo "cd_run=${run#* }"
+          } >> "$GITHUB_OUTPUT"
+
+  # The numbers for the "In numbers" card and the changes for What's new, as
+  # in cd.yml: a job of its own with read-only permissions, because it runs npm
+  # packages. They're optional, so a failure never stops the release.
+  metrics:
+    needs: check
+    if: ${{ github.triggering_actor == 'martinsalonen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    outputs:
+      json: ${{ steps.metrics.outputs.json }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history and the tags, to count commits and releases.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The numbers are optional, so a failure here never fails the job.
+      - run: npm ci --no-audit --no-fund
+        continue-on-error: true
+
+      - name: Work out the numbers
+        id: metrics
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          json="$(node scripts/metrics.mjs)"
+          echo "json=$json" >> "$GITHUB_OUTPUT"
+          echo "$json"
+
+  # Builds the app for the live site, with no deploy token: the deploy job
+  # only receives the finished files.
+  site:
+    needs: [check, metrics]
+    # Build even if the metrics job failed: the numbers are optional.
+    if: ${{ !cancelled() && needs.check.result == 'success' && github.triggering_actor == 'martinsalonen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      # Vite copies public/ into the build, so the app serves the numbers as
+      # /metrics.json. Passed through env, never ${{ }} inside the script.
+      - name: Add the numbers for "In numbers"
+        env:
+          METRICS: ${{ needs.metrics.outputs.json }}
+        run: |
+          if [ -n "$METRICS" ]; then
+            mkdir -p public
+            printf '%s\n' "$METRICS" > public/metrics.json
           fi
 
-          # Add the missing pieces: image tag, git tag, pre-release.
-          if [ -z "$image_digest" ]; then
-            # Without --prefer-index=false, buildx wraps a single image in a
-            # new index, with another digest. With it, buildx keeps the
-            # manifest as it is; the check below makes sure.
-            docker buildx imagetools create --prefer-index=false --tag "$image:$version" "$image@$digest"
-            [ "$(digest_of "$image:$version")" = "$digest" ] ||
-              fail "$image:$version didn't end up as $digest"
+      - run: npm run build
+
+      - name: Add the headers, version and environment
+        env:
+          APP_ENVIRONMENT: production
+          APP_RELEASE: ${{ needs.check.outputs.version }}
+        run: GIT_SHA="$GITHUB_SHA" node scripts/hosting-files.mjs
+
+      # overwrite: re-running all jobs saves it again under the same name.
+      - name: Save the built site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-production
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+
+  # From here on, the version belongs to this commit. An existing tag is never
+  # moved: creating one that exists fails, and is fine only on this commit.
+  tag:
+    needs: [check, site]
+    # Spelled out, as by default a failed metrics job would skip this one.
+    if: ${{ !cancelled() && needs.site.result == 'success' && github.triggering_actor == 'martinsalonen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the git tag
+    steps:
+      - name: Tag the commit, unless it already has the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          if out="$(gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" 2>&1)"; then
+            echo "Tagged $GITHUB_SHA as $VERSION"
+            exit 0
           fi
-          if [ -z "$tag_commit" ]; then
-            gh api -X POST "repos/$repo/git/refs" -f ref="refs/tags/$version" -f sha="$COMMIT" > /dev/null
+          ref="$(gh api "repos/$repo/git/ref/tags/$VERSION" --jq '.object.type + " " + .object.sha')" || {
+            echo "::error::Couldn't create the tag $VERSION: $out"
+            exit 1
+          }
+          if [ "$ref" != "commit $GITHUB_SHA" ]; then
+            echo "::error::$VERSION is already on ${ref#* }, not $GITHUB_SHA. Nothing was deployed."
+            exit 1
           fi
-          if [ -z "$release_url" ]; then
-            notes="$(gh api -X POST "repos/$repo/releases/generate-notes" -f tag_name="$version" --jq '.body')"
+          echo "$VERSION is already on this commit"
+
+  # Uploads the built site to Cloudflare. The GitHub environment can only be
+  # used from main, and its token can edit only the production Worker
+  # (Cloudflare's name for a hosted project).
+  deploy:
+    needs: [check, site, tag]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && github.triggering_actor == 'martinsalonen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: hosting/package-lock.json
+
+      # wrangler, Cloudflare's upload tool. Uploading files doesn't need any
+      # package's install script, so none of them run.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: hosting
+
+      - name: Get the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-production
+          path: dist/
+
+      # The only step that gets the token. The message shows in Cloudflare's
+      # list of deployments, to tell which one to go back to.
+      - name: Deploy to production
+        working-directory: hosting
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          VERSION: ${{ needs.check.outputs.version }}
+        run: ./node_modules/.bin/wrangler deploy --env production --message "$VERSION"
+
+  # Waits until the site shows this commit, version and environment, then
+  # checks the page, headers, caching and missing files.
+  smoke:
+    needs: [check, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' && github.triggering_actor == 'martinsalonen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Smoke test production
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: node scripts/smoke-site.mjs "$PRODUCTION_URL" "$GITHUB_SHA" "$VERSION" production
+
+  # Last, so a GitHub Release means the version passed on the live site.
+  publish:
+    needs: [check, smoke]
+    if: ${{ !cancelled() && needs.smoke.result == 'success' && github.triggering_actor == 'martinsalonen' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the GitHub Release
+    steps:
+      - name: Publish the GitHub Release, unless it's there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          CD_RUN: ${{ needs.check.outputs.cd_run }}
+        run: |
+          fail() { echo "::error::$*" >&2; exit 1; }
+          repo="$GITHUB_REPOSITORY"
+          if url="$(gh api "repos/$repo/releases/tags/$VERSION" --jq '.html_url' 2>&1)"; then
+            echo "$VERSION is already published: $url"
+          elif ! grep -q 'HTTP 404' <<<"$url"; then
+            fail "GitHub API: $url"
+          else
+            # Notes since the last version that passed, so they also cover one
+            # that was tagged but never published.
+            previous="$(gh api "repos/$repo/releases/latest" --jq '.tag_name')"
+            notes="$(gh api -X POST "repos/$repo/releases/generate-notes" \
+              -f tag_name="$VERSION" -f previous_tag_name="$previous" --jq '.body')"
+            release_run="$GITHUB_SERVER_URL/$repo/actions/runs/$GITHUB_RUN_ID"
             # The backticks are Markdown, not command substitution.
             # shellcheck disable=SC2016
-            body="$(printf '## Image\n\n- `%s:%s` (same image as `%s:sha-%s`)\n- Digest: `%s`\n- Commit: `%s`\n- CD run: %s\n\n%s\n' \
-              "$image" "$version" "$image" "$COMMIT" "$digest" "$COMMIT" "$cd_run" "$notes")"
-            release_url="$(gh api -X POST "repos/$repo/releases" -f tag_name="$version" -f name="$version" \
-              -F prerelease=true -f body="$body" --jq '.html_url')"
+            body="$(printf -- '- Commit: `%s`\n- Tested on staging: %s\n- Released by: %s\n\n%s\n' \
+              "$GITHUB_SHA" "$CD_RUN" "$release_run" "$notes")"
+            url="$(gh api -X POST "repos/$repo/releases" -f tag_name="$VERSION" -f name="$VERSION" \
+              -f make_latest=true -f body="$body" --jq '.html_url')"
           fi
-
           {
-            echo "### Released $version (pre-release)"
+            echo "### $VERSION is live"
             echo ""
             echo "| | |"
             echo "| --- | --- |"
-            echo "| Image | \`$image:$version\` |"
-            echo "| Digest | \`$digest\` |"
-            echo "| Commit | \`$COMMIT\` |"
-            echo "| Release | $release_url |"
-            echo ""
-            echo "Next: deploy $version to production from the private repository. It accepts it only if this build passed staging."
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Release | $url |"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Log out
-        if: ${{ always() }}
-        run: |
-          docker logout ghcr.io > /dev/null 2>&1 || true
-          rm -rf "$RUNNER_TEMP/docker-config"

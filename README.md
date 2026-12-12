@@ -67,22 +67,22 @@ CI also checks the dependencies for known vulnerabilities, scans the history for
 
 ## Project layout
 
-| Path         | Contents                                                                                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/`  | Pure logic: question generation, answer checking, scheduling and stats. No sound, browser or React code, so it's easy to test.                                            |
-| `src/audio/` | Turns note events from `core` into sound with Tone.js, and holds the piano samples.                                                                                       |
-| `src/ui/`    | React components: the screens and buttons.                                                                                                                                |
-| `e2e/`       | Playwright end-to-end tests.                                                                                                                                              |
-| `docker/`    | The web server configuration used in the container image.                                                                                                                 |
-| `hosting/`   | The tool that uploads the test copy of the site (`wrangler`, from Cloudflare) and its settings. It has its own `package.json`, so installing the app doesn't download it. |
-| `scripts/`   | Helper scripts: the dependency audit, the smoke tests (quick checks that a running copy works), the files hosting needs, and the numbers on the About page.               |
-| `docs/`      | The [decision log](docs/decisions.md), which explains choices the code can't, and the [security incident log](docs/security-incidents.md).                                |
+| Path         | Contents                                                                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/`  | Pure logic: question generation, answer checking, scheduling and stats. No sound, browser or React code, so it's easy to test.                                             |
+| `src/audio/` | Turns note events from `core` into sound with Tone.js, and holds the piano samples.                                                                                        |
+| `src/ui/`    | React components: the screens and buttons.                                                                                                                                 |
+| `e2e/`       | Playwright end-to-end tests.                                                                                                                                               |
+| `docker/`    | The web server configuration used in the container image.                                                                                                                  |
+| `hosting/`   | The tool that uploads the site and its test copy (`wrangler`, from Cloudflare) and its settings. It has its own `package.json`, so installing the app doesn't download it. |
+| `scripts/`   | Helper scripts: the dependency audit, the smoke tests (quick checks that a running copy works), the files hosting needs, and the numbers on the About page.                |
+| `docs/`      | The [decision log](docs/decisions.md), which explains choices the code can't, and the [security incident log](docs/security-incidents.md).                                 |
 
 Dependencies point one way: `ui` uses `audio`, which uses `core`. ESLint fails if code in `src/core/` imports React, Tone.js, `audio` or `ui`.
 
 ## Container image
 
-The live site is served from a container image: a package holding the built app and the web server that serves it, which runs the same way on any machine with Docker. The [`Dockerfile`](Dockerfile) builds it in two stages. A Node image builds the app, and then only the built files are copied into a small [nginx-unprivileged](https://hub.docker.com/r/nginxinc/nginx-unprivileged) image, which serves them on port 8080 as a non-root user.
+The app can also run from a container image: a package holding the built app and the web server that serves it, which runs the same way on any machine with Docker. The [`Dockerfile`](Dockerfile) builds it in two stages. A Node image builds the app, and then only the built files are copied into a small [nginx-unprivileged](https://hub.docker.com/r/nginxinc/nginx-unprivileged) image, which serves them on port 8080 as a non-root user.
 
 ```sh
 docker build --build-arg GIT_SHA="$(git rev-parse HEAD)" -t great-ear .
@@ -90,11 +90,23 @@ docker run --rm -p 8080:8080 great-ear     # then open http://localhost:8080
 scripts/smoke-image.sh http://localhost:8080 "$(git rev-parse HEAD)"
 ```
 
+## Releasing
+
+Cloudflare serves the app's files, for the test copy and the live site. Only the maintainer can release:
+
+1. Check the change on [staging.greatear.app](https://staging.greatear.app), the test copy.
+2. On GitHub, open Actions → Release → Run workflow, and give the next version, such as `1.2.3`.
+
+The workflow takes `main`'s newest commit, and stops unless that commit passed its tests on the test copy. It builds the app, marks the commit with the version (a git tag), puts the build live, and runs a smoke test: a quick check that the site works. Only then does it publish the GitHub Release, so the newest one there is always a version that passed.
+
+- **If a step fails,** use "Re-run failed jobs", which keeps the same commit. Don't re-run an old release after a newer one is live: that would put the old version back.
+- **If the version itself is broken,** go back to an earlier one in Cloudflare's dashboard (a rollback), then release the fix under the next number.
+
 ## How changes are made
 
 - Each change starts as an issue and arrives through a pull request into `main`. Nobody commits to `main` directly, and the checks above must pass before a merge.
 - Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat: …`, `fix: …`, `docs: …`). Pull requests are squash-merged, so each becomes one commit on `main`. Their titles are public: the app's "What's new" page lists them.
-- Every merge goes to a public test copy, [staging.greatear.app](https://staging.greatear.app), so a change can be tried before it's released. It also builds a new image, which the maintainer checks and then releases to the live site by hand. That's why a merged change can take a while to appear.
+- Every merge goes to a public test copy, [staging.greatear.app](https://staging.greatear.app), so a change can be tried before it's released. The maintainer checks it there, then releases it to the live site by hand. That's why a merged change can take a while to appear.
 
 Contributions are welcome. Before starting work on a pull request, please open an issue or comment on an existing one, so the change can be agreed first. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for details. Ideas and bug reports are welcome too, as [Feedback](#feedback) describes.
 

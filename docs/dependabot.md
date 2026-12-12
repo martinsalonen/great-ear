@@ -32,7 +32,7 @@ The maintainer merges; merging is the approval. Neither Codex nor an automatic C
 
 **Several open PRs:** `main` requires a branch to be up to date before merging, so after one merge the others fall behind. Merge one at a time, and refresh only the next one with `@dependabot rebase`. Refreshing all of them after every merge only repeats work. Commits added to a Dependabot branch (the paired changes) survive a rebase, but `@dependabot recreate` drops them.
 
-**Release promptly** when a security fix reaches what visitors are served: nginx, the image's Alpine packages, or a library in the app itself. Then check that production serves the new image digest; for a base-image fix, the site looks the same. A fix in a build-only tool, such as the Node image or a lint package, can wait for the next release, unless the flaw could have affected images already published. In that case, investigate and rebuild.
+**Release promptly** when a security fix reaches what visitors are served: a library in the app itself. The release's smoke test shows that the new version is live. A fix in a build-only tool, such as a lint package, can wait for the next release, unless the flaw could have affected a version already live. In that case, investigate and release again. The container image is no longer published or deployed, so fixes in its base images never need a release.
 
 ## Useful comments on a Dependabot PR
 

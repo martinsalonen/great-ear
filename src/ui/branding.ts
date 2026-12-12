@@ -1,7 +1,7 @@
 /**
  * Staging looks different from production once installed: its own name
  * ("GE Staging" on the Home Screen), an amber icon, and "Staging · " in tab
- * titles. Staging and production run the same image, so this can't be
+ * titles. The app's own files are the same on both, so this isn't
  * decided at build time: the page switches when /release.json says it runs
  * on staging (src/ui/buildInfo.ts).
  */

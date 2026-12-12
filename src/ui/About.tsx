@@ -87,8 +87,8 @@ const FLOW: FlowStep[] = [
   },
   {
     title: "Release",
-    plain: "A tested build goes live",
-    dev: "version vX.Y.Z · then deploy",
+    plain: "A tested version goes live",
+    dev: "vX.Y.Z · deploy · smoke test",
     who: "Maintainer",
     actor: "maintainer",
   },
@@ -108,8 +108,8 @@ const DIAGRAM_LABEL =
   "1, Start and plan, one of two ways: from a GitHub issue, which the AI agent plans in a live session, or hands-on in such a session in a terminal. The maintainer answers the agent's questions. " +
   "2, Build and try: the agent builds it on its own branch, and the maintainer tries it on a computer and a phone. " +
   "3, Verify: GitHub Actions runs seven automated checks, and AI tools assist with review; if a check fails, it goes back to building. " +
-  "4, Decide: the maintainer reviews and merges, which builds the app; the newest good build goes to staging, a test copy. " +
-  "5, Release: the maintainer gives a build that passed staging a version, then puts that exact build live as a separate step. " +
+  "4, Decide: the maintainer reviews and merges, which builds the app; it goes to staging, a public test copy, and is tested there. " +
+  "5, Release: the maintainer gives a change that passed on staging a version number, which builds it again, puts it live and tests it. " +
   "Then the next change starts again at step 1.";
 
 /**
@@ -433,14 +433,14 @@ export function About() {
             </li>
             <li>
               <strong>Decide.</strong> The maintainer reviews the change and
-              merges it, which builds the app. The newest good build goes to a
-              private test copy of the site, so changes merged close together
-              may arrive there together.
+              merges it, which builds the app. It goes straight to a public test
+              copy of the site, and is tested there. Changes merged close
+              together may arrive there together.
             </li>
             <li>
-              <strong>Release.</strong> The maintainer gives a build that passed
-              on the test copy a version number, then puts that exact build into
-              use here, as a separate step.
+              <strong>Release.</strong> The maintainer starts a release by hand,
+              with a version number. It takes the newest change, if that passed
+              on the test copy, and puts it live here.
             </li>
           </ol>
           <p>What makes the loop work:</p>
@@ -543,40 +543,38 @@ export function About() {
           </p>
           <ul>
             <li>
-              <strong>One small Docker image</strong> serves those files with
-              nginx on this site. It contains no build tools and no source code.
+              <strong>Files only.</strong> Cloudflare serves those files
+              directly, from its network, so the project has no server to
+              maintain.
             </li>
             <li>
               <strong>A public test copy.</strong> Every merge also goes
               straight to{" "}
               <a href="https://staging.greatear.app">staging.greatear.app</a>,
-              where anyone can try what's coming. Cloudflare serves its files
-              directly, and this site is planned to move there too. It may be
-              broken at times, and it keeps its own stats.
+              where anyone can try what's coming. It may be broken at times, and
+              it keeps its own stats.
             </li>
             <li>
-              <strong>Build once, release the same thing.</strong> Every merge
-              builds one image and stores it in GitHub's container registry. The
-              newest good image goes to a test copy of its own. A release
-              doesn't rebuild anything: it gives that same, tested image a
-              version number. Putting it into use here is a separate step, which
-              accepts only the exact image that passed on that test copy. Going
-              back puts a version that was live before into use again. The
-              server keeps only the images in use, and fetches an older one from
-              the registry again when it's needed.
+              <strong>Release the tested commit.</strong> A release takes the
+              exact version of the code that passed on the test copy, and builds
+              it again with its version number. It marks that code with the
+              number first, so one number never means two things. Then it puts
+              the build live, tests it here, and only then publishes the release
+              on GitHub. Going back means picking an earlier version, which
+              Cloudflare keeps.
             </li>
             <li>
-              <strong>Built on GitHub, released separately.</strong> GitHub
-              Actions runs the checks, builds the app on GitHub's own machines
-              and updates the public test copy. The maintainer puts a tested
-              image live on this site separately.
+              <strong>Built on GitHub, released by hand.</strong> GitHub Actions
+              runs the checks, builds the app on GitHub's own machines and
+              updates the test copy after every merge. This site changes only
+              when the maintainer starts a release.
             </li>
             <li>
               <strong>Version information.</strong> The version and build date
-              at the bottom of the page come from the running server, so they
-              always match what's deployed. The What's new page lists each
-              release's changes, from the titles of the merged pull requests,
-              which are written to be public.
+              at the bottom of the page come from files deployed with the app,
+              so they always match what's running. The What's new page lists
+              each release's changes, from the titles of the merged pull
+              requests, which are written to be public.
             </li>
           </ul>
         </Topic>
@@ -605,16 +603,15 @@ export function About() {
               TypeScript type checker run on every change.
             </li>
             <li>
-              <strong>The finished image</strong> is built, started and
-              smoke-tested. It must serve the app, report the right version and
-              send the right caching headers.
+              <strong>A container image</strong> of the app, which used to serve
+              this site, is still built, started and smoke-tested on every
+              change until it's retired.
             </li>
             <li>
-              <strong>After every deploy,</strong> smoke tests run again:
-              against the test copies, and for a release, against this site,
-              along with a check that the site's old address still forwards
-              here. On the public test copy, they also check every security
-              header.
+              <strong>After every deploy,</strong> smoke tests run against the
+              result: the test copy, and for a release, this site. It must serve
+              the app, report the right version and send the right security and
+              caching headers.
             </li>
             <li>
               <strong>Human testing when needed.</strong> Automated tests check
@@ -638,11 +635,10 @@ export function About() {
               above describes.
             </li>
             <li>
-              <strong>A locked-down server.</strong> The container runs without
-              administrator rights, with a read-only filesystem and only what it
-              needs to serve files. Strict security headers tell the browser to
-              load nothing from elsewhere, never to show the app inside another
-              site, and to use HTTPS only.{" "}
+              <strong>Little to attack.</strong> None of the project's own code
+              runs on a server. Strict security headers tell the browser to load
+              nothing from elsewhere, never to show the app inside another site,
+              and to use HTTPS only.{" "}
               <a href="https://developer.mozilla.org/en-US/observatory/analyze?host=greatear.app">
                 Mozilla's HTTP Observatory rates the site A+
               </a>
@@ -672,10 +668,9 @@ export function About() {
             </li>
             <li>
               <strong>Least privilege everywhere.</strong> Each automated step
-              gets only the permissions it needs. Deploying to this site can do
-              one thing only: put a given, checked version in place. The key
-              that updates the public test copy can't change anything else, and
-              only the upload step gets it, not the steps that build the app.
+              gets only the permissions it needs. This site and the test copy
+              each have a key of their own, which can update only that copy.
+              Only the upload step gets it, not the steps that build the app.
             </li>
             <li>
               <strong>Mistakes are written down.</strong> Every security
