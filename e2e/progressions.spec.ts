@@ -56,7 +56,7 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   await page.goto("/#/progressions");
   await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Major");
   const step = find.stepLine(page);
-  await expect(step).toHaveText("Step 1 of 5 · 3 chords");
+  await expect(step).toHaveText("Step 1 of 5 · 3 chords · 0/24 points");
   await expect(answers(page)).toHaveText(["I", "IV", "V"]);
   await expect(slots(page)).toHaveText(["I", "", ""]);
   await expect(answers(page).first()).toBeDisabled();
@@ -390,4 +390,36 @@ test("keeps Play on screen on a computer with the settings open (#174)", async (
   await expect(
     find.actionBar(page).getByRole("button", { name: /^Play/ }),
   ).toBeInViewport({ ratio: 1 });
+});
+
+test("shows which chords can be played", async ({ page }) => {
+  await page.goto("/#/progressions");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  await playQuestion(page);
+  // The icons are only drawn, hidden from screen readers, so they're found
+  // by their class. Before an answer, only the first chord can be heard.
+  const icon = page.locator(".play-icon");
+  await expect(slots(page).locator(icon)).toHaveCount(1);
+  await expect(answers(page).locator(icon)).toHaveCount(0);
+
+  // Naming every chord I can't all be right.
+  for (let i = 0; i < 2; i++) await page.keyboard.press("1");
+  await expect(find.wrongResult(page)).toBeVisible();
+  await expect(slots(page).locator(icon)).toHaveCount(3);
+  await expect(
+    page.getByRole("list", { name: "The progression" }).locator(icon),
+  ).toHaveCount(3);
+  await expect(answers(page).locator(icon)).toHaveCount(3);
+
+  // One tapped is outlined while it sounds, and only a screen reader is
+  // told its name: the line for it shows nothing.
+  await answers(page).nth(1).click();
+  await expect(answers(page).nth(1)).toHaveClass(/sounding/);
+  await expect(answers(page).nth(0)).not.toHaveClass(/sounding/);
+  await expect(find.nowPlaying(page)).toHaveText("IV");
+  await expect(find.nowPlaying(page).locator("span")).toHaveClass(
+    "visually-hidden",
+  );
+  await expect(answers(page).nth(1)).not.toHaveClass(/sounding/);
 });

@@ -543,6 +543,17 @@ button.tonal:not(:disabled):active {
   color: var(--on-var);
 }
 
+/* Words for screen readers only, where the page shows the same by sight. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The scale-degree exercise's keyboard (#153): a picture of what sounds.
    A lit key is filled and carries its degree's name, so it doesn't rely on
    colour alone. Its height is fixed by its width, so lighting keys never
@@ -1426,6 +1437,18 @@ footer p {
   color: var(--on-bad-container);
 }
 
+/* Room for the tip at its longest, as more of it shows once a chord is
+   named. */
+.hint-slot {
+  min-height: 2.9rem;
+}
+
+@media (max-width: 39.99rem) {
+  .hint-slot {
+    min-height: 4.2rem;
+  }
+}
+
 .slot.sounding {
   box-shadow: 0 0 0 3px var(--primary);
 }
@@ -1559,21 +1582,67 @@ footer p {
   margin-top: 0.4rem;
 }
 
-/* Hear the note, Path to do and Compare, a third of the row each. */
-.quiz-page .trio {
+/* What the course brings next (#14): beside each other where they fit, one
+   under the other on a phone, which always has room for both, so the page
+   under them doesn't move. */
+.course-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-height: 1.25rem;
+  justify-content: center;
+  grid-column: 1 / -1;
+  gap: 0 1.5rem;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--on-var);
+  text-align: center;
+}
+
+.course-next p {
+  margin: 0;
+}
+
+@media (max-width: 39.99rem) {
+  .course-next {
+    min-height: 2.5rem;
+  }
+}
+
+/* In free practice, the way back to the course in its place. */
+.free-practice {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.75rem;
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--on-var);
+}
+
+.free-practice button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-size: 0.95rem;
+}
+
+/* Hear the note and Compare, half of the row each. */
+.quiz-page .pair {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0.5rem 0;
 }
 
-.quiz-page .trio button {
+.quiz-page .pair button {
   padding-left: 0.25rem;
   font-size: 0.875rem;
   line-height: 1.2;
 }
 
 @media not ((hover: hover) and (pointer: fine)) {
-  .quiz-page .trio button {
+  .quiz-page .pair button {
     padding-right: 0.25rem;
   }
 }
@@ -1605,6 +1674,31 @@ footer p {
 .result-slot .intro {
   font-size: 0.95rem;
   color: var(--on-var);
+}
+
+/* News beside the instructions, no taller than their lines, or under the
+   result, in its colours. */
+.intro .announcement {
+  display: inline;
+  padding: 0 0.6rem;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.correct .announcement,
+.wrong .announcement {
+  display: block;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+/* Tighter with news in it, so that fits in the same place. */
+.result-slot p:has(.announcement):not(.intro) {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
 }
 
 .degree-page .keyboard {
@@ -1718,12 +1812,19 @@ footer p {
 
 /* After an answer: the play icon in the tile's top left corner, the ✓ or
    ✗ in its bottom right, clear of the shortcut key at the top right. */
-.tiles .play-icon {
+.tiles .play-icon,
+.slot .play-icon,
+.chord-page .answer .play-icon {
   position: absolute;
   top: 0.45rem;
   left: 0.45rem;
   width: 0.5rem;
   height: 0.6rem;
+}
+
+.slot .play-icon {
+  top: 0.3rem;
+  left: 0.3rem;
 }
 
 .tiles .mark {

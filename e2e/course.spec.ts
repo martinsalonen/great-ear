@@ -1,0 +1,354 @@
+import { expect, test, type Page } from "@playwright/test";
+import * as find from "./find";
+
+/**
+ * What the course brings next, and the way back to it from free practice
+ * (#14), the same in all four exercises.
+ */
+
+/** Opens an exercise with the course at a place, as if saved there. */
+async function openAt(
+  page: Page,
+  exercise: string,
+  settings: object,
+  progress: object,
+) {
+  await page.goto("/");
+  await page.evaluate(([key, save]) => localStorage.setItem(key, save), [
+    `ear-trainer:${exercise}`,
+    JSON.stringify({
+      version: exercise === "progressions" ? 2 : 1,
+      settings: { ...settings, progressive: true },
+      progressive: true,
+      progress,
+    }),
+  ] as const);
+  await page.goto(`/#/${exercise}`);
+}
+
+const at = (step: number, drill = 0) => ({ step, drill, points: 0, newest: 0 });
+const atChord = (step: number, drill = 0) => ({
+  ...at(step, drill),
+  newest: {},
+});
+
+const places: [
+  exercise: string,
+  where: string,
+  settings: object,
+  progress: object,
+  lines: string[],
+][] = [
+  [
+    "intervals",
+    "a step's first round",
+    {},
+    { major: { ascending: at(1) } },
+    ["Next round: low octave", "Step 2 adds Major 3rd"],
+  ],
+  [
+    "intervals",
+    "a step's last round",
+    {},
+    { major: { ascending: at(1, 3) } },
+    ["Next: step 2 adds Major 3rd"],
+  ],
+  [
+    "intervals",
+    "a level's last step",
+    {},
+    { major: { ascending: at(6, 1) } },
+    ["Next round: high octave", "Then level 2, Major descending"],
+  ],
+  [
+    "intervals",
+    "a level's last round",
+    {},
+    { major: { ascending: at(6, 3) } },
+    ["Next: level 2, Major descending"],
+  ],
+  [
+    "intervals",
+    "a completed level",
+    {},
+    { major: { ascending: at(7) } },
+    ["Next: level 2, Major descending"],
+  ],
+  [
+    "intervals",
+    "the last level's last step",
+    { scale: "chromatic", mode: "both" },
+    { chromatic: { both: at(11, 2) } },
+    ["Next round: every octave"],
+  ],
+  [
+    "intervals",
+    "the last level's last round",
+    { scale: "chromatic", mode: "both" },
+    { chromatic: { both: at(11, 3) } },
+    [],
+  ],
+  [
+    "intervals",
+    "the end of the course",
+    { scale: "chromatic", mode: "both" },
+    { chromatic: { both: at(12) } },
+    [],
+  ],
+  [
+    "intervals",
+    "a harmonic level, which has no number",
+    { sound: "harmonic" },
+    { major: { harmonic: at(6, 3) } },
+    ["Next: Minor"],
+  ],
+  [
+    "intervals",
+    "a group outside the course",
+    { scale: "dorian" },
+    { dorian: { ascending: at(6, 3) } },
+    [],
+  ],
+  [
+    "degrees",
+    "a step's first round",
+    { scale: "major" },
+    { major: at(1) },
+    ["Next round: low octave", "Step 2 adds 6 la"],
+  ],
+  [
+    "degrees",
+    "a level's last round",
+    { scale: "major" },
+    { major: at(5, 3) },
+    ["Next: level 2, Minor"],
+  ],
+  [
+    "degrees",
+    "the end of the course",
+    { scale: "chromatic" },
+    { chromatic: at(6) },
+    [],
+  ],
+  [
+    "chords",
+    "a step's first round",
+    { group: "triads" },
+    { triads: atChord(1) },
+    ["Next round: notes together", "Step 2 adds Diminished"],
+  ],
+  [
+    "chords",
+    "a level's last round",
+    { group: "triads" },
+    { triads: atChord(3, 3) },
+    ["Next: level 2, Sevenths"],
+  ],
+  [
+    "chords",
+    "the end of the course",
+    { group: "sevenths" },
+    { sevenths: atChord(5) },
+    [],
+  ],
+  [
+    "progressions",
+    "a step's first round",
+    { mode: "major" },
+    { major: atChord(1) },
+    ["Next round: a new key every question", "Step 2 adds ii"],
+  ],
+  [
+    "progressions",
+    "a step's last round",
+    { mode: "major" },
+    { major: atChord(1, 2) },
+    ["Next: step 2 adds ii"],
+  ],
+  [
+    "progressions",
+    "the last step's extra round",
+    { mode: "major" },
+    { major: atChord(5, 2) },
+    ["Next round: 5 chords at a time", "Then level 2, Minor"],
+  ],
+  [
+    "progressions",
+    "the end of the course",
+    { mode: "minor" },
+    { minor: atChord(6) },
+    [],
+  ],
+];
+
+for (const [exercise, where, settings, progress, lines] of places) {
+  test(`${exercise} says what's next at ${where}`, async ({ page }) => {
+    await openAt(page, exercise, settings, progress);
+    await expect(find.stepLine(page)).toBeVisible();
+    await expect(find.courseNext(page)).toHaveText(lines);
+  });
+}
+
+for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
+  test(`${exercise} has a way back to the course from free practice`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.goto(`/#/${exercise}`);
+    const step = find.stepLine(page);
+    await page.getByRole("button", { name: "Step up" }).click();
+    const place = await step.innerText();
+    await find.settingsSummary(page).click();
+    await page.getByText("Free", { exact: true }).click();
+    await expect(step).toHaveCount(0);
+    await expect(find.courseNext(page)).toHaveCount(0);
+
+    // The keyboard goes on from the course when the button is gone.
+    const resume = page.getByRole("button", { name: "Resume course" });
+    await find.settingsSummary(page).click();
+    await page.keyboard.press("Tab");
+    await expect(resume).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(step).toHaveText(place);
+    await expect(resume).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Course" })).toBeFocused();
+  });
+
+  test(`${exercise} fits what's next on a 360 px screen with larger text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "24px";
+      });
+    });
+    await page.goto(`/#/${exercise}`);
+    await expect(find.courseNext(page)).toHaveCount(2);
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await expect(page.getByRole("button", { name: /^Play/ })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+}
+
+/** Where the answers start on the page, however far it's scrolled. */
+async function answersTop(page: Page): Promise<number> {
+  return page
+    .getByRole("group", { name: "Answers" })
+    .evaluate(
+      (element) => element.getBoundingClientRect().top + window.scrollY,
+    );
+}
+
+const news: [
+  exercise: string,
+  settings: object,
+  progress: (points: number) => object,
+  text: string,
+][] = [
+  [
+    "intervals",
+    {},
+    (points) => ({ major: { ascending: { ...at(1), points, newest: 5 } } }),
+    "New: low octave, roots change every question",
+  ],
+  [
+    "degrees",
+    { scale: "major" },
+    (points) => ({ major: { ...at(1), points, newest: 5 } }),
+    "New: low octave, a new key every question",
+  ],
+  [
+    "chords",
+    { group: "triads" },
+    (points) => ({ triads: { ...at(1), points, newest: { M: 5, m: 5 } } }),
+    "New: together, a new root every question",
+  ],
+];
+
+for (const [exercise, settings, progress, text] of news) {
+  test(`${exercise} tells news without moving the answers`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    // One right answer from the next round. The question is drawn, so it
+    // starts again from there until the guess is right.
+    let before = 0;
+    await expect(async () => {
+      await openAt(page, exercise, settings, progress(11));
+      await expect(find.courseNext(page)).toHaveCount(2);
+      before = await answersTop(page);
+      await page.getByRole("button", { name: /^Play/ }).click();
+      await page
+        .getByRole("group", { name: "Answers" })
+        .getByRole("button")
+        .first()
+        .click();
+      await expect(find.rightResult(page)).toBeVisible({ timeout: 300 });
+    }).toPass({ intervals: [0] });
+    // It's told in the result itself, which a screen reader reads out.
+    await expect(find.announcements(find.rightResult(page))).toHaveText([text]);
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+  });
+}
+
+test("progressions introduces chords without moving the answers", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/#/progressions");
+  await expect(find.announcements(page)).toHaveText([/^New: I, IV and V: /]);
+  const introducing = await answersTop(page);
+  await openAt(
+    page,
+    "progressions",
+    { mode: "major" },
+    { major: { ...atChord(1), points: 3 } },
+  );
+  await page.reload();
+  await expect(find.announcements(page)).toHaveCount(0);
+  expect(await answersTop(page)).toBeCloseTo(introducing, 0);
+});
+
+for (const [exercise, text] of [
+  ["chords", /^Listen to the chord and name/],
+  ["progressions", /^Listen to the progression and name/],
+] as const) {
+  test(`${exercise} shows what to do until a question is heard`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.goto(`/#/${exercise}`);
+    await find.settingsSummary(page).click();
+    await page.getByText("Free", { exact: true }).click();
+    await find.settingsSummary(page).click();
+    const todo = page.getByText(text);
+    const answers = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button");
+    await expect(todo).toBeVisible();
+    const before = await answersTop(page);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(answers.first()).toBeEnabled();
+    await expect(todo).toHaveCount(0);
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+
+    // How to listen stays through the first question.
+    const tip = page.getByText(/^Use the first chord as home/);
+    await expect(tip).toHaveCount(exercise === "progressions" ? 1 : 0);
+
+    // Neither returns with the next question.
+    await answers.first().click();
+    if (exercise === "progressions") await answers.first().click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(find.result(page)).toHaveCount(0);
+    await expect(todo).toHaveCount(0);
+    await expect(tip).toHaveCount(0);
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+  });
+}

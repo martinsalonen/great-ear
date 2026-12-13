@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   CHORD_DRILLS,
+  CHORD_LEVELS,
   INTRODUCED_AFTER,
   chordPlaceOf,
   finalChordPlace,
   finalChordStep,
   lastChordStep,
+  newestAt,
   newestStillNeeded,
   nextChordLevel,
   previousChordLevel,
@@ -68,7 +70,8 @@ import { ROTATIONS, type Rotation } from "../core/quiz";
 import type { NoteEvent } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { audioModule } from "./audioModule";
-import { CourseBar, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { PlayIcon } from "./PlayIcon";
 import { chordShortcutFor } from "./shortcuts";
 import {
   CHORDS_KEY,
@@ -122,6 +125,9 @@ const DRILL_NEWS = [
   "inversions and octaves change every question",
 ];
 
+/** And as the next round (`CourseNext`). */
+const NEXT_ROUNDS = ["", "notes together", "inversions", "every octave"];
+
 /**
  * "Diminished", or on a level's first step both of its chords, the one
  * introduced and the one before it: "Major and Minor".
@@ -160,7 +166,7 @@ function stepText(level: ChordLevel, progress: ChordStepProgress): string {
   );
   const started =
     points > 0 || Object.values(progress.newest).some((n) => (n ?? 0) > 0);
-  if (!started) return where;
+  if (!started) return `${where} · 0/${TO_MOVE_UP} points`;
   const counted = `${where} · ${points}/${TO_MOVE_UP} points`;
   return counts.length
     ? `${counted} · ${counts
@@ -170,6 +176,23 @@ function stepText(level: ChordLevel, progress: ChordStepProgress): string {
         )
         .join(" · ")}`
     : counted;
+}
+
+/** What comes after this drill, for `CourseNext`. */
+function nextUp(level: ChordLevel, progress: ChordStepProgress) {
+  const complete = progress.step >= finalChordStep(level);
+  const [adds] = newestAt(level, progress.step + 1);
+  const after = adds ? null : nextChordLevel(level);
+  return {
+    round: complete ? null : (NEXT_ROUNDS[progress.drill + 1] ?? null),
+    step: adds
+      ? { number: progress.step + 1, adds: QUALITY_INFO[adds].label }
+      : null,
+    level: after && {
+      number: CHORD_LEVELS.indexOf(after) + 1,
+      name: GROUP_LABELS[after],
+    },
+  };
 }
 
 /**
@@ -183,6 +206,8 @@ export function ChordQuiz() {
   useEffect(() => save(toSavedChords(quiz), CHORDS_KEY), [quiz]);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [heard, setHeard] = useState(false);
+  // What to do is shown until the first question is heard.
+  const [started, setStarted] = useState(false);
   const [status, setStatus] = useState<PianoStatus>("idle");
   const [busy, setBusy] = useState(false);
   const [playingText, setPlayingText] = useState("");
@@ -219,7 +244,10 @@ export function ChordQuiz() {
       if (left.current.signal.aborted) return;
       piano.play(events);
       setStatus("ready");
-      if (markHeard) setHeard(true);
+      if (markHeard) {
+        setHeard(true);
+        setStarted(true);
+      }
       if (endTimer.current !== null) window.clearTimeout(endTimer.current);
       endTimer.current = window.setTimeout(
         () => {
@@ -370,6 +398,24 @@ export function ChordQuiz() {
   ]
     .filter(Boolean)
     .join(" · ");
+
+  // What just changed, for `News`.
+  const news =
+    level && step
+      ? [
+          quiz.enteredLevel &&
+            `Level 2 of 2: ${GROUP_LABELS[quiz.enteredLevel]}`,
+          quiz.introduced &&
+            `New: ${newText(quiz.introduced, step.step === 1)}`,
+          quiz.reached === null
+            ? null
+            : quiz.reached === "complete"
+              ? quiz.courseNext
+                ? `Level up! ${GROUP_LABELS[level]} complete. Next: ${GROUP_LABELS[quiz.courseNext]}.`
+                : `${GROUP_LABELS[level]} complete!`
+              : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`,
+        ]
+      : [];
 
   return (
     <section aria-labelledby="chords-heading" className="quiz-page chord-page">
@@ -555,68 +601,56 @@ export function ChordQuiz() {
         </div>
       </details>
 
-      {level && step && (
-        <div className="course">
-          <p className="level-line">
-            Level {level === "triads" ? 1 : 2} of 2 · {GROUP_LABELS[level]}
-          </p>
-          <div className="step-line">
-            <button
-              type="button"
-              className="step-button"
-              aria-label="Step down"
-              onClick={() => update(stepChordBy(quiz, -1))}
-              disabled={
-                busy ||
-                (chordPlaceOf(step, level) <= 1 && !previousChordLevel(level))
-              }
-            >
-              ‹
-            </button>
-            <p role="status">{stepText(level, step)}</p>
-            <button
-              type="button"
-              className="step-button"
-              aria-label="Step up"
-              onClick={() => update(stepChordBy(quiz, 1))}
-              disabled={
-                busy ||
-                (chordPlaceOf(step, level) >= finalChordPlace(level) &&
-                  !nextChordLevel(level))
-              }
-            >
-              ›
-            </button>
-            <CourseBar
-              steps={lastChordStep(level)}
-              step={step.step}
-              drills={CHORD_DRILLS.length}
-              drill={step.drill}
-              fill={towardsMoveOn(step, level)}
-              complete={step.step >= finalChordStep(level)}
-            />
-          </div>
-        </div>
-      )}
-      {quiz.enteredLevel && (
-        <p role="status" className="announcement">
-          Level 2 of 2: {GROUP_LABELS[quiz.enteredLevel]}
-        </p>
-      )}
-      {quiz.introduced !== null && level && (
-        <p role="status" className="announcement">
-          New: {newText(quiz.introduced, step?.step === 1)}
-        </p>
-      )}
-      {quiz.reached !== null && level && (
-        <p role="status" className="announcement">
-          {quiz.reached === "complete"
-            ? quiz.courseNext
-              ? `Level up! ${GROUP_LABELS[level]} complete. Next: ${GROUP_LABELS[quiz.courseNext]}.`
-              : `${GROUP_LABELS[level]} complete!`
-            : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
-        </p>
-      )}
+      <Course
+        progressive={quiz.progressive}
+        onResume={() => update(setChordProgressive(quiz, true))}
+        disabled={busy}
+      >
+        {level && step && (
+          <>
+            <p className="level-line">
+              Level {level === "triads" ? 1 : 2} of 2 · {GROUP_LABELS[level]}
+            </p>
+            <div className="step-line">
+              <button
+                type="button"
+                className="step-button"
+                aria-label="Step down"
+                onClick={() => update(stepChordBy(quiz, -1))}
+                disabled={
+                  busy ||
+                  (chordPlaceOf(step, level) <= 1 && !previousChordLevel(level))
+                }
+              >
+                ‹
+              </button>
+              <p role="status">{stepText(level, step)}</p>
+              <button
+                type="button"
+                className="step-button"
+                aria-label="Step up"
+                onClick={() => update(stepChordBy(quiz, 1))}
+                disabled={
+                  busy ||
+                  (chordPlaceOf(step, level) >= finalChordPlace(level) &&
+                    !nextChordLevel(level))
+                }
+              >
+                ›
+              </button>
+              <CourseBar
+                steps={lastChordStep(level)}
+                step={step.step}
+                drills={CHORD_DRILLS.length}
+                drill={step.drill}
+                fill={towardsMoveOn(step, level)}
+                complete={step.step >= finalChordStep(level)}
+              />
+            </div>
+            <CourseNext {...nextUp(level, step)} />
+          </>
+        )}
+      </Course>
 
       {/* What to do, then how it went, in the same place, so the answers
           under it don't move at an answer. */}
@@ -626,9 +660,13 @@ export function ChordQuiz() {
             {lastResult.correct
               ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
               : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
+            <News news={news} inResult />
           </p>
         ) : (
-          <p className="intro">Listen to the chord and name its quality.</p>
+          <p className="intro">
+            <News news={news} />
+            {!started && "Listen to the chord and name its quality."}
+          </p>
         )}
       </div>
 
@@ -658,6 +696,7 @@ export function ChordQuiz() {
               aria-keyshortcuts={String(index + 1)}
             >
               <span className="answer-label" data-key={String(index + 1)}>
+                {lastResult && <PlayIcon />}
                 {QUALITY_INFO[quality].label}
               </span>
               {mark && (
@@ -682,7 +721,11 @@ export function ChordQuiz() {
         {playingText}
       </p>
       {lastResult && (
-        <p className="hint">Tap a chord to hear it from the same root.</p>
+        // Only for screen readers, which don't get the play icons that show
+        // the same on the chords.
+        <p className="visually-hidden">
+          Tap a chord to hear it from the same root.
+        </p>
       )}
 
       {/* The buttons in a bar that stays at the bottom of the screen while

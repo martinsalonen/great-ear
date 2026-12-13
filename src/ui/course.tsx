@@ -1,7 +1,120 @@
+import { Fragment, useRef, type ReactNode } from "react";
+
 /**
- * Parts of the progressive-practice screen that the interval and
- * scale-degree pages share (#156).
+ * Parts of the progressive-practice screen that the exercises share (#156).
  */
+
+/**
+ * The course's place on an exercise's page: where you are in it, or in free
+ * practice a button back to it. The place itself is always there, so it can
+ * take the keyboard's focus when the button goes.
+ */
+export function Course({
+  progressive,
+  onResume,
+  disabled,
+  children,
+}: {
+  progressive: boolean;
+  onResume: () => void;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  const place = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={place}
+      className="course"
+      role="group"
+      aria-label="Course"
+      tabIndex={-1}
+    >
+      {progressive ? (
+        children
+      ) : (
+        <p className="free-practice">
+          Free practice{" "}
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              place.current?.focus();
+              onResume();
+            }}
+          >
+            Resume course
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What the course brings next (#14): the step's next round, and what the
+ * next step adds or, after the last step, which level follows. Null for what
+ * there isn't; with nothing left, it says nothing. Not a live region: the
+ * step line and the news already say what changes.
+ */
+export function CourseNext({
+  round,
+  step,
+  level,
+}: {
+  round: string | null;
+  step: { number: number; adds: string } | null;
+  /** `number` is null where the course's levels have none. */
+  level: { number: number | null; name: string } | null;
+}) {
+  const ahead: string[] = [];
+  if (round !== null) ahead.push(`Next round: ${round}`);
+  if (step) {
+    ahead.push(
+      round === null
+        ? `Next: step ${step.number} adds ${step.adds}`
+        : `Step ${step.number} adds ${step.adds}`,
+    );
+  } else if (level) {
+    const name =
+      level.number === null
+        ? level.name
+        : `level ${level.number}, ${level.name}`;
+    ahead.push(round === null ? `Next: ${name}` : `Then ${name}`);
+  }
+  return (
+    <div className="course-next">
+      {ahead.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * What just changed, such as "New: Major 3rd": before an answer, at the start
+ * of the instructions; after it, in the result. Both have room for it, so the
+ * answers don't move. The result is a live region already, so there it's read
+ * as part of it.
+ */
+export function News({
+  news,
+  inResult = false,
+}: {
+  news: (string | null)[];
+  inResult?: boolean;
+}) {
+  return news
+    .filter((line) => line !== null)
+    .map((line) => (
+      <Fragment key={line}>
+        {inResult && " "}
+        <span role={inResult ? undefined : "status"} className="announcement">
+          {line}
+        </span>
+        {!inResult && " "}
+      </Fragment>
+    ));
+}
 
 /**
  * A segmented control: a row of joined buttons, one of them chosen. They're

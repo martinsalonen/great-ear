@@ -77,7 +77,7 @@ import { accuracy } from "../core/stats";
 import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
-import { CourseBar, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
 import { DegreeTiles } from "./DegreeTiles";
 import { Keyboard, type LitKey } from "./Keyboard";
 import { askedDegree, degreeShortcutFor } from "./shortcuts";
@@ -166,9 +166,9 @@ function completedText(level: DegreeLevel, next: DegreeLevel | null): string {
 
 /**
  * Where the course is: "Step 2 of 5", with the drill after the first
- * ("Step 2 of 5 · low octave"), or "Major complete"; then, once a drill
- * has points or right answers on its new degree, both counted up: "·
- * 7/12 points · 2 re: 2 of 5", as on the interval page.
+ * ("Step 2 of 5 · low octave"), or "Major complete"; then the points, from
+ * 0, and once a drill has points or right answers on its new degree, those
+ * too: "· 7/12 points · 2 re: 2 of 5", as on the interval page.
  */
 function stepText(level: DegreeLevel, progress: DegreeStepProgress): string {
   const last = lastDegreeStep(level);
@@ -178,12 +178,32 @@ function stepText(level: DegreeLevel, progress: DegreeStepProgress): string {
   const where = drill
     ? `Step ${step} of ${last} · ${drill}`
     : `Step ${step} of ${last}`;
-  if (points === 0 && progress.newest === 0) return where;
+  if (points === 0 && progress.newest === 0) {
+    return `${where} · 0/${TO_MOVE_UP} points`;
+  }
   const counted = `${where} · ${points}/${TO_MOVE_UP} points`;
   const newest = newestAt(level, step);
   return newest !== null && newestStillNeeded(progress, level) > 0
     ? `${counted} · ${degreeLabel(newest)}: ${progress.newest} of ${NEWEST_ANSWERS}`
     : counted;
+}
+
+/** What comes after this drill, for `CourseNext`. */
+function nextUp(level: DegreeLevel, progress: DegreeStepProgress) {
+  const complete = progress.step >= finalDegreeStep(level);
+  const adds = newestAt(level, progress.step + 1);
+  const after = adds === null ? nextDegreeLevel(level) : null;
+  return {
+    round: complete ? null : (DRILL_NAMES[progress.drill + 1] ?? null),
+    step:
+      adds === null
+        ? null
+        : { number: progress.step + 1, adds: degreeLabel(adds) },
+    level: after && {
+      number: degreeLevelNumber(after).number,
+      name: scaleLabel(after),
+    },
+  };
 }
 
 /** The groups behind "More ▾": all but major and minor, chromatic first. */
@@ -207,6 +227,8 @@ export function DegreeQuiz() {
   const [confirmingReset, setConfirmingReset] = useState(false);
   // The answers wait until the question has been heard.
   const [heard, setHeard] = useState(false);
+  // What to do is shown until the first question is heard.
+  const [started, setStarted] = useState(false);
   const [status, setStatus] = useState<PianoStatus>("idle");
   // While anything sounds, the settings wait.
   const [busy, setBusy] = useState(false);
@@ -260,7 +282,10 @@ export function DegreeQuiz() {
       if (left.current.signal.aborted) return;
       piano.play(events, latest);
       setStatus("ready");
-      if (markHeard) setHeard(true);
+      if (markHeard) {
+        setHeard(true);
+        setStarted(true);
+      }
       const end = Math.max(...events.map((e) => e.time + e.duration));
       // The settings wait until the sound is over. What's shown clears on
       // a cue of its own (playShown), on the audio clock like the rest.
@@ -355,7 +380,7 @@ export function DegreeQuiz() {
 
   /**
    * A right answer replies with the note named, then its path to do if
-   * that's on. A wrong one plays nothing by itself: Compare and Path to do
+   * that's on. A wrong one plays nothing by itself: Compare and the degrees
    * are there to hear it.
    */
   function answer(degree: Degree) {
@@ -453,9 +478,6 @@ export function DegreeQuiz() {
       case "note":
         playNote();
         break;
-      case "path":
-        if (lastResult) hear(asked);
-        break;
       case "next":
         if (lastResult) next();
         break;
@@ -507,6 +529,21 @@ export function DegreeQuiz() {
   const more = settings.scale !== "major" && settings.scale !== "minor";
   const askedRows = settings.degrees.map(statDegree);
   const result = lastResult ? { asked, chosen: lastResult.chosen } : null;
+
+  // What just changed, for `News`.
+  const news =
+    level && step
+      ? [
+          quiz.enteredLevel &&
+            `Level ${degreeLevelNumber(quiz.enteredLevel).number} of ${degreeLevelNumber(quiz.enteredLevel).of}: ${scaleLabel(quiz.enteredLevel)}`,
+          quiz.introduced && `New: ${degreeLabel(quiz.introduced)}`,
+          quiz.reached === null
+            ? null
+            : quiz.reached === "complete"
+              ? completedText(level, quiz.courseNext)
+              : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`,
+        ]
+      : [];
 
   return (
     <section
@@ -725,69 +762,58 @@ export function DegreeQuiz() {
         </div>
       </details>
 
-      {level && step && (
-        <div className="course">
-          <p className="level-line">
-            Level {degreeLevelNumber(level).number} of{" "}
-            {degreeLevelNumber(level).of} · {scaleLabel(level)}
-          </p>
-          <div className="step-line">
-            <button
-              type="button"
-              className="step-button"
-              aria-label="Step down"
-              onClick={() => moveBy(-1)}
-              disabled={
-                busy ||
-                (degreePlaceOf(step, level) <= 1 && !previousDegreeLevel(level))
-              }
-            >
-              ‹
-            </button>
-            <p role="status">{stepText(level, step)}</p>
-            <button
-              type="button"
-              className="step-button"
-              aria-label="Step up"
-              onClick={() => moveBy(1)}
-              disabled={
-                busy ||
-                (degreePlaceOf(step, level) >= finalDegreePlace(level) &&
-                  !nextDegreeLevel(level))
-              }
-            >
-              ›
-            </button>
-            <CourseBar
-              steps={lastDegreeStep(level)}
-              step={step.step}
-              drills={DEGREE_DRILLS.length}
-              drill={step.drill}
-              fill={towardsMoveOn(step, level)}
-              complete={step.step >= finalDegreeStep(level)}
-            />
-          </div>
-        </div>
-      )}
-      {quiz.enteredLevel && (
-        <p role="status" className="announcement">
-          Level {degreeLevelNumber(quiz.enteredLevel).number} of{" "}
-          {degreeLevelNumber(quiz.enteredLevel).of}:{" "}
-          {scaleLabel(quiz.enteredLevel)}
-        </p>
-      )}
-      {quiz.introduced !== null && level && (
-        <p role="status" className="announcement">
-          New: {degreeLabel(quiz.introduced)}
-        </p>
-      )}
-      {quiz.reached !== null && level && (
-        <p role="status" className="announcement">
-          {quiz.reached === "complete"
-            ? completedText(level, quiz.courseNext)
-            : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
-        </p>
-      )}
+      <Course
+        progressive={quiz.progressive}
+        onResume={() => changePractice("progressive")}
+        disabled={busy}
+      >
+        {level && step && (
+          <>
+            <p className="level-line">
+              Level {degreeLevelNumber(level).number} of{" "}
+              {degreeLevelNumber(level).of} · {scaleLabel(level)}
+            </p>
+            <div className="step-line">
+              <button
+                type="button"
+                className="step-button"
+                aria-label="Step down"
+                onClick={() => moveBy(-1)}
+                disabled={
+                  busy ||
+                  (degreePlaceOf(step, level) <= 1 &&
+                    !previousDegreeLevel(level))
+                }
+              >
+                ‹
+              </button>
+              <p role="status">{stepText(level, step)}</p>
+              <button
+                type="button"
+                className="step-button"
+                aria-label="Step up"
+                onClick={() => moveBy(1)}
+                disabled={
+                  busy ||
+                  (degreePlaceOf(step, level) >= finalDegreePlace(level) &&
+                    !nextDegreeLevel(level))
+                }
+              >
+                ›
+              </button>
+              <CourseBar
+                steps={lastDegreeStep(level)}
+                step={step.step}
+                drills={DEGREE_DRILLS.length}
+                drill={step.drill}
+                fill={towardsMoveOn(step, level)}
+                complete={step.step >= finalDegreeStep(level)}
+              />
+            </div>
+            <CourseNext {...nextUp(level, step)} />
+          </>
+        )}
+      </Course>
 
       {/* What to do, then how it went, in the same place, so the answers
           and the keyboard under it don't move at an answer. */}
@@ -797,11 +823,13 @@ export function DegreeQuiz() {
             {lastResult.correct
               ? `Correct: ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). ${path}`
               : `Not quite: it was ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). You chose ${degreeLabel(lastResult.chosen)}. ${path}`}
+            <News news={news} inResult />
           </p>
         ) : (
           <p className="intro">
-            The chords set up a home note called do. Listen to the single note,
-            then choose its place in the scale.
+            <News news={news} />
+            {!started &&
+              "The chords set up a home note called do. Listen to the single note, then choose its place in the scale."}
           </p>
         )}
       </div>
@@ -827,16 +855,16 @@ export function DegreeQuiz() {
         {playingText}
       </p>
       {lastResult && (
-        <p className="hint">
-          Listen back, then sing the steps to do. Tap a degree to hear its path.
-        </p>
+        // Only for screen readers, which don't get the play icons that show
+        // the same on the degrees.
+        <p className="visually-hidden">Tap a degree to hear its path.</p>
       )}
 
       {/* Every button in one bar, which stays at the bottom of the screen
           while the exercise is in view, where a thumb reaches it. */}
       <div className="action-bar">
-        {/* All three are always there, so nothing moves after an answer. */}
-        <div className="controls trio">
+        {/* Both are always there, so nothing moves after an answer. */}
+        <div className="controls pair">
           <button
             type="button"
             className="tonal"
@@ -845,16 +873,6 @@ export function DegreeQuiz() {
             aria-keyshortcuts="N"
           >
             Hear the note
-          </button>
-          <button
-            type="button"
-            className="tonal"
-            onClick={() => hear(asked)}
-            disabled={!lastResult}
-            data-key="P"
-            aria-keyshortcuts="P"
-          >
-            Path to do
           </button>
           <button
             type="button"
