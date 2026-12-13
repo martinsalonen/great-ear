@@ -1,6 +1,5 @@
 import { InstallTip } from "./InstallTip";
 import { ROUTE_HASHES } from "./route";
-import { UpdateButton } from "./UpdateButton";
 
 interface Exercise {
   title: string;
@@ -41,10 +40,7 @@ export function Home() {
   return (
     <section aria-labelledby="exercises-heading">
       <InstallTip />
-      <div className="exercises-title">
-        <h2 id="exercises-heading">Exercises</h2>
-        {__OFFLINE__ && <UpdateButton />}
-      </div>
+      <h2 id="exercises-heading">Exercises</h2>
       <ul className="exercises">
         {EXERCISES.map(({ title, description, href }) => (
           <li key={title}>

@@ -83,6 +83,7 @@ h3 {
 /* The header: the name on the left, the site's links and the GitHub mark
    on the right. Nothing in it waits for the build files (#8). */
 .app-title {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -132,12 +133,90 @@ main:not(.page-home) h1 {
   white-space: nowrap;
 }
 
+/* Beside the app's name if there's room for all of it, on a row of its own
+   otherwise. */
+.app-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  margin-left: auto;
+}
+
 .site-nav {
   display: flex;
   align-items: center;
   gap: 0 0.75rem;
   margin-left: auto;
   font-size: 0.85rem;
+}
+
+/* The Update button, left of the links. The header keeps room for it, so
+   nothing moves when it appears: on a phone there's enough beside the links,
+   and with large text on a narrow screen it has a row above them. */
+.update button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 0;
+  font-size: 0.85rem;
+}
+
+/* As easy to tap as the links beside it. */
+.update button::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem 0;
+}
+
+.update svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.update p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* The button says it already. */
+.update.updating p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.update.failed {
+  flex-basis: 100%;
+}
+
+@container (max-width: 32rem) {
+  .page-home .app-links {
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 17.5rem) {
+  .page-home .app-links:has(.update) {
+    position: relative;
+    padding-top: 2.75rem;
+  }
+
+  .update:not(.failed) {
+    position: absolute;
+    top: 0.25rem;
+    left: 0;
+  }
 }
 
 /* The links keep nav a's 44 px tap height; the mark gets a square. */
@@ -1057,23 +1136,6 @@ tbody tr > * {
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--on-var);
-}
-
-.exercises-title {
-  position: relative;
-}
-
-/* Beside the heading, over its margins: it takes no room of its own, so
-   nothing moves when it appears. */
-.update-button {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  min-height: 2.25rem;
-  padding: 0 1rem;
-  border: 0;
-  font-size: 0.95rem;
-  transform: translateY(-50%);
 }
 
 .exercises {

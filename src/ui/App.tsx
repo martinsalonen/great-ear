@@ -20,6 +20,7 @@ import { FEEDBACK_EMAIL, LICENSE_URL, NEW_ISSUE_URL, REPO_URL } from "./links";
 import { OfflineNote } from "./OfflineNote";
 import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
+import { UpdateButton } from "./UpdateButton";
 
 /** The current page, following the URL fragment as it changes. */
 function useRoute(): Route {
@@ -95,20 +96,23 @@ export function App() {
               <span className="staging-tag">Staging</span>
             )}
           </span>
-          <nav aria-label="Site" className="site-nav">
-            {/* Each page's link, except on that page itself. */}
-            {route !== "changes" && (
-              <a href={ROUTE_HASHES.changes}>What's new</a>
-            )}
-            {route !== "about" && <a href={ROUTE_HASHES.about}>About</a>}
-            <a
-              className="github-link"
-              href={REPO_URL}
-              aria-label="Source code on GitHub"
-            >
-              <GitHubMark />
-            </a>
-          </nav>
+          <div className="app-links">
+            {__OFFLINE__ && route === "home" && <UpdateButton />}
+            <nav aria-label="Site" className="site-nav">
+              {/* Each page's link, except on that page itself. */}
+              {route !== "changes" && (
+                <a href={ROUTE_HASHES.changes}>What's new</a>
+              )}
+              {route !== "about" && <a href={ROUTE_HASHES.about}>About</a>}
+              <a
+                className="github-link"
+                href={REPO_URL}
+                aria-label="Source code on GitHub"
+              >
+                <GitHubMark />
+              </a>
+            </nav>
+          </div>
         </header>
         {route === "home" ? (
           <>

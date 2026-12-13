@@ -91,6 +91,8 @@ for (const { width, text } of [
   { width: 320, text: 16 },
   { width: 390, text: 16 },
   { width: 360, text: 24 },
+  { width: 360, text: 32 },
+  { width: 480, text: 16 },
   { width: 1280, text: 16 },
 ]) {
   test(`the footer's links stay still when it has something to say, ${width} px wide, ${text} px text`, async ({
@@ -140,7 +142,8 @@ for (const { width, text } of [
     ).toBeVisible({ timeout: 15000 });
     await expectStill(before);
 
-    // The button is on the first screen, and covers nothing.
+    // The button is on the first screen, and covers nothing. The page didn't
+    // move for it either: the footer is still where it was.
     const button = await updateButton(page).boundingBox();
     const around = [
       page.getByRole("heading", { name: "Exercises" }),
@@ -200,7 +203,7 @@ async function loseItsPage(page: Page) {
 }
 
 const updateButton = (page: Page) =>
-  page.getByRole("button", { name: "Update now" });
+  page.getByRole("button", { name: "Update", exact: true });
 /** There's an update, but no button to change to it now. */
 async function expectNoButton(page: Page, timeout = 5000) {
   await expect(page.getByRole("button", { name: /^Updat/ })).toHaveCount(0, {
@@ -211,7 +214,7 @@ async function expectNoButton(page: Page, timeout = 5000) {
   ).toBeVisible();
 }
 
-test("the Update now button changes to the new version at once, stats kept", async ({
+test("the Update button changes to the new version at once, stats kept", async ({
   page,
   site,
 }) => {
@@ -299,9 +302,23 @@ test("an update that doesn't know the button waits as before", async ({
   await openWithUpdate(page, site, [['"take over"', '"unknown"']]);
   await updateButton(page).click();
   await expect(page.getByText("Updating…")).toBeVisible();
-  // Meanwhile nothing can be started that the update would interrupt.
-  await expect(page.locator("#root")).toHaveJSProperty("inert", true);
+  // Meanwhile nothing can be started that the update would interrupt, but the
+  // button that says so stays readable and keeps the keyboard's place.
+  const isInert = (part: string) =>
+    page
+      .locator(part)
+      .first()
+      .evaluate((element) => element.closest("[inert]") !== null);
+  for (const part of ["a.exercise", ".site-nav a", ".coming-soon a", "footer"])
+    expect(await isInert(part)).toBe(true);
+  expect(await isInert(".update")).toBe(false);
+  await expect(page.getByRole("button", { name: "Updating…" })).toBeFocused();
   await expectNoButton(page, 10000);
+  // It says what to do next, and the keyboard goes on from there.
+  const failed = page.getByText(/^Couldn't update now/);
+  await expect(failed).toBeVisible();
+  await expect(failed).toBeFocused();
+  expect(await isInert("a.exercise")).toBe(false);
   await expect(label(page)).toContainText("v1.0.0");
   await page.reload();
   await expect(label(page)).toContainText("v1.0.0");
@@ -1071,7 +1088,7 @@ test("a failed registration lookup during Update leaves the app usable", async (
     };
   });
   await updateButton(page).click();
-  await expect(page.locator("#root")).not.toHaveAttribute("inert", "", {
+  await expect(page.locator("footer")).not.toHaveAttribute("inert", "", {
     timeout: 6500,
   });
   await practise(page);
@@ -1097,7 +1114,7 @@ test("an update held up until the learner practises doesn't interrupt", async ({
     };
   });
   await updateButton(page).click();
-  const app = page.locator("#root");
+  const app = page.locator("footer");
   await expect(app).toHaveJSProperty("inert", true);
   await expect(app).toHaveJSProperty("inert", false, { timeout: 25000 });
   await practise(page);
