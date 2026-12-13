@@ -1,8 +1,9 @@
 import { useOfflineStatus } from "./useOfflineStatus";
 
-/** How to get an update: it waits until no copy of the app is open. */
+/** How to get an update: without the button, it waits until no copy of the
+    app is open. */
 const HOW_TO_UPDATE =
-  "To use it, close every browser tab and window that has Great Ear open, then open it again. If you installed it on a phone or tablet, swipe it away in the app switcher: going to the Home Screen doesn't close it.";
+  "To use it, tap Update at the top of the start page. If the button isn't there, close every browser tab and window that has Great Ear open, then open it again. If you installed it on a phone or tablet, swipe it away in the app switcher: going to the Home Screen doesn't close it.";
 
 /**
  * Whether the app can be used without a connection, on the About page: what

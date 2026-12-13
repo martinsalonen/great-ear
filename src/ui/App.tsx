@@ -20,20 +20,29 @@ import { FEEDBACK_EMAIL, LICENSE_URL, NEW_ISSUE_URL, REPO_URL } from "./links";
 import { OfflineNote } from "./OfflineNote";
 import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
+import { UpdateButton } from "./UpdateButton";
 
-/** The current page, following the URL fragment as it changes. */
-function useRoute(): Route {
+/**
+ * The current page, following the URL fragment as it changes. While `held`, it
+ * stays the same, and catches up afterwards.
+ */
+function useRoute(held: boolean): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
+    if (held) return;
     const update = () => setRoute(parseRoute(window.location.hash));
+    update();
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
-  }, []);
+  }, [held]);
   return route;
 }
 
 export function App() {
-  const route = useRoute();
+  // An update loads the page again. Until then, the browser's Back and Forward
+  // buttons mustn't open an exercise: the update would interrupt it.
+  const [updating, setUpdating] = useState(false);
+  const route = useRoute(updating);
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
@@ -95,20 +104,25 @@ export function App() {
               <span className="staging-tag">Staging</span>
             )}
           </span>
-          <nav aria-label="Site" className="site-nav">
-            {/* Each page's link, except on that page itself. */}
-            {route !== "changes" && (
-              <a href={ROUTE_HASHES.changes}>What's new</a>
+          <div className="app-links">
+            {__OFFLINE__ && route === "home" && (
+              <UpdateButton onUpdating={setUpdating} />
             )}
-            {route !== "about" && <a href={ROUTE_HASHES.about}>About</a>}
-            <a
-              className="github-link"
-              href={REPO_URL}
-              aria-label="Source code on GitHub"
-            >
-              <GitHubMark />
-            </a>
-          </nav>
+            <nav aria-label="Site" className="site-nav">
+              {/* Each page's link, except on that page itself. */}
+              {route !== "changes" && (
+                <a href={ROUTE_HASHES.changes}>What's new</a>
+              )}
+              {route !== "about" && <a href={ROUTE_HASHES.about}>About</a>}
+              <a
+                className="github-link"
+                href={REPO_URL}
+                aria-label="Source code on GitHub"
+              >
+                <GitHubMark />
+              </a>
+            </nav>
+          </div>
         </header>
         {route === "home" ? (
           <>

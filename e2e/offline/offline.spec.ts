@@ -1,4 +1,6 @@
+import type { Page } from "@playwright/test";
 import {
+  type Site,
   expect,
   expectNotReady,
   expectReady,
@@ -89,6 +91,8 @@ for (const { width, text } of [
   { width: 320, text: 16 },
   { width: 390, text: 16 },
   { width: 360, text: 24 },
+  { width: 360, text: 32 },
+  { width: 480, text: 16 },
   { width: 1280, text: 16 },
 ]) {
   test(`the footer's links stay still when it has something to say, ${width} px wide, ${text} px text`, async ({
@@ -137,8 +141,321 @@ for (const { width, text } of [
       page.getByRole("link", { name: "Update available" }),
     ).toBeVisible({ timeout: 15000 });
     await expectStill(before);
+
+    // The button is on the first screen, and covers nothing. The page didn't
+    // move for it either: the footer is still where it was.
+    const button = await updateButton(page).boundingBox();
+    const around = [
+      page.getByRole("heading", { name: "Exercises" }),
+      page.getByRole("link", { name: /^Intervals/ }),
+      page.getByRole("link", { name: "What's new" }),
+      page.getByRole("link", { name: "About" }),
+      page.getByRole("link", { name: "Source code on GitHub" }),
+    ];
+    if (!button) throw new Error("no button");
+    expect(button.y + button.height).toBeLessThan(760);
+    for (const item of around) {
+      const box = await item.evaluate((element) => {
+        // A heading is as wide as the page; its text isn't.
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const { left, right, top, bottom } = (
+          element.tagName === "H2" ? range : element
+        ).getBoundingClientRect();
+        return { left, right, top, bottom };
+      });
+      const apart =
+        box.right <= button.x ||
+        box.left >= button.x + button.width ||
+        box.bottom <= button.y + 0.5 ||
+        box.top >= button.y + button.height - 0.5;
+      expect(apart).toBe(true);
+    }
   });
 }
+
+/** Opens v1 on the start page, with v2 downloaded and waiting. */
+async function openWithUpdate(
+  page: Page,
+  site: Site,
+  workerEdits: Site["workerEdits"] = [],
+) {
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: "Ready to use offline" }),
+  ).toBeVisible({ timeout: 15000 });
+  site.build = "v2";
+  site.workerEdits.push(...workerEdits);
+  await page.reload();
+  await expect(updateButton(page)).toBeVisible();
+  await expect(label(page)).toContainText("v1.0.0");
+}
+
+/** Deletes the waiting version's saved page, as a browser short of room may. */
+async function loseItsPage(page: Page) {
+  const removed = await page.evaluate(async () => {
+    const waiting = (await navigator.serviceWorker.getRegistration())?.waiting;
+    const worker = await (await fetch(waiting?.scriptURL ?? "")).text();
+    const name = /"store":\s*"([^"]+)"/.exec(worker)?.[1] ?? "";
+    return (await caches.open(name)).delete("/");
+  });
+  expect(removed).toBe(true);
+}
+
+const updateButton = (page: Page) =>
+  page.getByRole("button", { name: "Update", exact: true });
+/** There's an update, but no button to change to it now. */
+async function expectNoButton(page: Page, timeout = 5000) {
+  await expect(page.getByRole("button", { name: /^Updat/ })).toHaveCount(0, {
+    timeout,
+  });
+  await expect(
+    page.getByRole("link", { name: "Update available" }),
+  ).toBeVisible();
+}
+
+test("the Update button changes to the new version at once, stats kept", async ({
+  page,
+  site,
+}) => {
+  await page.goto("/#/intervals");
+  await practise(page);
+  const before = await stats(page);
+  expect(before).not.toBeNull();
+  await openWithUpdate(page, site);
+  // The new version is on the device already: no connection is needed.
+  site.goOffline();
+  await updateButton(page).click();
+  await expect(label(page)).toContainText("v2.0.0");
+  await expect(
+    page.getByRole("link", { name: "Ready to use offline" }),
+  ).toBeVisible();
+  await expect(updateButton(page)).toHaveCount(0);
+  await expect.poll(() => stores(page)).toHaveLength(1);
+  expect(await stats(page)).toBe(before);
+  await practise(page);
+});
+
+test("the Update button goes back to an earlier version too", async ({
+  page,
+  site,
+}) => {
+  site.build = "v2";
+  await openUntilReady(page);
+  site.build = "v1";
+  await page.goto("/#/");
+  await page.reload();
+  await updateButton(page).click();
+  await expect(label(page)).toContainText("v1.0.0");
+  await practise(page);
+});
+
+test("no Update button while another copy is open, which keeps its sounds", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site);
+  await expect(updateButton(page)).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/#/intervals");
+  await expect(label(other)).toContainText("v1.0.0");
+
+  await expectNoButton(page);
+  await page.reload();
+  await expectNoButton(page);
+  await expect(label(page)).toContainText("v1.0.0");
+  site.goOffline();
+  await practise(other);
+
+  // Once it's closed, the button is there again, without loading the page.
+  await other.close();
+  await expect(updateButton(page)).toBeVisible();
+});
+
+test("tapping Update just after another copy opened changes nothing", async ({
+  page,
+  site,
+}) => {
+  // The page still believes that it's alone.
+  await page.addInitScript(() => {
+    navigator.locks.query = () =>
+      Promise.resolve({
+        held: [{ name: "great-ear-offline", mode: "shared" }],
+        pending: [],
+      });
+  });
+  await openWithUpdate(page, site);
+  const other = await page.context().newPage();
+  await other.goto("/#/intervals");
+  await expect(label(other)).toContainText("v1.0.0");
+  await updateButton(page).click();
+  await expectNoButton(page);
+  await expect(label(page)).toContainText("v1.0.0");
+  site.goOffline();
+  await practise(other);
+});
+
+test("an update that doesn't know the button waits as before", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site, [['"take over"', '"unknown"']]);
+  await updateButton(page).click();
+  await expect(page.getByText("Updating…")).toBeVisible();
+  // Meanwhile nothing can be started that the update would interrupt, but the
+  // button that says so stays readable and keeps the keyboard's place.
+  const isInert = (part: string) =>
+    page
+      .locator(part)
+      .first()
+      .evaluate((element) => element.closest("[inert]") !== null);
+  for (const part of ["a.exercise", ".site-nav a", ".coming-soon a", "footer"])
+    expect(await isInert(part)).toBe(true);
+  expect(await isInert(".update")).toBe(false);
+  await expect(page.getByRole("button", { name: "Updating…" })).toBeFocused();
+  await expectNoButton(page, 10000);
+  // It says what to do next, and the keyboard goes on from there.
+  const failed = page.getByText(/^Couldn't update now/);
+  await expect(failed).toBeVisible();
+  await expect(failed).toBeFocused();
+  expect(await isInert("a.exercise")).toBe(false);
+  await expect(label(page)).toContainText("v1.0.0");
+  await page.reload();
+  await expect(label(page)).toContainText("v1.0.0");
+  await practise(page);
+});
+
+test("an update whose files are gone doesn't replace the version that works", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site);
+  await loseItsPage(page);
+  site.goOffline();
+  await updateButton(page).click();
+  await expectNoButton(page);
+  await expect(label(page)).toContainText("v1.0.0");
+  await page.reload();
+  await expect(label(page)).toContainText("v1.0.0");
+  await practise(page);
+
+  // With a connection, a tap has the files saved again for the next time.
+  site.online = true;
+  await page.goto("/#/");
+  await page.reload();
+  await updateButton(page).click();
+  await expectNoButton(page);
+  await expect(label(page)).toContainText("v1.0.0");
+  await page.reload();
+  await updateButton(page).click();
+  await expect(label(page)).toContainText("v2.0.0");
+});
+
+const CHECK = "if (Date.now() > until)";
+const SLOW = "await new Promise((resolve) => setTimeout(resolve, 6200));";
+
+test("an update that decides too late doesn't take over", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site, [[CHECK, `${SLOW} ${CHECK}`]]);
+  await updateButton(page).click();
+  await expectNoButton(page, 10000);
+  await page.waitForTimeout(3000);
+  await expect(label(page)).toContainText("v1.0.0");
+  expect(await stores(page)).toHaveLength(2);
+  await practise(page);
+});
+
+for (const works of [true, false]) {
+  test(`the browser's Forward button waits for an update that ${works ? "works" : "fails"}`, async ({
+    page,
+    site,
+  }) => {
+    const wait = "await new Promise((resolve) => setTimeout(resolve, 3000));";
+    await openWithUpdate(page, site, [
+      works ? [CHECK, `${wait} ${CHECK}`] : ['"take over"', '"unknown"'],
+    ]);
+    await page.getByRole("link", { name: /^Intervals/ }).click();
+    await page.goBack();
+    await updateButton(page).click();
+    await page.goForward();
+
+    // An exercise started now would be interrupted by the update.
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/#\/intervals$/);
+    await expect(page.getByText("Updating…")).toBeVisible();
+    await expect(page.locator(".exercise").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
+
+    // Then it goes where the learner wanted.
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(label(page)).toContainText(works ? "v2.0.0" : "v1.0.0");
+    await practise(page);
+  });
+}
+
+test("an update that takes over late still loads the page again", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site, [
+    ["void self.skipWaiting()", `${SLOW} void self.skipWaiting()`],
+  ]);
+  await updateButton(page).click();
+  await expectNoButton(page, 10000);
+  await page.getByRole("link", { name: /^Intervals/ }).click();
+  await expect(label(page)).toContainText("v2.0.0");
+  await practise(page);
+});
+
+test("a copy that opens during the update keeps its files until it's closed", async ({
+  page,
+  site,
+}) => {
+  // As if it had opened just after the copies were counted.
+  await openWithUpdate(page, site, [
+    ["(await openPages()).length !== 1", "false"],
+  ]);
+  await page.addInitScript(() => {
+    navigator.locks.query = () =>
+      Promise.resolve({
+        held: [{ name: "great-ear-offline", mode: "shared" }],
+        pending: [],
+      });
+  });
+  await page.reload();
+  const other = await page.context().newPage();
+  await other.goto("/#/intervals");
+  await expect(label(other)).toContainText("v1.0.0");
+  const script = await other.evaluate(
+    () => document.querySelector<HTMLScriptElement>("script[src]")?.src ?? "",
+  );
+  site.goOffline();
+  await updateButton(page).click();
+  await expect(label(page)).toContainText("v2.0.0");
+  // Its script, without which it would be blank, and its sounds. Not from the
+  // browser's own cache, which may not have them.
+  expect(
+    await other.evaluate(
+      (url) =>
+        fetch(url, { cache: "no-store" }).then(
+          (response) => response.status,
+          () => "failed",
+        ),
+      script,
+    ),
+  ).toBe(200);
+  await practise(other);
+  expect(await stores(page)).toHaveLength(2);
+
+  await other.close();
+  await page.reload();
+  await expect.poll(() => stores(page)).toHaveLength(1);
+  await practise(page);
+});
 
 test("the start page says nothing while it isn't ready", async ({
   page,
@@ -149,7 +466,9 @@ test("the start page says nothing while it isn't ready", async ({
   await expect.poll(() => site.requests).toContain("/icon-512.png");
   await expect.poll(() => workers(page)).toBe(0);
   await page.waitForTimeout(1000);
-  await expect(page.getByText(/use offline|Update available/)).toHaveCount(0);
+  await expect(
+    page.getByText(/use offline|Update (available|now)/),
+  ).toHaveCount(0);
 });
 
 test("opens and plays offline from scratch", async ({ page, site }) => {
@@ -740,4 +1059,153 @@ test("staging stays staging offline", async ({ page, site }) => {
       async () => (await (await fetch("/manifest-staging.json")).json()).name,
     ),
   ).toBe("Great Ear (staging)");
+});
+
+for (const tap of [true, false]) {
+  test(`reopens offline after a waiting update loses its page (tap Update = ${tap})`, async ({
+    page,
+    site,
+  }) => {
+    await openWithUpdate(page, site);
+    await loseItsPage(page);
+    site.goOffline();
+    if (tap) {
+      await updateButton(page).click();
+      await expectNoButton(page);
+    }
+    await expect(label(page)).toContainText("v1.0.0");
+    const context = page.context();
+    await page.close();
+    // Give the waiting worker time to activate with no open clients.
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    const fresh = await context.newPage();
+    await fresh.goto("/");
+    await expect(label(fresh)).toContainText("v1.0.0");
+    await practise(fresh);
+    // Opened again, it's still the whole older version.
+    await fresh.goto("/#/");
+    await fresh.reload();
+    await expect(label(fresh)).toContainText("v1.0.0");
+
+    // Back online the new version is saved again, and then replaces it.
+    site.online = true;
+    await fresh.reload();
+    await expect(label(fresh)).toContainText("v2.0.0");
+    await expect(
+      fresh.getByRole("link", { name: "Ready to use offline" }),
+    ).toBeVisible({ timeout: 15000 });
+    await fresh.reload();
+    await expect.poll(() => stores(fresh)).toHaveLength(1);
+    site.goOffline();
+    await fresh.reload();
+    await expect(label(fresh)).toContainText("v2.0.0");
+    await practise(fresh);
+  });
+}
+
+test("a failed registration lookup during Update leaves the app usable", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site);
+  await expect(updateButton(page)).toBeVisible();
+  await page.evaluate(() => {
+    const workers = navigator.serviceWorker;
+    const original = workers.getRegistration.bind(workers);
+    workers.getRegistration = () => {
+      workers.getRegistration = original;
+      return Promise.reject(new Error("simulated failure"));
+    };
+  });
+  await updateButton(page).click();
+  await expect(page.locator("footer")).not.toHaveAttribute("inert", "", {
+    timeout: 6500,
+  });
+  await practise(page);
+});
+
+test("an update held up until the learner practises doesn't interrupt", async ({
+  page,
+  site,
+}) => {
+  test.setTimeout(60000);
+  await openWithUpdate(page, site);
+  await expect(updateButton(page)).toBeVisible();
+  // The browser takes very long to find the waiting version.
+  await page.evaluate(() => {
+    const workers = navigator.serviceWorker;
+    const original = workers.getRegistration.bind(workers);
+    workers.getRegistration = async () => {
+      workers.getRegistration = original;
+      await new Promise<void>((resolve) => {
+        window.addEventListener("found", () => resolve(), { once: true });
+      });
+      return original();
+    };
+  });
+  await updateButton(page).click();
+  const app = page.locator("footer");
+  await expect(app).toHaveJSProperty("inert", true);
+  await expect(app).toHaveJSProperty("inert", false, { timeout: 25000 });
+  await practise(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("found")));
+  await page.waitForTimeout(2000);
+  await expect(page.getByText(/^(Correct|Not quite):/)).toBeVisible();
+  await expect(label(page)).toContainText("v1.0.0");
+});
+
+test("the older version stays whole when the connection comes and goes", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site);
+  await loseItsPage(page);
+  site.goOffline();
+  const context = page.context();
+  await page.close();
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+  const later = await context.newPage();
+  // The page can't be downloaded, but everything else can.
+  site.broken.set("/", "dropped");
+  site.online = true;
+  await later.goto("/");
+  await expect(later.locator('script[type="module"][src]')).not.toHaveAttribute(
+    "src",
+    /version2/,
+  );
+  await expect(label(later)).toContainText("v1.0.0");
+  // Also for what's read later, after the new version may be saved again.
+  site.broken.clear();
+  await later.evaluate(() =>
+    navigator.serviceWorker.controller?.postMessage({ type: "repair" }),
+  );
+  await later.waitForTimeout(1500);
+  expect(
+    await later.evaluate(async () =>
+      (await fetch("/release.json", { cache: "no-store" })).text(),
+    ),
+  ).toContain("v1.0.0");
+  await practise(later);
+});
+
+test("the new version stays whole when the connection comes and goes", async ({
+  page,
+  site,
+}) => {
+  await openWithUpdate(page, site);
+  await loseItsPage(page);
+  const context = page.context();
+  await page.close();
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+  const later = await context.newPage();
+  // Its page can be downloaded, but not what names the version.
+  site.broken.set("/version.json", "dropped");
+  site.broken.set("/release.json", "dropped");
+  await later.goto("/");
+  await expect(later.locator('script[type="module"][src]')).toHaveAttribute(
+    "src",
+    /version2/,
+  );
+  await expect(label(later)).toContainText("v2.0.0");
+  await practise(later);
 });

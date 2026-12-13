@@ -51,18 +51,26 @@ export default function prepare() {
   vite("v1", "on");
   for (const name of ["v1-rebuilt", "v2", "staging"]) copy("v1", name);
 
-  // A later version, with a script of another name, as after any change.
+  // A later version, as after any change: a script's name has its content's
+  // fingerprint, so the changed ones and those that name them get new names.
+  // Were one to keep its name, a page could get v1's from the browser's cache,
+  // which would then start v1's app in it too.
   const assets = join(ROOT, "v2/assets");
-  const script = readdirSync(assets).find((f) => /^index-.*\.js$/.test(f));
-  renameSync(join(assets, script), join(assets, "index-version2.js"));
+  const scripts = readdirSync(assets).filter((f) => f.endsWith(".js"));
+  const renamed = new Map(
+    scripts.map((f) => [f, f.replace(/-.{8}\.js$/, "-version2.js")]),
+  );
+  for (const [from, to] of renamed) {
+    if (from === to) throw new Error(`can't rename ${from}`);
+    renameSync(join(assets, from), join(assets, to));
+  }
   for (const path of [
     join(ROOT, "v2/index.html"),
-    ...readdirSync(assets)
-      .filter((f) => f.endsWith(".js"))
-      .map((f) => join(assets, f)),
+    ...[...renamed.values()].map((f) => join(assets, f)),
   ]) {
-    const text = readFileSync(path, "utf8");
-    writeFileSync(path, text.replaceAll(script, "index-version2.js"));
+    let text = readFileSync(path, "utf8");
+    for (const [from, to] of renamed) text = text.replaceAll(from, to);
+    writeFileSync(path, text);
   }
 
   deployable("v1", V1);
