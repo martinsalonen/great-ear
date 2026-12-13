@@ -502,6 +502,17 @@ button.tonal:not(:disabled):active {
     line-height: 1.4;
     opacity: 0.5;
   }
+
+  /* No room for the keys in the bar on a screen this narrow (#26). */
+  @container (max-width: 19rem) {
+    .controls button[data-key] {
+      padding-right: 0.75rem;
+    }
+
+    .controls button[data-key]::after {
+      content: none;
+    }
+  }
 }
 
 .play-icon {
@@ -1713,6 +1724,9 @@ footer p {
   bottom: 0;
   z-index: 1;
   display: grid;
+  /* As wide as the page, never as its buttons; and measured for them. */
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   gap: 0.5rem;
   margin: 0.5rem 0 0;
   padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
@@ -1759,6 +1773,18 @@ footer p {
 
 .action-row > :only-child {
   flex: 1;
+}
+
+/* Where three of them don't fit, as with larger text on a narrow phone, the
+   last goes onto a second line rather than off the screen (#26). */
+@container (max-width: 17.5rem) {
+  .controls.action-row {
+    flex-wrap: wrap;
+  }
+
+  .action-row button {
+    flex: 1 1 auto;
+  }
 }
 
 /* The answers: tiles, up to four in a row (answerLayout.ts), the last
