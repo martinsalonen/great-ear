@@ -10,6 +10,11 @@
 // that /sw.js is the right one for offline use: with it on, that every file
 // in its list is there and has the right fingerprint, as one that didn't
 // would keep devices from saving the app.
+//
+// Just after a deploy, Cloudflare can still answer some requests with the
+// earlier version, also once others show the new one. So if a check fails, all
+// of them start again, for up to RETRY_SECONDS. The test only passes when they
+// all pass in one go.
 
 import { isDeepStrictEqual } from "node:util";
 import { offlineOn } from "../src/offline/switch.ts";
@@ -23,6 +28,7 @@ import {
 } from "./hosting-files.mjs";
 
 const WAIT_SECONDS = 120;
+const RETRY_SECONDS = 30;
 
 const [base, commit, release, environment] = process.argv.slice(2);
 if (!environment) {
@@ -141,9 +147,7 @@ async function checkWorker(index) {
   }
 }
 
-async function main() {
-  await waitForVersion();
-
+async function checkSite() {
   const index = await get("/");
   checkHeaders("/", index.response, DEFAULT_CACHE);
   check(index.text.includes('<div id="root">'), "/ serves the app");
@@ -162,7 +166,21 @@ async function main() {
   }
 
   await checkWorker(index.text);
+}
 
+async function main() {
+  await waitForVersion();
+  const deadline = Date.now() + RETRY_SECONDS * 1000;
+  for (;;) {
+    try {
+      await checkSite();
+      break;
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      console.log(`not yet, starting again: ${error.message}`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
   console.log("All smoke checks passed.");
 }
 
