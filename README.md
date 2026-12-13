@@ -58,6 +58,8 @@ CI runs these on every pull request:
 
 It also audits the dependencies and scans the git history for secrets.
 
+Run just the offline browser tests with `npm run e2e -- --project=offline`. The delayed update test advances Playwright’s page clock. The service worker has its own clock, so its deadline test waits in real time.
+
 ## Project layout
 
 | Path           | Contents                                                                      |

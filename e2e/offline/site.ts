@@ -49,10 +49,10 @@ function headersOf(build: Build, path: string): Record<string, string> {
 export class Site {
   build: Build = "v1";
   online = true;
-  /** Paths that answer with something else than their file. */
+  /** Simulate a fault, or hold the response until a promise resolves. */
   readonly broken = new Map<
     string,
-    "missing" | "changed" | "dropped" | "slow"
+    "missing" | "changed" | "dropped" | "slow" | Promise<void>
   >();
   /** Text in /sw.js to replace, to make a worker older, slower or wrong. */
   readonly workerEdits: [from: string, to: string][] = [];
@@ -87,6 +87,10 @@ export class Site {
         path === "/sw.js" ? this.worker(file) : readFileSync(file);
       const body =
         fault === "changed" ? Buffer.concat([content, EXTRA]) : content;
+      if (fault instanceof Promise) {
+        void fault.then(() => response.end(body));
+        return;
+      }
       setTimeout(() => response.end(body), fault === "slow" ? 1500 : 0);
     });
   }

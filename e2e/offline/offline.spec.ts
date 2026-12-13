@@ -125,11 +125,15 @@ for (const { width, text } of [
       }
     };
     const note = page.getByRole("link", { name: "Ready to use offline" });
-    site.broken.set("/icon-512.png", "slow");
+    // Keep the first download unfinished until we've measured the links.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    site.broken.set("/icon-512.png", held);
     await page.goto("/");
     await expect(label(page)).toContainText("v1.0.0");
     await expect(note).toHaveCount(0);
     const before = await places();
+    release();
     await expect(note).toBeVisible({ timeout: 15000 });
     await expectStill(before);
 
@@ -358,6 +362,7 @@ test("an update that decides too late doesn't take over", async ({
   page,
   site,
 }) => {
+  // Keep this delay real: the worker has its own clock and deadline.
   await openWithUpdate(page, site, [[CHECK, `${SLOW} ${CHECK}`]]);
   await updateButton(page).click();
   await expectNoButton(page, 10000);
@@ -1128,7 +1133,7 @@ test("an update held up until the learner practises doesn't interrupt", async ({
   page,
   site,
 }) => {
-  test.setTimeout(60000);
+  await page.clock.install();
   await openWithUpdate(page, site);
   await expect(updateButton(page)).toBeVisible();
   // The browser takes very long to find the waiting version.
@@ -1146,7 +1151,9 @@ test("an update held up until the learner practises doesn't interrupt", async ({
   await updateButton(page).click();
   const app = page.locator("footer");
   await expect(app).toHaveJSProperty("inert", true);
-  await expect(app).toHaveJSProperty("inert", false, { timeout: 25000 });
+  // Let the page's 20-second timeout expire while the lookup is still held.
+  await page.clock.fastForward(20000);
+  await expect(app).toHaveJSProperty("inert", false);
   await practise(page);
   await page.evaluate(() => window.dispatchEvent(new Event("found")));
   await page.waitForTimeout(2000);
