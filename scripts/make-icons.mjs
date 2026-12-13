@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Renders public/icon.svg into the PNG icons the web app manifest and iOS
-// use, with Playwright's Chromium (already a dev dependency). Run it after
-// changing the SVG, and commit the PNGs: node scripts/make-icons.mjs
+// Renders public/icon.svg and icon-staging.svg into the PNG icons the web app
+// manifest and iOS use, with Playwright's Chromium (already a dev dependency).
+// Run it after changing either, and commit the PNGs: node scripts/make-icons.mjs
 import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 

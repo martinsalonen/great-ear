@@ -20,7 +20,7 @@ export interface Branding {
 export const PRODUCTION_BRANDING: Branding = {
   manifest: "/manifest.json",
   appleTouchIcon: "/apple-touch-icon.png",
-  icon: "/icon.svg",
+  icon: "/favicon.svg",
   appTitle: "Great Ear",
   titlePrefix: "",
 };

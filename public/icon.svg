@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Great Ear's icon: two notes, an interval rising. The background
-       fills the square, and the notes stay inside the central circle that
-       round icon masks keep (a "maskable" icon). -->
-  <rect width="512" height="512" fill="#00696a"/>
-  <g fill="#ffffff">
-    <ellipse cx="190" cy="336" rx="48" ry="35" transform="rotate(-22 190 336)"/>
-    <rect x="224" y="168" width="14" height="164" rx="7"/>
-    <ellipse cx="318" cy="252" rx="48" ry="35" transform="rotate(-22 318 252)"/>
-    <rect x="352" y="96" width="14" height="152" rx="7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254">
+  <!-- Great Ear's icon: an ear with a note inside, whose flag follows the
+       curve of the inner ear. The background fills the square, and the ear
+       stays inside the central circle that round icon masks keep (a
+       "maskable" icon). The same shapes are in favicon.svg and
+       icon-staging.svg: change them together. -->
+  <rect width="1254" height="1254" fill="#1d4c4c"/>
+  <g fill="#b6efed">
+    <path d="M268 480 C259 313 430 147 640 143 C840 144 986 303 986 497 C986 603 935 701 880 752 C816 817 794 815 757 907 C728 998 676 1107 540 1109 C431 1109 360 1010 360 952 C360 925 380 898 408 898 C432 898 450 916 454 937 C459 963 490 1006 544 1006 C602 1006 639 962 655 915 C676 856 687 803 757 740 C836 668 889 622 896 498 C898 348 780 235 640 233 C486 233 364 349 360 470 C360 508 339 522 314 522 C280 522 269 490 268 480 Z"/>
+    <path d="M427 522 C430 427 513 338 613 337 C702 338 753 400 784 440 C806 466 829 487 852 495 C866 500 867 520 838 520 C796 519 772 496 741 468 C702 435 661 417 623 417 C544 418 492 490 492 570 C492 602 484 603 472 603 C437 603 426 546 427 522 Z"/>
   </g>
-  <path d="M 231 176 Q 300 120 359 104" stroke="#c4e9e6" stroke-width="14" stroke-linecap="round" fill="none"/>
+  <path fill="#7cd7d8" d="M592 720 L592 511 C590 494 604 481 628 481 C712 481 740 552 812 552 C834 552 838 546 853 540 C860 536 862 541 860 546 C848 578 812 611 761 610 C700 610 678 572 634 572 L634 775 C636 840 576 889 512 889 C460 888 424 855 424 812 C424 762 474 710 544 710 C564 710 578 714 592 720 Z"/>
 </svg>

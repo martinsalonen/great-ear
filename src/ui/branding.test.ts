@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import faviconSvg from "../../public/favicon.svg?raw";
+import stagingIconSvg from "../../public/icon-staging.svg?raw";
+import iconSvg from "../../public/icon.svg?raw";
 import manifest from "../../public/manifest.json";
 import stagingManifest from "../../public/manifest-staging.json";
 import { PRODUCTION_BRANDING, STAGING_BRANDING, brandingFor } from "./branding";
@@ -25,5 +28,14 @@ describe("brandingFor", () => {
     expect(stagingManifest.shortcuts.map((s) => s.url)).toEqual(
       manifest.shortcuts.map((s) => s.url),
     );
+  });
+});
+
+describe("the icons", () => {
+  it("all have the same ear and note", () => {
+    const shapes = (svg: string) => svg.match(/ d="[^"]+"/g);
+    expect(shapes(iconSvg)).toHaveLength(3);
+    expect(shapes(faviconSvg)).toEqual(shapes(iconSvg));
+    expect(shapes(stagingIconSvg)).toEqual(shapes(iconSvg));
   });
 });
