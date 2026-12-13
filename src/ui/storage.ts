@@ -1,3 +1,5 @@
+import { isNewerSave } from "../core/saved";
+
 /**
  * The interval quiz's save (src/core/saved.ts), kept in the browser's
  * localStorage: on this device and in this browser only, never sent
@@ -38,8 +40,13 @@ export function hasSaved(): boolean {
   }
 }
 
-/** Saves the data, or does nothing if the browser won't store it. */
-export function save(data: unknown, key = KEY): void {
+/**
+ * Saves the data, or does nothing if the browser won't store it. Never over
+ * a save from a newer version of the app, as after a rollback: that version
+ * can still read it. Until it's back, nothing is remembered.
+ */
+export function save(data: { version: number }, key = KEY): void {
+  if (isNewerSave(loadSaved(key), data.version)) return;
   try {
     window.localStorage.setItem(key, JSON.stringify(data));
   } catch {

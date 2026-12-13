@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { fromSavedChords, startChordCourse, toSavedChords } from "./chordQuiz";
+import {
+  fromSavedDegrees,
+  startDegreeCourse,
+  toSavedDegrees,
+} from "./degreeQuiz";
 import { DEFAULT_KEY, SCALE_INTERVALS, intervalQuestion } from "./intervals";
+import {
+  fromSavedProgressions,
+  startProgressionCourse,
+  toSavedProgressions,
+} from "./progressionQuiz";
 import {
   answerQuestion,
   changeIntervals,
@@ -14,7 +25,13 @@ import {
   stepBy,
   totals,
 } from "./quiz";
-import { SAVED_VERSION, fromSaved, toSaved, type SavedQuiz } from "./saved";
+import {
+  SAVED_VERSION,
+  fromSaved,
+  isNewerSave,
+  toSaved,
+  type SavedQuiz,
+} from "./saved";
 
 const fixed = (value: number) => () => value;
 
@@ -351,5 +368,49 @@ describe("resetTally", () => {
     expect(reset.question).toBe(state.question);
     expect(reset.scale).toBe(state.scale);
     expect(reset.rotation).toBe(state.rotation);
+  });
+});
+
+describe("isNewerSave", () => {
+  const exercises: [
+    name: string,
+    save: { version: number },
+    read: (data: unknown) => unknown,
+  ][] = [
+    ["intervals", toSaved(startQuiz()), fromSaved],
+    ["degrees", toSavedDegrees(startDegreeCourse()), fromSavedDegrees],
+    ["chords", toSavedChords(startChordCourse()), fromSavedChords],
+    [
+      "progressions",
+      toSavedProgressions(startProgressionCourse()),
+      fromSavedProgressions,
+    ],
+  ];
+
+  it.each(exercises)(
+    "tells a newer save of %s from its own",
+    (_, own, read) => {
+      const newer = { ...own, version: own.version + 1 };
+      expect(read(newer)).toBeNull();
+      expect(isNewerSave(newer, own.version)).toBe(true);
+      expect(read(own)).not.toBeNull();
+      expect(isNewerSave(own, own.version)).toBe(false);
+    },
+  );
+
+  it("is false for older, damaged and missing saves", () => {
+    for (const data of [
+      undefined,
+      null,
+      "text",
+      42,
+      [],
+      {},
+      { version: 1 },
+      { version: "3" },
+      { version: null },
+    ]) {
+      expect(isNewerSave(data, 2)).toBe(false);
+    }
   });
 });
