@@ -6,8 +6,8 @@ const HOW_TO_UPDATE =
 
 /**
  * Whether the app can be used without a connection, on the About page: what
- * a learner checks before a flight. Not there while offline use is switched
- * off (src/offline/switch.ts).
+ * a learner checks before a flight. Not there if offline use is switched off
+ * (src/offline/switch.ts).
  */
 export function OfflineStatus() {
   const status = useOfflineStatus();

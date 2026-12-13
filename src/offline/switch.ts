@@ -16,7 +16,7 @@
  * version with it off and forward again, and the installed app on an iPhone
  * in flight mode, as no test covers Safari.
  */
-export const OFFLINE = false;
+export const OFFLINE = true;
 
 /**
  * The switch, unless the browser tests set OFFLINE to "on" or "off" in the
