@@ -102,6 +102,17 @@ function field(data: unknown, key: string): unknown {
     : undefined;
 }
 
+/**
+ * Whether the data is a save from a newer version of the app, with a format
+ * this one can't read. Each exercise counts its own format versions, and
+ * `version` is the one this app writes. Anything without a version number is
+ * damaged, not newer.
+ */
+export function isNewerSave(data: unknown, version: number): boolean {
+  const found = field(data, "version");
+  return typeof found === "number" && found > version;
+}
+
 /** The value if it's one of `allowed`, otherwise `fallback`. */
 function oneOf<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.find((item) => item === value) ?? fallback;
@@ -210,7 +221,8 @@ function savedHistory(data: unknown): History {
  * The quiz to continue from a save, with a new question. Each setting is
  * checked: one that's missing or unknown (from an older version, or edited
  * by hand) takes its default, and the rest are kept. Anything that isn't a
- * save of this version gives null, and the app starts afresh.
+ * save of this version gives null, and the app starts afresh. It never saves
+ * over a newer version's, though (src/ui/storage.ts).
  *
  * `fallback` is the key to use if the saved one is unusable: the app passes
  * a random root, as for a first visit.
