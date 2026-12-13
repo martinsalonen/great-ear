@@ -68,6 +68,7 @@ import {
   finalStep,
   lastStep,
   placeOf,
+  newestInterval,
   newestToMoveUp,
   stepNewest,
   towardsMoveUp,
@@ -76,7 +77,7 @@ import {
   type Track,
 } from "../core/progress";
 import { audioModule } from "./audioModule";
-import { CourseBar, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -208,12 +209,13 @@ function completedText(level: Level, next: Level | null): string {
 
 /**
  * Where progressive practice is: "Step 2 of 6", with the drill after the
- * first ("Step 2 of 6 · low octave"), or "Major ascending complete"; then,
- * once a drill has points or right answers on its new interval, both
- * counted up: "· 7/12 points · Major 3rds: 2 of 5" (#137). The new
- * interval's count goes once it has its answers. The top step says ", all
- * of them" only in its first drill, which has no drill name: kept short,
- * the longest line fits in two lines on a 360 px phone (#148).
+ * first ("Step 2 of 6 · low octave"), or "Major ascending complete"; then
+ * the points, from 0 (#14), and once a drill has points or right answers on
+ * its new interval, those too, counted up: "· 7/12 points · Major 3rds: 2
+ * of 5" (#137). The new interval's count goes once it has its answers. The
+ * top step says ", all of them" only in its first drill, which has no drill
+ * name: kept short, the longest line fits in two lines on a 360 px phone
+ * (#148).
  */
 function stepText(scale: Scale, track: Track, progress: StepProgress): string {
   const last = lastStep(scale);
@@ -225,12 +227,34 @@ function stepText(scale: Scale, track: Track, progress: StepProgress): string {
     : step >= last
       ? `Step ${step} of ${last}, all of them`
       : `Step ${step} of ${last}`;
-  if (points === 0 && progress.newest === 0) return where;
+  if (points === 0 && progress.newest === 0) {
+    return `${where} · 0/${TO_MOVE_UP} points`;
+  }
   const counted = `${where} · ${points}/${TO_MOVE_UP} points`;
   const name = stepNewest(progress, scale);
   return name !== null && newestToMoveUp(progress, scale) > 0
     ? `${counted} · ${intervalLabel(name)}s: ${progress.newest} of ${NEWEST_ANSWERS}`
     : counted;
+}
+
+/** What comes after this drill, for `CourseNext`. */
+function nextUp(scale: Scale, track: Track, progress: StepProgress) {
+  const complete = progress.step >= finalStep(scale);
+  const adds = newestInterval(scale, progress.step + 1);
+  const level = adds === null ? nextLevel(scale, track) : null;
+  return {
+    round: complete
+      ? null
+      : (DRILL_NAMES[drillOf(progress, scale) + 1] ?? null),
+    step:
+      adds === null
+        ? null
+        : { number: progress.step + 1, adds: intervalLabel(adds) },
+    level: level && {
+      number: levelOf(level.scale, level.track)?.number ?? null,
+      name: levelName(level),
+    },
+  };
 }
 
 /**
@@ -510,6 +534,9 @@ export function IntervalQuiz() {
   const [confirmingReset, setConfirmingReset] = useState(false);
   // Answers stay disabled until the current question has been heard.
   const [heard, setHeard] = useState(false);
+  // The instructions last played with: they go once a question is heard,
+  // until they say something new, as when the direction changes.
+  const [followed, setFollowed] = useState<string | null>(null);
   const [status, setStatus] = useState<PianoStatus>("idle");
   // What's sounding now, or null. The settings wait while something sounds.
   // Play, Replay, Next and the answers don't: the piano stops one playback
@@ -566,6 +593,9 @@ export function IntervalQuiz() {
       if (parts === null) return;
       setStatus("ready");
       setHeard(true);
+      // These are the instructions from when it was played. So when Next
+      // brings a new direction, they stay for that first question.
+      setFollowed(instructions(mode, sound));
       clearTimers(playingTimers);
       const later = parts
         .slice(1)
@@ -747,7 +777,7 @@ export function IntervalQuiz() {
   // it changes with every question, it isn't announced at all. A new octave
   // isn't announced either: it's easy to hear, and the settings summary
   // shows it.
-  const announcement =
+  const newRoot =
     (autoChange === "root" || autoChange === "both") && rotation.root !== 1
       ? "New root."
       : null;
@@ -766,6 +796,18 @@ export function IntervalQuiz() {
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
   const from = displayNote(question.root);
+
+  // What just changed, for `News`.
+  const news = [
+    newRoot,
+    quiz.enteredLevel && arrivalText(quiz.enteredLevel, quiz),
+    quiz.introduced && `New: ${intervalLabel(quiz.introduced)}`,
+    quiz.reached === null
+      ? null
+      : quiz.reached === "complete"
+        ? completedText({ scale, track }, quiz.courseNext)
+        : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`,
+  ];
 
   return (
     <section aria-labelledby="quiz-heading" className="quiz-page">
@@ -885,67 +927,47 @@ export function IntervalQuiz() {
         </div>
       </details>
 
-      {quiz.progressive && (
-        <div className="course">
-          {level && (
-            <p className="level-line">
-              Level {level.number} of {level.of} · {levelName({ scale, track })}
-            </p>
-          )}
-          <div className="step-line">
-            <button
-              type="button"
-              className="step-button"
-              aria-label="Step down"
-              onClick={() => moveBy(-1)}
-              disabled={
-                busy ||
-                (placeOf(progress, scale) <= 1 && !previousLevel(scale, track))
-              }
-            >
-              ‹
-            </button>
-            <p role="status">{stepText(scale, track, progress)}</p>
-            <button
-              type="button"
-              className="step-button"
-              aria-label="Step up"
-              onClick={() => moveBy(1)}
-              disabled={
-                busy ||
-                (placeOf(progress, scale) >= finalPlace(scale) &&
-                  !nextLevel(scale, track))
-              }
-            >
-              ›
-            </button>
-            <LadderBar scale={scale} progress={progress} />
-          </div>
+      <Course
+        progressive={quiz.progressive}
+        onResume={() => changePractice("progressive")}
+        disabled={busy}
+      >
+        {level && (
+          <p className="level-line">
+            Level {level.number} of {level.of} · {levelName({ scale, track })}
+          </p>
+        )}
+        <div className="step-line">
+          <button
+            type="button"
+            className="step-button"
+            aria-label="Step down"
+            onClick={() => moveBy(-1)}
+            disabled={
+              busy ||
+              (placeOf(progress, scale) <= 1 && !previousLevel(scale, track))
+            }
+          >
+            ‹
+          </button>
+          <p role="status">{stepText(scale, track, progress)}</p>
+          <button
+            type="button"
+            className="step-button"
+            aria-label="Step up"
+            onClick={() => moveBy(1)}
+            disabled={
+              busy ||
+              (placeOf(progress, scale) >= finalPlace(scale) &&
+                !nextLevel(scale, track))
+            }
+          >
+            ›
+          </button>
+          <LadderBar scale={scale} progress={progress} />
         </div>
-      )}
-
-      {announcement && (
-        <p role="status" className="announcement">
-          {announcement}
-        </p>
-      )}
-      {quiz.introduced && (
-        <p role="status" className="announcement">
-          New: {intervalLabel(quiz.introduced)}
-        </p>
-      )}
-      {quiz.reached !== null && (
-        <p role="status" className="announcement">
-          {quiz.reached === "complete"
-            ? completedText({ scale, track }, quiz.courseNext)
-            : `New: ${DRILL_NEWS[quiz.reached] ?? ""}`}
-        </p>
-      )}
-      {quiz.enteredLevel && (
-        <p role="status" className="announcement">
-          {arrivalText(quiz.enteredLevel, quiz)}
-        </p>
-      )}
+        <CourseNext {...nextUp(scale, track, progress)} />
+      </Course>
 
       {/* What to do, then how it went, in the same place, so the answers
           under it don't move at an answer. */}
@@ -955,9 +977,14 @@ export function IntervalQuiz() {
             {lastResult.correct
               ? `Correct: ${asked} (${notes})`
               : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`}
+            <News news={news} inResult />
           </p>
         ) : (
-          <p className="intro">{instructions(mode, sound)}</p>
+          <p className="intro">
+            <News news={news} />
+            {followed !== instructions(mode, sound) &&
+              instructions(mode, sound)}
+          </p>
         )}
       </div>
 
@@ -1019,7 +1046,10 @@ export function IntervalQuiz() {
 
       {lastResult && (
         <>
-          <p className="hint">
+          {/* Only for screen readers, which don't get what shows the same on
+              the answers: the play icons, and the outline on the interval
+              sounding. */}
+          <p className="visually-hidden">
             Tap an interval to hear it{" "}
             {
               {
@@ -1030,8 +1060,7 @@ export function IntervalQuiz() {
             }{" "}
             {from}.
           </p>
-          {/* Always there, so the page doesn't jump as sounds start and end. */}
-          <p role="status" className="now-playing">
+          <p role="status" className="visually-hidden">
             {playing &&
               `Playing: ${playingText(playing, question, lastResult.chosen)}`}
           </p>

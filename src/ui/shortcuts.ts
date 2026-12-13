@@ -87,14 +87,12 @@ export type DegreeShortcut =
   | { kind: "degree"; degree: Degree }
   | { kind: "play" }
   | { kind: "note" }
-  | { kind: "path" }
   | { kind: "next" }
   | { kind: "compare" };
 
 const DEGREE_OTHER_KEYS: Record<string, DegreeShortcut> = {
   KeyA: { kind: "play" },
   KeyN: { kind: "note" },
-  KeyP: { kind: "path" },
   Space: { kind: "next" },
   Enter: { kind: "next" },
   NumpadEnter: { kind: "next" },
@@ -142,7 +140,7 @@ export function askedDegree(
  * The scale-degree exercise's shortcut for a key press, or null: the
  * number row or pad gives the degree (1 to 7), the letters below the
  * lowered ones, the other keys as in the interval exercise, N plays the
- * note alone and P the path to do. The same keys are left to the browser
+ * note alone. The same keys are left to the browser
  * and don't repeat, as there.
  */
 export function degreeShortcutFor(press: KeyPress): DegreeShortcut | null {

@@ -79,8 +79,8 @@ test("asks a degree after the chords, then shows its path to do", async ({
   await expect(keyboard.locator(".lit text")).toHaveText("do");
   await expect(keyboard.locator(".mark")).toHaveCount(3);
 
-  // Path to do plays it again.
-  await page.getByRole("button", { name: "Path to do" }).click();
+  // The right answer plays the path again.
+  await answers(page).getByText(asked, { exact: true }).click();
   await expect(keyboard.locator(".lit text")).toHaveText(
     asked.split(" ")[1] ?? "",
   );
@@ -169,7 +169,8 @@ for (const width of [360, 320]) {
 
     await page.getByRole("button", { name: "Play question" }).click();
     await answers(page).first().click();
-    await page.getByRole("button", { name: "Path to do" }).click();
+    // Its path to do.
+    await answers(page).first().click();
     await expect(find.keyboard(page).locator(".lit")).toHaveCount(1);
     const after = await keyboard.boundingBox();
     // Following the key after an answer, it keeps its size.
@@ -251,23 +252,23 @@ test("a first visit opens the course at Major's first step (#156)", async ({
   await page.goto("/#/degrees");
   await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
   const step = find.stepLine(page);
-  await expect(step).toHaveText("Step 1 of 5");
+  await expect(step).toHaveText("Step 1 of 5 · 0/12 points");
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so"]);
   await openSettings(page);
   await expect(page.getByRole("radio", { name: "Progressive" })).toBeChecked();
 
   // › goes a drill at a time; the second is the low octave.
   await page.getByRole("button", { name: "Step up" }).click();
-  await expect(step).toHaveText("Step 1 of 5 · low octave");
+  await expect(step).toHaveText("Step 1 of 5 · low octave · 0/12 points");
   await page.getByRole("button", { name: "Step down" }).click();
-  await expect(step).toHaveText("Step 1 of 5");
+  await expect(step).toHaveText("Step 1 of 5 · 0/12 points");
   await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
 
   // Four drills on, step 2 brings in la.
   for (let i = 0; i < 4; i++) {
     await page.getByRole("button", { name: "Step up" }).click();
   }
-  await expect(step).toHaveText("Step 2 of 5");
+  await expect(step).toHaveText("Step 2 of 5 · 0/12 points");
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
   expect(errors).toEqual([]);
 });
@@ -282,7 +283,9 @@ test("choosing degrees by hand leaves the course, keeping its place", async ({
   await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
   await expect(find.levelLine(page)).toHaveCount(0);
   await page.getByRole("radio", { name: "Progressive" }).check();
-  await expect(find.stepLine(page)).toHaveText("Step 1 of 5 · low octave");
+  await expect(find.stepLine(page)).toHaveText(
+    "Step 1 of 5 · low octave · 0/12 points",
+  );
 });
 
 test("free practice keeps the octave chosen", async ({ page }) => {
@@ -304,7 +307,9 @@ test("fits the course on a 360 px screen", async ({ page }) => {
   for (let i = 0; i < 6; i++) {
     await page.getByRole("button", { name: "Step up" }).click();
   }
-  await expect(find.stepLine(page)).toHaveText("Step 2 of 5 · high octave");
+  await expect(find.stepLine(page)).toHaveText(
+    "Step 2 of 5 · high octave · 0/12 points",
+  );
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -390,7 +395,7 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await answers(page)
     .getByText(asked ?? "", { exact: true })
     .click();
-  await expect(find.stepLine(page)).toHaveText("Step 2 of 5");
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 5 · 0/12 points");
   await expect(page.getByText("New: 6 la")).toBeVisible();
 
   // Next introduces la: the chords, then la and its path home, lit. Ti is
@@ -494,9 +499,8 @@ test("keeps the buttons and the answers in place through a question, on a phone 
     return locator.boundingBox();
   };
 
-  // Every button is there from the start; those for after an answer wait.
+  // Every button is there from the start; the one for after an answer waits.
   await expect(button("Hear the note")).toBeEnabled();
-  await expect(button("Path to do")).toBeDisabled();
   await expect(button("Compare")).toBeDisabled();
   await expect(button("Next question")).toHaveCount(0);
 
@@ -508,32 +512,34 @@ test("keeps the buttons and the answers in place through a question, on a phone 
     await page.evaluate(() => document.documentElement.scrollHeight),
   ).toBeGreaterThan(700);
 
-  await button("Play question").click();
-  await expect(answers(page).first()).toBeEnabled();
   await expect(
     find.resultSlot(page).getByText(/^The chords set up a home note/),
   ).toBeVisible();
+
+  await button("Play question").click();
+  await expect(answers(page).first()).toBeEnabled();
+  // Once the question is heard, what to do is gone, but its room is kept.
+  await expect(
+    find.resultSlot(page).getByText(/^The chords set up a home note/),
+  ).toHaveCount(0);
   const group = page.getByRole("group", { name: "Answers" });
   const keyboard = find.keyboard(page);
   const before = {
     answers: await onPage(group),
     keyboard: await onPage(keyboard),
     bar: await onScreen(find.actionBar(page)),
-    path: await onScreen(button("Path to do")),
+    compare: await onScreen(button("Compare")),
   };
   expect(before.answers).not.toBeNull();
   expect(before.keyboard).not.toBeNull();
   expect(before.bar).not.toBeNull();
-  expect(before.path).not.toBeNull();
+  expect(before.compare).not.toBeNull();
 
-  // A wrong answer: the result takes the instruction's place, and neither
+  // A wrong answer: the result takes the place kept for it, and neither
   // the answers, the keyboard nor the buttons move.
   const wrong = asked === "1 do" ? "3 mi" : "1 do";
   await answers(page).getByText(wrong, { exact: true }).click();
   await expect(find.wrongResult(find.resultSlot(page))).toBeVisible();
-  await expect(
-    find.resultSlot(page).getByText(/^The chords set up a home note/),
-  ).toHaveCount(0);
   expect(await onPage(group)).toEqual(before.answers);
   expect(await onPage(keyboard)).toEqual(before.keyboard);
   // The bar is still at the bottom of the screen, its buttons where they
@@ -541,8 +547,7 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   const barAfter = await onScreen(find.actionBar(page));
   expect(barAfter).toEqual(before.bar);
   expect(Math.round((barAfter?.y ?? 0) + (barAfter?.height ?? 0))).toBe(700);
-  expect(await onScreen(button("Path to do"))).toEqual(before.path);
-  await expect(button("Path to do")).toBeEnabled();
+  expect(await onScreen(button("Compare"))).toEqual(before.compare);
   await expect(button("Compare")).toBeEnabled();
 
   // The question can still be replayed, beside Next question.
@@ -551,12 +556,14 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   expect(replay?.y).toBe(next?.y);
   expect(next?.x).toBeGreaterThan(replay?.x ?? 0);
 
-  // Next brings the instruction back, and the later buttons wait again.
+  // At Next the instruction stays away, and the later button waits again.
   await button("Next question").click();
+  await expect(find.result(page)).toHaveCount(0);
   await expect(
     find.resultSlot(page).getByText(/^The chords set up a home note/),
-  ).toBeVisible();
-  await expect(button("Path to do")).toBeDisabled();
+  ).toHaveCount(0);
+  expect(await onPage(group)).toEqual(before.answers);
+  await expect(button("Compare")).toBeDisabled();
   await expect(button("Next question")).toHaveCount(0);
 });
 
@@ -565,7 +572,6 @@ test("offers Compare only after a wrong answer (#172)", async ({ page }) => {
   await page.getByRole("button", { name: "Play question" }).click();
   await answers(page).getByText(asked, { exact: true }).click();
   await expect(find.rightResult(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Path to do" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Compare" })).toBeDisabled();
 });
 

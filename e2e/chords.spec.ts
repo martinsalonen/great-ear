@@ -39,7 +39,7 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   await page.goto("/#/chords");
   await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Triads");
   const step = find.stepLine(page);
-  await expect(step).toHaveText("Step 1 of 3");
+  await expect(step).toHaveText("Step 1 of 3 · 0/12 points");
   await expect(answers(page)).toHaveText(["Major", "Minor"]);
   await expect(answers(page).first()).toBeDisabled();
   // The first Play introduces both chords, named; the answers still wait.
@@ -63,9 +63,9 @@ test("a first visit opens the course at Triads step 1, broken", async ({
 
   // › goes a drill at a time: together, then inversions.
   await page.getByRole("button", { name: "Step up" }).click();
-  await expect(step).toHaveText("Step 1 of 3 · together");
+  await expect(step).toHaveText("Step 1 of 3 · together · 0/12 points");
   await page.getByRole("button", { name: "Step up" }).click();
-  await expect(step).toHaveText("Step 1 of 3 · inversions");
+  await expect(step).toHaveText("Step 1 of 3 · inversions · 0/12 points");
   expect(errors).toEqual([]);
 });
 
@@ -254,4 +254,24 @@ test("keeps room for a three-line result on a narrow phone (#174)", async ({
   });
   expect(before).toBeGreaterThanOrEqual(threeLines);
   expect(await slotHeight()).toBe(before);
+});
+
+test("shows that the chords can be played after an answer", async ({
+  page,
+}) => {
+  await page.goto("/#/chords");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  // The icons are only drawn, hidden from screen readers, so they're found
+  // by their class.
+  const icons = page
+    .getByRole("group", { name: "Answers" })
+    .locator(".play-icon");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(icons).toHaveCount(0);
+  await answers(page).first().click();
+  await expect(find.result(page)).toBeVisible();
+  await expect(icons).toHaveCount(await answers(page).count());
+  for (const icon of await icons.all()) await expect(icon).toBeVisible();
 });

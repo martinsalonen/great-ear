@@ -123,7 +123,7 @@ describe("degreeShortcutFor", () => {
   it("plays with A, the note with N, compares with C, goes on with Space", () => {
     expect(degreeShortcutFor(press("KeyA"))).toEqual({ kind: "play" });
     expect(degreeShortcutFor(press("KeyK"))).toBeNull();
-    expect(degreeShortcutFor(press("KeyP"))).toEqual({ kind: "path" });
+    expect(degreeShortcutFor(press("KeyP"))).toBeNull();
     expect(degreeShortcutFor(press("KeyN"))).toEqual({ kind: "note" });
     expect(degreeShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
     expect(degreeShortcutFor(press("Space"))).toEqual({ kind: "next" });

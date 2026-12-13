@@ -25,6 +25,15 @@ export function levelLine(page: Page): Locator {
   return page.getByText(/^Level \d+ of \d+ · /);
 }
 
+/**
+ * The lines saying what the course brings next: "Next round: low octave" and
+ * "Step 2 adds Major 3rd". A test that checks there are none must catch any
+ * wording, so they're found by their class.
+ */
+export function courseNext(page: Page): Locator {
+  return page.locator(".course-next p");
+}
+
 /** The result of an answer, right or wrong: "Correct: …" or "Not quite: …". */
 export function result(within: Page | Locator): Locator {
   return within
@@ -62,8 +71,8 @@ export function settingsPanel(page: Page): Locator {
  * root." or "New: Major 3rd". A test that checks nothing is announced must
  * catch any wording, so they're found by their class.
  */
-export function announcements(page: Page): Locator {
-  return page.locator(".announcement");
+export function announcements(within: Page | Locator): Locator {
+  return within.locator(".announcement");
 }
 
 /**
