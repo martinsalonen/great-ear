@@ -63,6 +63,27 @@ test("can be installed: a manifest, with icons that load", async ({
   }
 });
 
+test("the tab's icon follows light and dark mode", async ({ page }) => {
+  await page.goto("/");
+  const background = () =>
+    page.evaluate(async () => {
+      const image = new Image();
+      image.src =
+        document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href ?? "";
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const context = canvas.getContext("2d");
+      context?.drawImage(image, 0, 0, 32, 32);
+      return [...(context?.getImageData(1, 1, 1, 1).data ?? [])];
+    });
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(await background()).toEqual([0xb6, 0xe7, 0xe6, 255]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  expect(await background()).toEqual([0x1d, 0x4c, 0x4c, 255]);
+});
+
 test("offers the browser's install button, and installs", async ({ page }) => {
   await page.goto("/");
   const tip = page.getByRole("complementary", { name: "Install the app" });
