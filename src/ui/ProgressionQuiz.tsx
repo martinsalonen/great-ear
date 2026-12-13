@@ -114,10 +114,10 @@ function parseRotation(value: string): Rotation | undefined {
 /** Each drill as the step line names it, and as it's announced. */
 const DRILL_NAMES = ["3 chords", "new key", "4 chords", "5 chords"];
 const DRILL_NEWS = ["", "a new key every question", "4 chords", "5 chords"];
-/** And as the next round (`CourseNext`). */
+/** And as the next round (`CourseNext`), short enough for one line. */
 const NEXT_ROUNDS = [
   "",
-  "a new key every question",
+  "changing keys",
   "4 chords at a time",
   "5 chords at a time",
 ];

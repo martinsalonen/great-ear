@@ -75,11 +75,15 @@ export function CourseNext({
         : `Step ${step.number} adds ${step.adds}`,
     );
   } else if (level) {
-    const name =
-      level.number === null
-        ? level.name
-        : `level ${level.number}, ${level.name}`;
-    ahead.push(round === null ? `Next: ${name}` : `Then ${name}`);
+    if (level.number === null) {
+      ahead.push(round === null ? `Next: ${level.name}` : `Then ${level.name}`);
+    } else {
+      ahead.push(
+        round === null
+          ? `Next: level ${level.number}, ${level.name}`
+          : `Level ${level.number}: ${level.name}`,
+      );
+    }
   }
   return (
     <div className="course-next">

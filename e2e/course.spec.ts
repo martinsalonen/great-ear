@@ -58,7 +58,7 @@ const places: [
     "a level's last step",
     {},
     { major: { ascending: at(6, 1) } },
-    ["Next round: high octave", "Then level 2, Major descending"],
+    ["Next round: high octave", "Level 2: Major descending"],
   ],
   [
     "intervals",
@@ -156,7 +156,7 @@ const places: [
     "a step's first round",
     { mode: "major" },
     { major: atChord(1) },
-    ["Next round: a new key every question", "Step 2 adds ii"],
+    ["Next round: changing keys", "Step 2 adds ii"],
   ],
   [
     "progressions",
@@ -170,7 +170,7 @@ const places: [
     "the last step's extra round",
     { mode: "major" },
     { major: atChord(5, 2) },
-    ["Next round: 5 chords at a time", "Then level 2, Minor"],
+    ["Next round: 5 chords at a time", "Level 2: Minor"],
   ],
   [
     "progressions",
@@ -350,5 +350,38 @@ for (const [exercise, text] of [
     await expect(todo).toHaveCount(0);
     await expect(tip).toHaveCount(0);
     expect(await answersTop(page)).toBeCloseTo(before, 0);
+  });
+}
+
+for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
+  test(`${exercise} keeps what's next the same height in every round, with larger text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "24px";
+      });
+    });
+    await page.goto(`/#/${exercise}`);
+    const up = page.getByRole("button", { name: "Step up" });
+    await expect(find.courseNext(page)).toHaveCount(2);
+    const height = () =>
+      find
+        .courseNext(page)
+        .first()
+        .locator("..")
+        .evaluate((element) => element.getBoundingClientRect().height);
+    const first = await height();
+    let rounds = 1;
+    // Up to the course's last round, where nothing comes next.
+    for (;;) {
+      await up.click();
+      if ((await find.courseNext(page).count()) === 0) break;
+      const lines = await find.courseNext(page).allInnerTexts();
+      expect(await height(), lines.join(" / ")).toBeCloseTo(first, 0);
+      rounds += 1;
+    }
+    expect(rounds).toBeGreaterThan(20);
   });
 }
