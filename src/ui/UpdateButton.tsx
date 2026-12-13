@@ -32,9 +32,16 @@ function freezeAllBut(part: HTMLElement): () => void {
  * open, as that one could lose its sounds. The footer says that there's an
  * update too (OfflineNote.tsx).
  *
+ * `onUpdating` hears when an update starts, and when it has failed: the app
+ * stays on this page meanwhile.
+ *
  * Nothing moves when it appears: see .update in App.css.
  */
-export function UpdateButton() {
+export function UpdateButton({
+  onUpdating,
+}: {
+  onUpdating: (updating: boolean) => void;
+}) {
   const status = useOfflineStatus();
   const alone = useSyncExternalStore(onOfflineChange, onlyCopy);
   const [state, setState] = useState<"idle" | "updating" | "failed">("idle");
@@ -67,6 +74,7 @@ export function UpdateButton() {
   async function update() {
     if (updating) return;
     setState("updating");
+    onUpdating(true);
     try {
       // If it works, the page loads again and this never goes on. It can't
       // take forever: nothing else can be used meanwhile.
@@ -78,6 +86,7 @@ export function UpdateButton() {
       // It didn't work. The new version waits as usual.
     } finally {
       setState("failed");
+      onUpdating(false);
     }
   }
 

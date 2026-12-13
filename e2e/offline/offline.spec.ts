@@ -367,6 +367,36 @@ test("an update that decides too late doesn't take over", async ({
   await practise(page);
 });
 
+for (const works of [true, false]) {
+  test(`the browser's Forward button waits for an update that ${works ? "works" : "fails"}`, async ({
+    page,
+    site,
+  }) => {
+    const wait = "await new Promise((resolve) => setTimeout(resolve, 3000));";
+    await openWithUpdate(page, site, [
+      works ? [CHECK, `${wait} ${CHECK}`] : ['"take over"', '"unknown"'],
+    ]);
+    await page.getByRole("link", { name: /^Intervals/ }).click();
+    await page.goBack();
+    await updateButton(page).click();
+    await page.goForward();
+
+    // An exercise started now would be interrupted by the update.
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/#\/intervals$/);
+    await expect(page.getByText("Updating…")).toBeVisible();
+    await expect(page.locator(".exercise").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
+
+    // Then it goes where the learner wanted.
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(label(page)).toContainText(works ? "v2.0.0" : "v1.0.0");
+    await practise(page);
+  });
+}
+
 test("an update that takes over late still loads the page again", async ({
   page,
   site,

@@ -22,19 +22,27 @@ import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
 import { UpdateButton } from "./UpdateButton";
 
-/** The current page, following the URL fragment as it changes. */
-function useRoute(): Route {
+/**
+ * The current page, following the URL fragment as it changes. While `held`, it
+ * stays the same, and catches up afterwards.
+ */
+function useRoute(held: boolean): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
+    if (held) return;
     const update = () => setRoute(parseRoute(window.location.hash));
+    update();
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
-  }, []);
+  }, [held]);
   return route;
 }
 
 export function App() {
-  const route = useRoute();
+  // An update loads the page again. Until then, the browser's Back and Forward
+  // buttons mustn't open an exercise: the update would interrupt it.
+  const [updating, setUpdating] = useState(false);
+  const route = useRoute(updating);
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
@@ -97,7 +105,9 @@ export function App() {
             )}
           </span>
           <div className="app-links">
-            {__OFFLINE__ && route === "home" && <UpdateButton />}
+            {__OFFLINE__ && route === "home" && (
+              <UpdateButton onUpdating={setUpdating} />
+            )}
             <nav aria-label="Site" className="site-nav">
               {/* Each page's link, except on that page itself. */}
               {route !== "changes" && (
