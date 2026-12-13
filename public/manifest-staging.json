@@ -1,0 +1,48 @@
+{
+  "name": "Great Ear (staging)",
+  "short_name": "GE Staging",
+  "description": "The staging copy of Great Ear, for trying changes before they're released.",
+  "start_url": "/#/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5faf8",
+  "theme_color": "#f5faf8",
+  "shortcuts": [
+    {
+      "name": "Intervals",
+      "short_name": "Intervals",
+      "description": "Name the interval between two notes",
+      "url": "/#/intervals",
+      "icons": [
+        {
+          "src": "/icon-staging-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icon-staging-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-staging-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-staging-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-staging.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

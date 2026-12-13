@@ -1,0 +1,99 @@
+# Great Ear
+
+An ear-training web app. It plays intervals, chords, notes in a key and chord progressions, and you name what you hear. It keeps stats per item and asks more often about the ones you miss. Try it at **[greatear.app](https://greatear.app)**.
+
+It's an installable PWA. There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
+
+<p align="center">
+  <img src="docs/screenshot.png" width="300" alt="The scale-degrees exercise on a phone: a correct answer, 1 do, highlighted above a piano keyboard, with buttons to hear the note, its path home, and the next question.">
+</p>
+
+## What it trains
+
+- **Intervals:** two notes, one after the other or together, and you name the distance between them. You choose the scale the intervals come from, the octave and the direction.
+- **Scale degrees:** a few chords set a key, then one note plays, and you name its place in the key ("5 so", "♭3 me"). After a right answer it plays the way home to the key's first note, step by step.
+- **Chords:** triads and seventh chords, together or broken (one note at a time), in the inversions you choose.
+- **Chord progressions:** a short progression in a major or minor key, and you name each chord by its Roman numeral (I, IV, V, vi …).
+
+Each exercise opens in a course that adds one new item at a time as you earn points, and introduces each new item first by ear. Free practice lets you choose everything yourself.
+
+## Feedback
+
+Ideas, bug reports and questions about the music theory are welcome. Email **[feedback@greatear.app](mailto:feedback@greatear.app)**, or, if you have a GitHub account, [open an issue](https://github.com/martinsalonen/great-ear/issues/new/choose). Please report security problems privately instead, as [`SECURITY.md`](SECURITY.md) describes.
+
+## How it's built
+
+- **App:** TypeScript and React, built with Vite.
+- **Sound:** the Web Audio API through [Tone.js](https://tonejs.github.io/), with sampled piano.
+- **Music theory:** [Tonal](https://github.com/tonaljs/tonal).
+- **Tests:** [Vitest](https://vitest.dev/) and [Playwright](https://playwright.dev/).
+
+## Running it locally
+
+You need the Node version in [`.nvmrc`](.nvmrc).
+
+```sh
+git clone https://github.com/martinsalonen/great-ear.git
+cd great-ear
+nvm install
+npm ci
+npx playwright install chromium      # for the end-to-end tests
+npm run dev
+```
+
+To reach the dev server by a host name of your own, list it in `.env.local`: `DEV_HOSTS=devbox.example.com`, comma-separated for several. `localhost`, IP addresses and `.local` names always work.
+
+## Checks
+
+CI runs these on every pull request:
+
+| Command                | What it runs                                                |
+| ---------------------- | ----------------------------------------------------------- |
+| `npm run lint`         | ESLint                                                      |
+| `npm run format:check` | Prettier, Markdown included (`npm run format` fixes)        |
+| `npm run typecheck`    | `tsc --noEmit`                                              |
+| `npm run test`         | Vitest with coverage                                        |
+| `npm run build`        | `vite build` into `dist/`                                   |
+| `npm run e2e`          | Playwright against the built app; run `npm run build` first |
+
+It also audits the dependencies and scans the git history for secrets.
+
+## Project layout
+
+| Path           | Contents                                                                      |
+| -------------- | ----------------------------------------------------------------------------- |
+| `src/core/`    | Question generation, answer checking, scheduling and stats, as pure functions |
+| `src/audio/`   | Plays `core`'s note events with Tone.js; the piano samples                    |
+| `src/ui/`      | React components                                                              |
+| `src/offline/` | The service worker for offline use, switched off for now                      |
+| `e2e/`         | Playwright tests                                                              |
+| `hosting/`     | `wrangler` and its configuration, with a lockfile of its own                  |
+| `scripts/`     | Dependency audit, smoke test, hosting files and the "What's new" list         |
+| `docs/`        | [How dependency updates are handled](docs/dependabot.md)                      |
+
+Dependencies point one way: `ui` uses `audio`, which uses `core`. ESLint fails if code in `src/core/` imports React, Tone.js, `audio` or `ui`.
+
+## Releasing
+
+Every merge to `main` deploys to the public test copy, [staging.greatear.app](https://staging.greatear.app). Only the maintainer releases to the live site: Actions → Release → Run workflow, with the next version, such as `1.2.3`.
+
+The workflow releases `main`'s newest commit, if that passed on staging. It builds, tags, deploys and smoke-tests it, then publishes the GitHub Release, so the newest release is always a version that passed.
+
+- **If a step fails,** use "Re-run failed jobs", which keeps the same commit. Don't re-run an old release after a newer one is live: that would put the old version back.
+- **If the version itself is broken,** roll back in Cloudflare's dashboard, but no further than v0.23.0, then release the fix under the next number.
+
+## Contributing
+
+Contributions are welcome. Please agree on the change in an issue first: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Security
+
+Please report vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md), not in a public issue.
+
+## Licence
+
+Great Ear's code is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). You can use, study, change and share it. If you distribute it, or let people use a changed version over a network, you must offer them its source code under the same licence.
+
+The licence doesn't cover the Great Ear name or logo: see [`TRADEMARKS.md`](TRADEMARKS.md). The piano samples and the bundled libraries have their own licences: see [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). The samples are the [Salamander Grand Piano](src/audio/samples/piano/README.md) by Alexander Holm, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and credited in the app's footer.
+
+The built app serves these files too, as `/LICENSE.txt`, `/TRADEMARKS.txt`, `/THIRD-PARTY-NOTICES.txt` and `/THIRD-PARTY-LIBRARIES.txt`.

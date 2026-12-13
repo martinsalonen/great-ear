@@ -1,0 +1,1597 @@
+/*
+ * Design tokens: every colour and corner the app uses, named by role as in
+ * Material Design 3 (M3). The rules below only refer to these, so light and
+ * dark mode are just two sets of values. The look is M3's structure with
+ * neutral details, to suit an iPhone as well as Android: the system font,
+ * flat tonal surfaces, no ripples, native menus.
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #f5faf8;
+  --surface: #ffffff;
+  --container: #e3edea;
+  --on: #151d1b;
+  --on-var: #3d4946;
+  --outline-var: #c9d4d1;
+  --primary: #00696a;
+  --on-primary: #ffffff;
+  --primary-container: #c4e9e6;
+  --on-primary-container: #002020;
+  --ok-container: #cdefd6;
+  --on-ok-container: #0b3a1c;
+  --bad-container: #fadcd8;
+  --on-bad-container: #5e1410;
+  --bad-line: #b3261e;
+  /* A warm second colour, for what a person does (the delivery picture). */
+  --human-container: #ffe0c2;
+  --on-human-container: #2e1500;
+
+  --radius-s: 0.75rem;
+  --radius-m: 1rem;
+
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  line-height: 1.45;
+  color: var(--on);
+  background: var(--bg);
+  accent-color: var(--primary);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1513;
+    --surface: #151d1b;
+    --container: #1e2725;
+    --on: #dde5e2;
+    --on-var: #bcc9c5;
+    --outline-var: #3d4946;
+    --primary: #76d6d2;
+    --on-primary: #003736;
+    --primary-container: #1f4d4b;
+    --on-primary-container: #b8f0ec;
+    --ok-container: #173f25;
+    --on-ok-container: #bdf0cc;
+    --bad-container: #4f1a16;
+    --on-bad-container: #ffdad5;
+    --bad-line: #ffb4ab;
+    --human-container: #5b3a12;
+    --on-human-container: #ffdcbd;
+  }
+}
+
+body {
+  margin: 0 auto;
+  max-width: 40rem;
+  /* Clear of the notch and the home bar on a phone (viewport-fit=cover). */
+  padding: max(1rem, env(safe-area-inset-top))
+    max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
+}
+
+main:focus {
+  outline: none;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* The start page leads with the app's name; the quiz with its own. */
+/* The header: the name on the left, the site's links and the GitHub mark
+   on the right. Nothing in it waits for the build files (#8). */
+.app-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  margin: 1rem 0 1rem;
+}
+
+.app-title h1 {
+  margin: 0;
+}
+
+.page-home h1 {
+  font-size: 2rem;
+}
+
+/* On the other pages, the header is one small line. */
+main:not(.page-home) .app-title {
+  margin: 0.25rem 0 0;
+}
+
+main:not(.page-home) h1 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--on-var);
+}
+
+/* Staging says so next to the name, so it isn't taken for the live site.
+   The slot keeps the tag's room on every site, at any text size, so the
+   header wraps the same way before and after the tag arrives (#8). Sized
+   in the tag's own font, with room to spare. */
+.tag-slot {
+  min-width: 6em;
+  /* The tag's own height, also while empty. */
+  height: calc(1em + 0.1rem);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.staging-tag {
+  display: inline-block;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--human-container);
+  color: var(--on-human-container);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 0 0.75rem;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+/* The links keep nav a's 44 px tap height; the mark gets a square. */
+.github-link {
+  justify-content: center;
+  min-width: 2.75rem;
+  /* The mark lines up with the page's right edge; its tap square reaches
+     into the margin. */
+  margin-right: -0.6rem;
+  color: var(--on-var);
+}
+
+.github-mark {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Which build is running, at the start of the footer: version and date,
+   and on staging the commit. Selectable, for bug reports. */
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Items are spaced, not separated by dots, so a wrapped line never starts
+   or ends with a stray one. Each item wraps whole. */
+.footer-links li {
+  white-space: nowrap;
+}
+
+.footer-links a {
+  display: inline-block;
+  padding: 0.35rem 0;
+}
+
+.build {
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+main:not(.page-home) .build {
+  margin: 0;
+}
+
+main:not(.page-home) h2 {
+  margin: 0.25rem 0 1rem;
+  font-size: 1.85rem;
+}
+
+h3 {
+  margin: 2rem 0 0.25rem;
+  font-size: 1.25rem;
+}
+
+a {
+  color: var(--primary);
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+  /* a comfortable tap target on a phone */
+  min-height: 2.75rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Buttons: flat and rounded, with a quiet tint when pressed, not a ripple. */
+button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 3rem;
+  padding: 0 1.25rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-s);
+  background: var(--container);
+  color: var(--on);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--container), var(--on) 6%);
+}
+
+button:not(:disabled):active {
+  background: color-mix(in srgb, var(--container), var(--on) 12%);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.filled {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+button.filled:not(:disabled):hover {
+  background: color-mix(in srgb, var(--primary), var(--on-primary) 10%);
+}
+
+button.filled:not(:disabled):active {
+  background: color-mix(in srgb, var(--primary), var(--on-primary) 18%);
+}
+
+button.tonal {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+button.tonal:not(:disabled):hover {
+  background: color-mix(
+    in srgb,
+    var(--primary-container),
+    var(--on-primary-container) 8%
+  );
+}
+
+button.tonal:not(:disabled):active {
+  background: color-mix(
+    in srgb,
+    var(--primary-container),
+    var(--on-primary-container) 14%
+  );
+}
+
+.controls {
+  display: flex;
+  /* Onto a second line rather than off the screen, if it ever must. */
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+/* Next takes the rest of the row, next to Replay. */
+.controls .filled:last-child:not(:first-child) {
+  flex: 1;
+}
+
+/* Answers: a grid of tiles; an odd one out at the end spans the row. */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.answers .answer:last-child:nth-child(odd) {
+  grid-column: span 2;
+}
+
+@media (min-width: 40rem) {
+  .answers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .answers .answer:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+.answer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  /* Room on the right for the ✓ or ✗, there before it appears. */
+  padding: 0 1.6rem 0 1rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+.answer.right {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.answer.picked {
+  border-color: var(--bad-line);
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.answer.right:not(:disabled):hover,
+.answer.right:not(:disabled):active {
+  background: color-mix(in srgb, var(--ok-container), var(--on) 8%);
+}
+
+.answer.picked:not(:disabled):hover,
+.answer.picked:not(:disabled):active {
+  background: color-mix(in srgb, var(--bad-container), var(--on) 8%);
+}
+
+/* The interval sounding after an answer, outlined in the accent colour. */
+.answer.sounding {
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+.answer.sounding .play-icon {
+  opacity: 1;
+}
+
+/*
+ * The ✓ or ✗ at the answer's right edge, outside the layout like the
+ * keycap: it never pushes the name onto a second line, so nothing moves
+ * when the marks appear.
+ */
+.mark {
+  position: absolute;
+  top: 50%;
+  right: 0.6rem;
+  transform: translateY(-50%);
+  font-weight: 700;
+}
+
+/* After an answer, a play icon before each interval: tapping plays it. */
+.answer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+/*
+ * A button's keyboard shortcut, on computers only: a phone or tablet has no
+ * keys to press. It sits in the button's top right corner, outside the
+ * layout, so the buttons are as wide as on a phone and names don't wrap.
+ * The ' / ""' leaves the key out of the button's name for screen readers,
+ * which get aria-keyshortcuts instead.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .controls button[data-key] {
+    position: relative;
+  }
+
+  /* Room for the key beside the name, on buttons as wide as their name. */
+  .controls button[data-key] {
+    padding-right: 1.6rem;
+  }
+
+  .controls button[data-key]::after,
+  .answer-label[data-key]::after {
+    content: attr(data-key) / "";
+    position: absolute;
+    top: 0.2rem;
+    right: 0.3rem;
+    padding: 0 0.25rem;
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    font-size: 0.62rem;
+    font-weight: 600;
+    line-height: 1.4;
+    opacity: 0.5;
+  }
+}
+
+.play-icon {
+  flex: none;
+  width: 0.7rem;
+  height: 0.85rem;
+  opacity: 0.75;
+}
+
+/*
+ * Before answering there's no icon, but its room is kept: the icon's width
+ * plus the label's gap. So names don't move when the icons appear.
+ */
+.answer-label.before-answer {
+  padding-left: 1.25rem;
+}
+
+/* Feedback after an answer, as a tinted card. */
+.correct,
+.wrong {
+  margin: 1rem 0 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-m);
+}
+
+.correct {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.wrong {
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.hint {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--on-var);
+}
+
+/* The scale-degree exercise's keyboard (#153): a picture of what sounds.
+   A lit key is filled and carries its degree's name, so it doesn't rely on
+   colour alone. Its height is fixed by its width, so lighting keys never
+   moves anything. */
+.keyboard {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  height: auto;
+  margin: 1rem auto 0;
+}
+
+.keyboard .white rect {
+  fill: var(--surface);
+  stroke: var(--outline-var);
+  stroke-width: 1;
+}
+
+.keyboard .black rect {
+  fill: var(--on);
+}
+
+.keyboard .lit rect {
+  fill: var(--primary);
+  stroke: var(--primary);
+}
+
+.keyboard text {
+  font-size: 9px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--on-primary);
+}
+
+.keyboard .black text {
+  font-size: 7px;
+}
+
+.keyboard .mark {
+  fill: var(--primary);
+}
+
+.keyboard .black .mark {
+  fill: var(--surface);
+}
+
+.keyboard .lit .mark {
+  fill: var(--on-primary);
+}
+
+/* A checkbox with its label beside it, in a settings group. */
+.key-picker label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.now-playing {
+  /* Always there, so the page doesn't jump as sounds start and end. */
+  min-height: 1.45em;
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* Progressive practice's level in the course, above its step (#137). */
+.level-line {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+  text-align: center;
+}
+
+/* Progressive practice's step, between buttons to step down and up. */
+.step-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.step-line p {
+  flex: 1;
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--on-var);
+  text-align: center;
+}
+
+/* Narrower than 390 px, the longest step line ("Step 3 of 11 · every
+   octave · 11/12 points · Perfect 4ths: 2 of 5") would wrap to three lines
+   and push the buttons below it down. A little smaller, it fits in two from
+   360 px (#148). */
+@media (max-width: 24.3rem) {
+  .step-line p {
+    font-size: 0.875rem;
+  }
+}
+
+/* The ladder bar spans the step line's full width, under its text. */
+.step-line {
+  flex-wrap: wrap;
+}
+
+.ladder-bar {
+  display: flex;
+  flex-basis: 100%;
+  gap: 0.3rem;
+  height: 0.4rem;
+}
+
+/* Each step is a dot, as wide as the bar is tall, until it's the one being
+   practised: then it opens into its octave drills (#137). Moving on folds
+   one shut and opens the next. */
+.ladder-bar .step {
+  display: flex;
+  flex: 0 0 0.4rem;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  transition:
+    flex-grow 0.5s ease,
+    flex-basis 0.5s ease,
+    gap 0.5s ease;
+}
+
+.ladder-bar .step.open {
+  flex: 1 1 0;
+  gap: 3px;
+  overflow: visible;
+}
+
+.ladder-bar .drill {
+  flex: 1 1 0;
+  overflow: hidden;
+  background: var(--container);
+}
+
+/* Shut, the drills fill the dot together, so a passed step is a full dot. */
+.ladder-bar .step.open .drill {
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ladder-bar .step {
+    transition: none;
+  }
+}
+
+.ladder-bar .current {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.ladder-bar .fill {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+
+.step-line .step-button {
+  min-width: 3rem;
+  padding: 0;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.announcement {
+  display: inline-block;
+  margin: 0;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-weight: 600;
+}
+
+/* Settings: one card with a summary, folded on a phone. */
+.settings {
+  margin: 0 0 1rem;
+  padding: 0 1rem;
+  border-radius: var(--radius-m);
+  background: var(--container);
+}
+
+.settings summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  /* a comfortable tap target, with room for the chevron */
+  min-height: 3.5rem;
+  padding: 0.4rem 2rem 0.4rem 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--on-var);
+  cursor: pointer;
+  list-style: none;
+}
+
+.settings summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron, pointing down when folded and up when open. */
+.settings summary::after {
+  content: "";
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--on);
+  border-bottom: 2px solid var(--on);
+  transform: translateY(-75%) rotate(45deg);
+}
+
+.settings[open] summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+
+.settings-summary {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--on);
+}
+
+.settings[open] {
+  padding-bottom: 0.5rem;
+}
+
+.segmented,
+.key-picker {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: none;
+}
+
+.key-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.segmented legend,
+.key-picker legend {
+  padding: 0;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+/*
+ * Segmented controls: radio buttons drawn as one row of joined buttons,
+ * like M3's segmented buttons and iOS's segmented control. The radio itself
+ * is invisible but covers its segment, so it still takes clicks and focus.
+ */
+/* Equal widths, so nothing moves when the choice changes. */
+.segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.segments label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  /* a comfortable tap target on a phone */
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--outline-var);
+  background: var(--surface);
+  color: var(--on);
+  font-size: 0.95rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* An option with a second, smaller line explaining it. */
+.segment-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.3rem 0;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.segment-detail {
+  font-size: 0.75rem;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.segments label + label {
+  margin-left: -1px;
+}
+
+.segments label:first-child {
+  border-radius: 999px 0 0 999px;
+}
+
+.segments label:last-child {
+  border-radius: 0 999px 999px 0;
+}
+
+.segments label:hover {
+  background: color-mix(in srgb, var(--surface), var(--on) 6%);
+}
+
+/* Tinted, bold and outlined: the choice doesn't rely on colour alone. */
+.segments label:has(input:checked) {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+.segments label:has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/*
+ * The Intervals control: Major and Minor, then a wider menu segment
+ * ("More ▾" or the chosen group), so "Major pentatonic" fits on a phone.
+ */
+.scale-control .segments {
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr);
+}
+
+.segment-menu select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0 1.2rem 0 0.4rem;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: center;
+  text-align-last: center;
+  appearance: none;
+  cursor: pointer;
+}
+
+.segment-arrow {
+  position: absolute;
+  right: 0.6rem;
+  pointer-events: none;
+}
+
+.segments label.segment-menu.chosen {
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+.segments label:has(select:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.segmented-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  color: var(--on-var);
+}
+
+/*
+ * The group's intervals as chips, to practise only some. On: tinted, bold
+ * and outlined, like a chosen segment; off: just an outline. The checkbox
+ * itself is invisible but covers its chip, as in the segments.
+ */
+.interval-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+/* On a line of its own, so the chips line up under each other. */
+.chips-label {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+  color: var(--on-var);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--outline-var);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--on-var);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: color-mix(in srgb, var(--surface), var(--on) 6%);
+}
+
+.chip:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-container);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--on-primary-container);
+  font-weight: 650;
+}
+
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* One of the last two on: it stays on, so it doesn't look tappable. */
+.chip:has(input:disabled) {
+  cursor: default;
+}
+
+.chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.chips-all {
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented:disabled .chip {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.segmented:disabled .segments label {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Range and "Change automatically" share a row where there's room. */
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+}
+
+.key-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--on-var);
+}
+
+.key-picker:disabled label {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Native menus: the phone shows its own picker; this styles the field. */
+select {
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--on);
+  background: var(--surface);
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--radius-s);
+}
+
+/* The menu itself uses the system colours; keep them readable. */
+option {
+  color: CanvasText;
+  background: Canvas;
+}
+
+/* "Reset stats", and its question before anything is lost. */
+.reset {
+  margin: 0 0 0.75rem;
+}
+
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-m);
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* The stats, in a card. */
+[data-testid="totals"] {
+  margin: 0 0 0.75rem;
+  color: var(--on-var);
+}
+
+.stats {
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+th,
+td {
+  padding: 0.55rem 0.75rem 0.55rem 0;
+  text-align: left;
+}
+
+thead th {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--on-var);
+}
+
+tbody th {
+  font-weight: 500;
+}
+
+tbody td {
+  color: var(--on-var);
+}
+
+tbody tr > * {
+  border-top: 1px solid var(--outline-var);
+}
+
+/* The start page. */
+.page-home h2 {
+  margin: 0.5rem 0 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--on-var);
+}
+
+.exercises {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exercise {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 1rem;
+  border-radius: var(--radius-m);
+  background: var(--container);
+  color: var(--on-var);
+  text-decoration: none;
+}
+
+a.exercise {
+  position: relative;
+  padding: 1.1rem 2.75rem 1.1rem 1rem;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* A chevron on the exercise that opens. */
+a.exercise::after {
+  content: "";
+  position: absolute;
+  right: 1.25rem;
+  top: 50%;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2px solid currentColor;
+  border-top: 2px solid currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+a.exercise:hover {
+  background: color-mix(
+    in srgb,
+    var(--primary-container),
+    var(--on-primary-container) 6%
+  );
+}
+
+.exercise-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+  color: var(--on);
+}
+
+a.exercise .exercise-title {
+  color: inherit;
+}
+
+.badge {
+  flex-shrink: 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--on-var);
+}
+
+footer {
+  margin-top: 2.5rem;
+  font-size: 0.85rem;
+  color: var(--on-var);
+}
+
+footer p {
+  margin: 0.35rem 0;
+}
+
+/* Running text, such as the About page. */
+.prose {
+  max-width: 36rem;
+}
+
+.prose h3 {
+  margin: 1.75rem 0 0.5rem;
+}
+
+.prose ul,
+.prose ol {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.prose li::marker {
+  color: var(--primary);
+}
+
+/* "What's new": a group per release, each change with its kind. */
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  margin: 0.5rem 0 1rem;
+  color: var(--on-var);
+  cursor: pointer;
+}
+
+.switch input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+}
+
+.release h3 {
+  margin: 1.5rem 0 0.5rem;
+}
+
+.release-date {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--on-var);
+}
+
+.changes {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-kind {
+  display: inline-block;
+  min-width: 3.4rem;
+  margin-right: 0.35rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--container);
+  color: var(--on-var);
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.change-feat {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+.change-fix {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.no-changes {
+  margin: 0;
+  color: var(--on-var);
+}
+
+/* The tip to install the app, on the start page. */
+.install-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--outline-var);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--on);
+}
+
+.install-tip p,
+.install-tip ol {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.install-tip ol {
+  display: grid;
+  gap: 0.3rem;
+  padding-left: 1.4rem;
+}
+
+/* Like the Share button's own icon, to recognise it. */
+.share-icon {
+  vertical-align: -0.2em;
+}
+
+/*
+ * Chord progressions (#164): the progression's chords, a tile a slot, the
+ * given I first. The slot being filled is outlined with a dashed line;
+ * after an answer each tile is a button that plays it.
+ */
+.slots {
+  display: grid;
+  grid-template-columns: repeat(var(--slots, 4), minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0 0.25rem;
+  border: 2px solid var(--outline-var);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  /* A little smaller on a phone, where six chords share the row. */
+  font-size: clamp(0.95rem, 4.2vw, 1.15rem);
+  font-weight: 600;
+}
+
+.slot.given {
+  background: var(--container);
+}
+
+.slot.current {
+  border-style: dashed;
+  border-color: var(--primary);
+}
+
+.slot.right {
+  border-color: transparent;
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+}
+
+.slot.picked {
+  border-color: var(--bad-line);
+  background: var(--bad-container);
+  color: var(--on-bad-container);
+}
+
+.slot.sounding {
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+/* In the corner, so even ♭VII with six chords on a phone stays clear. */
+.slot .mark {
+  top: 0.1rem;
+  right: 0.25rem;
+  transform: none;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
+/*
+ * The ⌫ on the chord named last, before the answer (#168): a small pill
+ * over the tile's top edge, so it never covers the chord's name. It
+ * removes that chord, as Backspace does.
+ */
+.slot-remove {
+  position: absolute;
+  top: -0.7rem;
+  right: 0.15rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  height: 1.5rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--outline-var);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--on);
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+/* After a wrong answer, a caption over each row: yours, the progression. */
+.slots-label {
+  margin: 0.75rem 0 -0.6rem;
+  color: var(--on-var);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.slots li > .slot {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/*
+ * The exercise pages (#172, #174): kept short, so a whole question fits a
+ * phone's screen. The settings fold into one line, the level and step
+ * share two lines between their buttons, what to do and how it went share
+ * one place, and every button is in a bar at the bottom of the screen.
+ */
+
+/* The settings, folded: one line, cut short if it's too long. */
+.quiz-page .settings {
+  margin-bottom: 0.75rem;
+}
+
+.quiz-page .settings summary {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 0.875rem;
+  color: var(--on);
+}
+
+.quiz-page .settings-summary {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--on-var);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The level and the step between the step buttons, the bar under them. */
+.quiz-page .course {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin: 0 0 0.5rem;
+}
+
+.quiz-page .step-line {
+  display: contents;
+}
+
+.quiz-page .level-line {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  margin: 0;
+}
+
+/* Room for two lines, which the step's text takes once it counts points
+   on a phone, so the page under it doesn't move when it grows (#148). */
+.quiz-page .step-line p {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  min-height: 2.9em;
+  font-size: 0.85rem;
+}
+
+.quiz-page .step-line .step-button {
+  grid-row: 1 / span 2;
+  min-height: 2.75rem;
+}
+
+.quiz-page .step-line .step-button:first-child {
+  grid-column: 1;
+}
+
+.quiz-page .step-line .step-button:not(:first-child) {
+  grid-column: 3;
+}
+
+.quiz-page .ladder-bar {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 0.4rem;
+}
+
+/* Hear the note, Path to do and Compare, a third of the row each. */
+.quiz-page .trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0.5rem 0;
+}
+
+.quiz-page .trio button {
+  padding-left: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+@media not ((hover: hover) and (pointer: fine)) {
+  .quiz-page .trio button {
+    padding-right: 0.25rem;
+  }
+}
+
+/* What to do, then how it went, in one place of a steady height, so the
+   answers under it don't move at an answer: room for a result of two
+   lines, which is the most an interval's takes. Scale degrees, Chords and
+   Chord progressions have longer results, which take three lines on a
+   phone ("Half-diminished 7th, A♭ø7 (…). You chose Diminished 7th."). */
+.result-slot {
+  display: grid;
+  align-items: center;
+  min-height: 4.6rem;
+  margin: 0.5rem 0;
+}
+
+@media (max-width: 39.99rem) {
+  .degree-page .result-slot,
+  .chord-page .result-slot,
+  .progression-page .result-slot {
+    min-height: 6.1rem;
+  }
+}
+
+.result-slot p {
+  margin: 0;
+}
+
+.result-slot .intro {
+  font-size: 0.95rem;
+  color: var(--on-var);
+}
+
+.degree-page .keyboard {
+  margin-top: 0.5rem;
+}
+
+/* Every button in one bar, at the bottom of the screen while the exercise
+   is in view, where a thumb reaches it. Buttons that come after an answer
+   join the bar, so nothing on the page moves to make room for them. */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+/* On a phone with the settings open, the bar rests in its place on the
+   page instead: on a short screen it would cover the settings being
+   changed. Not on a wider screen, where the settings start open: there
+   the bar would rest far down the page, with Play out of sight. */
+@media (max-width: 39.99rem) {
+  .quiz-page:has(.settings[open]) .action-bar {
+    position: static;
+  }
+}
+
+/* What scrolls under it fades out, rather than being cut off. */
+.action-bar::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 0.75rem;
+  background: linear-gradient(to bottom, transparent, var(--bg));
+  pointer-events: none;
+}
+
+.action-bar .controls {
+  margin: 0;
+}
+
+/* The row's buttons stay side by side, on a narrow phone too, where a
+   long name takes two lines. A button alone in the row takes all of it. */
+.controls.action-row {
+  flex-wrap: nowrap;
+}
+
+.action-row button {
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  line-height: 1.2;
+}
+
+.action-row > :only-child {
+  flex: 1;
+}
+
+/* The answers: tiles, up to four in a row (answerLayout.ts), the last
+   row's widened to fill it. Each has its number over its syllable. */
+.answers.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.tiles .answer {
+  flex: 1 1 calc(25% - 0.5rem);
+  flex-direction: column;
+  justify-content: center;
+  min-height: 4rem;
+  padding: 0;
+  text-align: center;
+}
+
+.tiles[data-columns="3"] .answer {
+  flex-basis: calc(33.3% - 0.5rem);
+}
+
+.tiles[data-columns="2"] .answer {
+  flex-basis: calc(50% - 0.5rem);
+}
+
+.tiles .answer-label {
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.1;
+}
+
+.tiles .degree-number {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.tiles .degree-syllable {
+  font-size: 0.875rem;
+}
+
+/* Chord progressions' answers: a Roman numeral each, as big as a degree's
+   number. */
+.numerals .answer-label {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* After an answer: the play icon in the tile's top left corner, the ✓ or
+   ✗ in its bottom right, clear of the shortcut key at the top right. */
+.tiles .play-icon {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  width: 0.5rem;
+  height: 0.6rem;
+}
+
+.tiles .mark {
+  top: auto;
+  right: 0.5rem;
+  bottom: 0.3rem;
+  transform: none;
+  font-size: 0.9rem;
+  line-height: 1;
+}

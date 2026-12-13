@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <!-- The browser's own bars take the page's background colour. -->
+    <meta
+      name="theme-color"
+      content="#f5faf8"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0e1513"
+      media="(prefers-color-scheme: dark)"
+    />
+    <title>Great Ear</title>
+    <!-- Search engines can show this under the site's name. -->
+    <meta
+      name="description"
+      content="Free ear training in your browser: learn to recognise intervals, scale degrees, chords and chord progressions by ear. No account, ads or tracking."
+    />
+    <!-- Installable: Chrome's "Install app" and iOS's "Add to Home Screen"
+         open it as an app of its own (public/manifest.json). The manifest link is added
+         by the app once it knows whether it runs on staging
+         (src/ui/branding.ts): Safari keeps the name from the first
+         manifest it loads, so the right one has to be the first. -->
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Great Ear" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

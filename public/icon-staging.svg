@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Great Ear's staging icon: the same two notes as icon.svg, on amber
+       instead of teal, so a staging install is told apart from production.
+       The page switches to it on staging (src/ui/branding.ts). -->
+  <rect width="512" height="512" fill="#8a4a00"/>
+  <g fill="#ffffff">
+    <ellipse cx="190" cy="336" rx="48" ry="35" transform="rotate(-22 190 336)"/>
+    <rect x="224" y="168" width="14" height="164" rx="7"/>
+    <ellipse cx="318" cy="252" rx="48" ry="35" transform="rotate(-22 318 252)"/>
+    <rect x="352" y="96" width="14" height="152" rx="7"/>
+  </g>
+  <path d="M 231 176 Q 300 120 359 104" stroke="#ffdcc2" stroke-width="14" stroke-linecap="round" fill="none"/>
+</svg>
