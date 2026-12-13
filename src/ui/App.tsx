@@ -11,6 +11,7 @@ import { loadBuildLabel, loadEnvironment } from "./buildInfo";
 import { About } from "./About";
 import { Changes } from "./Changes";
 import { ChordQuiz } from "./ChordQuiz";
+import { ComingSoon } from "./ComingSoon";
 import { DegreeQuiz } from "./DegreeQuiz";
 import { GitHubMark } from "./GitHubMark";
 import { Home } from "./Home";
@@ -109,7 +110,10 @@ export function App() {
           </nav>
         </header>
         {route === "home" ? (
-          <Home />
+          <>
+            <Home />
+            <ComingSoon />
+          </>
         ) : (
           <>
             <nav aria-label="Back">
