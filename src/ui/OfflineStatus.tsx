@@ -1,9 +1,8 @@
-import { useEffect, useSyncExternalStore } from "react";
-import {
-  offlineStatus,
-  onOfflineChange,
-  refreshOffline,
-} from "../offline/offline";
+import { useOfflineStatus } from "./useOfflineStatus";
+
+/** How to get an update: it waits until no copy of the app is open. */
+const HOW_TO_UPDATE =
+  "To use it, close every browser tab and window that has Great Ear open, then open it again. If you installed it on a phone or tablet, swipe it away in the app switcher: going to the Home Screen doesn't close it.";
 
 /**
  * Whether the app can be used without a connection, on the About page: what
@@ -11,9 +10,7 @@ import {
  * off (src/offline/switch.ts).
  */
 export function OfflineStatus() {
-  const status = useSyncExternalStore(onOfflineChange, offlineStatus);
-  // The browser may have deleted the saved files since the app opened.
-  useEffect(() => void refreshOffline().catch(() => undefined), []);
+  const status = useOfflineStatus();
   return (
     <>
       <h3>Offline use</h3>
@@ -27,9 +24,8 @@ export function OfflineStatus() {
           </>
         ) : status === "replace" ? (
           <>
-            <strong>Not ready to use offline yet.</strong> An update is ready.
-            Close all copies of Great Ear and open it again to use it, also
-            offline.
+            <strong>Not ready to use offline yet.</strong> An update is ready.{" "}
+            {HOW_TO_UPDATE} It works offline too.
           </>
         ) : status === "removed" ? (
           <>
@@ -41,8 +37,8 @@ export function OfflineStatus() {
             <strong>Ready to use offline.</strong> Great Ear is saved on this
             device, piano included, so you can practise without an internet
             connection.
-            {status === "update" &&
-              " An update is ready. Close all copies of Great Ear and open it again to use it."}
+            {status === "ready" && " The bottom of the start page says so too."}
+            {status === "update" && ` An update is ready. ${HOW_TO_UPDATE}`}
           </>
         )}
       </p>

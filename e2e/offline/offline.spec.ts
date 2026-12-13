@@ -27,6 +27,131 @@ test("plays offline in the first visit, before anything was played", async ({
   await practise(page);
 });
 
+test("the start page's footer says when it's ready, and when there's an update", async ({
+  page,
+  site,
+}) => {
+  site.broken.set("/icon-512.png", "slow");
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  const note = footer.getByRole("link", { name: "Ready to use offline" });
+  const update = footer.getByRole("link", { name: "Update available" });
+  await expect(label(page)).toContainText("v1.0.0");
+  await expect(note).toBeVisible({ timeout: 15000 });
+
+  // Without a connection too, and it leads to the details.
+  site.goOffline();
+  await page.reload();
+  await expect(note).toBeVisible();
+  await note.click();
+  await expectReady(page);
+  // Only on the start page: nothing distracts from an exercise.
+  await expect(note).toHaveCount(0);
+
+  site.online = true;
+  site.build = "v2";
+  await page.goto("/#/");
+  await page.reload();
+  await expect(update).toBeVisible();
+  await expect(note).toHaveCount(0);
+  await update.click();
+  await expect(page.getByText(/An update is ready/)).toBeVisible();
+  // The footer says something else now, so this mustn't point to it.
+  await expect(page.getByText(/bottom of the start page/)).toHaveCount(0);
+});
+
+test("the start page stops saying it's ready once a saved sound is gone", async ({
+  page,
+  site,
+}) => {
+  const note = page.getByRole("link", { name: "Ready to use offline" });
+  await page.goto("/");
+  await expect(note).toBeVisible({ timeout: 15000 });
+  await page.getByRole("link", { name: /^Intervals/ }).click();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+  // The browser may delete saved files while the app is open.
+  site.goOffline();
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      const store = await caches.open(name);
+      const sound = (await store.keys()).find((r) => r.url.endsWith(".mp3"));
+      if (sound) await store.delete(sound);
+    }
+  });
+  await page.getByRole("link", { name: "← All exercises" }).click();
+  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
+
+// Larger text, as some people set in their browser, takes more lines.
+for (const { width, text } of [
+  { width: 320, text: 16 },
+  { width: 390, text: 16 },
+  { width: 360, text: 24 },
+  { width: 1280, text: 16 },
+]) {
+  test(`the footer's links stay still when it has something to say, ${width} px wide, ${text} px text`, async ({
+    page,
+    site,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await page.addInitScript((size) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = `${size}px`;
+      });
+    }, text);
+    const places = async () => {
+      const links = page
+        .getByRole("contentinfo")
+        .getByRole("link", { name: /AGPLv3|GitHub|Email|CC BY/ });
+      await expect(links).toHaveCount(5);
+      return links.evaluateAll((all) =>
+        all.map((link) => {
+          const { x, y } = link.getBoundingClientRect();
+          return { x, y: y + window.scrollY };
+        }),
+      );
+    };
+    // Browsers round text widths to fractions of a pixel, which nobody sees.
+    const expectStill = async (before: { x: number; y: number }[]) => {
+      for (const [i, { x, y }] of (await places()).entries()) {
+        expect(Math.abs(x - (before[i]?.x ?? NaN))).toBeLessThan(0.5);
+        expect(Math.abs(y - (before[i]?.y ?? NaN))).toBeLessThan(0.5);
+      }
+    };
+    const note = page.getByRole("link", { name: "Ready to use offline" });
+    site.broken.set("/icon-512.png", "slow");
+    await page.goto("/");
+    await expect(label(page)).toContainText("v1.0.0");
+    await expect(note).toHaveCount(0);
+    const before = await places();
+    await expect(note).toBeVisible({ timeout: 15000 });
+    await expectStill(before);
+
+    site.build = "v2";
+    await page.evaluate(() =>
+      navigator.serviceWorker.getRegistration().then((r) => r?.update()),
+    );
+    await expect(
+      page.getByRole("link", { name: "Update available" }),
+    ).toBeVisible({ timeout: 15000 });
+    await expectStill(before);
+  });
+}
+
+test("the start page says nothing while it isn't ready", async ({
+  page,
+  site,
+}) => {
+  site.broken.set("/icon-512.png", "missing");
+  await page.goto("/");
+  await expect.poll(() => site.requests).toContain("/icon-512.png");
+  await expect.poll(() => workers(page)).toBe(0);
+  await page.waitForTimeout(1000);
+  await expect(page.getByText(/use offline|Update available/)).toHaveCount(0);
+});
+
 test("opens and plays offline from scratch", async ({ page, site }) => {
   await openUntilReady(page);
   await page.close();
