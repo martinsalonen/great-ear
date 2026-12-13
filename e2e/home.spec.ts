@@ -5,15 +5,11 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/");
-  const exercises = page
-    .getByRole("region", { name: "Exercises" })
-    .getByRole("listitem");
+  const playable = page.getByRole("region", { name: "Exercises" });
+  const exercises = playable.getByRole("listitem");
   await expect(exercises).toHaveCount(4);
-  // Every exercise is finished (#164), so each one is a link.
-  await expect(page.getByText("Coming soon")).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Exercises" }).getByRole("link"),
-  ).toHaveCount(4);
+  await expect(playable.getByText("Coming soon")).toHaveCount(0);
+  await expect(playable.getByRole("link")).toHaveCount(4);
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
   await expect(page).toHaveURL(/#\/intervals$/);
@@ -29,6 +25,32 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
   expect(errors).toEqual([]);
+});
+
+test("keeps upcoming exercises separate and invites ideas by email", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByText("Coming soon")).toHaveCount(1);
+  const upcoming = page.getByRole("region", { name: "Coming soon" });
+  const list = upcoming.getByRole("list");
+  await expect(list.getByRole("listitem")).toHaveText([
+    /^Melodies/,
+    /^Musical memory/,
+    /^Tuning/,
+    /^Scales/,
+    /^Rhythm/,
+  ]);
+  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(list.getByRole("button")).toHaveCount(0);
+  const email = upcoming.getByRole("link", { name: "Send your idea by email" });
+  await expect(email).toHaveAttribute(
+    "href",
+    "mailto:feedback@greatear.app?subject=Great%20Ear%20exercise%20idea",
+  );
+  await page.getByRole("link", { name: /^Functional ear training/ }).focus();
+  await page.keyboard.press("Tab");
+  await expect(email).toBeFocused();
 });
 
 test("opens functional ear training, the scale-degree exercise", async ({
