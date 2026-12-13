@@ -36,7 +36,8 @@ export function OfflineStatus() {
           <>
             <strong>Ready to use offline.</strong> Great Ear is saved on this
             device, piano included, so you can practise without an internet
-            connection. The bottom of the start page says so too.
+            connection.
+            {status === "ready" && " The bottom of the start page says so too."}
             {status === "update" && ` An update is ready. ${HOW_TO_UPDATE}`}
           </>
         )}

@@ -54,6 +54,10 @@ test("the start page's footer says when it's ready, and when there's an update",
   await page.reload();
   await expect(update).toBeVisible();
   await expect(note).toHaveCount(0);
+  await update.click();
+  await expect(page.getByText(/An update is ready/)).toBeVisible();
+  // The footer says something else now, so this mustn't point to it.
+  await expect(page.getByText(/bottom of the start page/)).toHaveCount(0);
 });
 
 test("the start page stops saying it's ready once a saved sound is gone", async ({
@@ -102,7 +106,19 @@ for (const { width, text } of [
         .getByRole("contentinfo")
         .getByRole("link", { name: /AGPLv3|GitHub|Email|CC BY/ });
       await expect(links).toHaveCount(5);
-      return Promise.all((await links.all()).map((l) => l.boundingBox()));
+      return links.evaluateAll((all) =>
+        all.map((link) => {
+          const { x, y } = link.getBoundingClientRect();
+          return { x, y: y + window.scrollY };
+        }),
+      );
+    };
+    // Browsers round text widths to fractions of a pixel, which nobody sees.
+    const expectStill = async (before: { x: number; y: number }[]) => {
+      for (const [i, { x, y }] of (await places()).entries()) {
+        expect(Math.abs(x - (before[i]?.x ?? NaN))).toBeLessThan(0.5);
+        expect(Math.abs(y - (before[i]?.y ?? NaN))).toBeLessThan(0.5);
+      }
     };
     const note = page.getByRole("link", { name: "Ready to use offline" });
     site.broken.set("/icon-512.png", "slow");
@@ -111,7 +127,7 @@ for (const { width, text } of [
     await expect(note).toHaveCount(0);
     const before = await places();
     await expect(note).toBeVisible({ timeout: 15000 });
-    expect(await places()).toEqual(before);
+    await expectStill(before);
 
     site.build = "v2";
     await page.evaluate(() =>
@@ -120,7 +136,7 @@ for (const { width, text } of [
     await expect(
       page.getByRole("link", { name: "Update available" }),
     ).toBeVisible({ timeout: 15000 });
-    expect(await places()).toEqual(before);
+    await expectStill(before);
   });
 }
 
