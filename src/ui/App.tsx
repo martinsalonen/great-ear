@@ -17,6 +17,7 @@ import { GitHubMark } from "./GitHubMark";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
 import { FEEDBACK_EMAIL, LICENSE_URL, NEW_ISSUE_URL, REPO_URL } from "./links";
+import { OfflineNote } from "./OfflineNote";
 import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
 
@@ -140,6 +141,7 @@ export function App() {
             styled away. */}
         <ul className="footer-links" role="list">
           {build && <li className="build">{build}</li>}
+          {__OFFLINE__ && route === "home" && <OfflineNote />}
           <li>
             <a href={LICENSE_URL}>Code licence (AGPLv3)</a>
           </li>

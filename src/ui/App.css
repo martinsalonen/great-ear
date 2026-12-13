@@ -183,6 +183,24 @@ main:not(.page-home) h1 {
   user-select: text;
 }
 
+/* Always as wide and high as the longer of its texts (OfflineNote.tsx), even
+   while it's empty: the links after it stay still when one appears. */
+.offline-note {
+  display: grid;
+}
+
+.offline-note::before {
+  content: "✓ Ready to use offline";
+  visibility: hidden;
+  padding: 0.35rem 0;
+}
+
+.offline-note::before,
+.offline-note a {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+
 main:not(.page-home) .build {
   margin: 0;
 }
