@@ -54,6 +54,8 @@ export class Site {
     string,
     "missing" | "changed" | "dropped" | "slow"
   >();
+  /** Text in /sw.js to replace, to make a worker older, slower or wrong. */
+  readonly workerEdits: [from: string, to: string][] = [];
   /** Every path asked for while online, in order. */
   readonly requests: string[] = [];
   private server: Server;
@@ -81,11 +83,21 @@ export class Site {
         ...headersOf(this.build, path),
         "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
       });
-      const content = readFileSync(file);
+      const content =
+        path === "/sw.js" ? this.worker(file) : readFileSync(file);
       const body =
         fault === "changed" ? Buffer.concat([content, EXTRA]) : content;
       setTimeout(() => response.end(body), fault === "slow" ? 1500 : 0);
     });
+  }
+
+  private worker(file: string): Buffer {
+    let text = readFileSync(file, "utf8");
+    for (const [from, to] of this.workerEdits) {
+      if (!text.includes(from)) throw new Error(`not in sw.js: ${from}`);
+      text = text.replaceAll(from, to);
+    }
+    return Buffer.from(text);
   }
 
   async start(): Promise<string> {
@@ -145,7 +157,8 @@ export async function expectNotReady(page: Page) {
 /** Plays a question in the Intervals exercise: the piano has to load. */
 export async function practise(page: Page) {
   if (!page.url().endsWith("#/intervals")) {
-    await page.getByRole("link", { name: "All exercises" }).click();
+    const back = page.getByRole("link", { name: "All exercises" });
+    if (await back.isVisible()) await back.click(); // not on the start page
     await page.getByRole("link", { name: /^Intervals/ }).click();
   }
   await page.getByRole("button", { name: /^(Play|Replay)$/ }).click();

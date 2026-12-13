@@ -46,12 +46,57 @@ function setStatus(next: OfflineStatus) {
   for (const listener of listeners) listener();
 }
 
+/** Whether an update may take over now: see onlyCopy. */
+let alone = false;
+
+/** The waiting version can't take over now: don't offer it again. */
+let declined = false;
+
+/** How long an update may take to decide whether it can take over. */
+const DECIDE_WITHIN_MS = 4000;
+
+/**
+ * Whether this is the only open copy of the app, as far as the last look
+ * (checkOnlyCopy) could tell. Not known in a browser without locks, so false.
+ */
+export function onlyCopy(): boolean {
+  return alone;
+}
+
+function setAlone(next: boolean) {
+  if (next === alone) return;
+  alone = next;
+  for (const listener of listeners) listener();
+}
+
+/** Counts the open pages that use the saved files, by the lock they share. */
+export async function checkOnlyCopy(): Promise<void> {
+  const held = (await navigator.locks?.query())?.held ?? [];
+  const copies = held.filter((lock) => lock.name === IN_USE).length;
+  setAlone(copies === 1 && !declined);
+}
+
 /** The address of the script this page runs, such as /assets/index-….js. */
 function ownScript(): string | null {
   const script = document.querySelector<HTMLScriptElement>(
     'script[type="module"][src]',
   );
   return script && new URL(script.src).pathname;
+}
+
+/** Asks a worker something: its answer, or null if there's none after 5 s. */
+function ask(worker: ServiceWorker, question: object): Promise<unknown> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const finish = (answer: unknown) => {
+      clearTimeout(timeout);
+      port1.close();
+      resolve(answer);
+    };
+    const timeout = setTimeout(() => finish(null), 5000);
+    port1.onmessage = (event) => finish(event.data);
+    worker.postMessage(question, [port2]);
+  });
 }
 
 /** The question being asked, so that several callers share one answer. */
@@ -64,20 +109,39 @@ let asking: { worker: ServiceWorker; answer: Promise<boolean> } | null = null;
  */
 function askReady(worker: ServiceWorker): Promise<boolean> {
   if (asking?.worker === worker) return asking.answer;
-  const answer = new Promise<boolean>((resolve) => {
-    const { port1, port2 } = new MessageChannel();
-    const finish = (ready: boolean) => {
-      clearTimeout(timeout);
-      port1.close();
+  const answer = ask(worker, { type: "ready?", script: ownScript() }).then(
+    (ready) => {
       if (asking?.worker === worker) asking = null;
-      resolve(ready);
-    };
-    const timeout = setTimeout(() => finish(false), 5000);
-    port1.onmessage = (event) => finish(event.data === true);
-    worker.postMessage({ type: "ready?", script: ownScript() }, [port2]);
-  });
+      return ready === true;
+    },
+  );
   asking = { worker, answer };
   return answer;
+}
+
+/**
+ * Changes to the waiting version at once, because the learner asked for it:
+ * its worker takes over and the page loads again. Resolves only if that
+ * didn't happen. Then the new version waits as usual: another copy of the app
+ * is open, some of its files are gone, or it doesn't know the question.
+ */
+export async function updateNow(): Promise<void> {
+  // From the tap on, whatever takes the time: later, the learner may be in the
+  // middle of a question.
+  const until = Date.now() + DECIDE_WITHIN_MS;
+  const workers = navigator.serviceWorker;
+  const waiting = (await workers.getRegistration())?.waiting;
+  if (Date.now() > until) return;
+  // Not before the new worker is in charge: the old one would answer with its
+  // own page. And whenever it is, even long after this gave up: the page
+  // mustn't go on with another version's worker.
+  workers.addEventListener("controllerchange", () => location.reload());
+  const answer = waiting && (await ask(waiting, { type: "take over", until }));
+  if (answer === "yes") {
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+  }
+  declined = answer !== "open elsewhere";
+  setAlone(false);
 }
 
 /**
@@ -98,6 +162,7 @@ export async function refreshOffline(): Promise<void> {
   const ready = controller !== null && (await askReady(controller));
   // Another worker took charge meanwhile: that has its own refresh.
   if (workers.controller !== controller) return;
+  await checkOnlyCopy().catch(() => undefined);
   // A first version waits too, for a moment, but it has none to replace.
   const replacement = registration.waiting && registration.active;
   if (ready) setStatus(replacement ? "update" : "ready");
