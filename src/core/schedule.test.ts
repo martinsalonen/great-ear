@@ -5,6 +5,7 @@ import {
   HARMONIC_VELOCITY,
   NOTE_DURATION,
   NOTE_SPACING,
+  SECOND_NOTE_DURATION,
   LANDING_DURATION,
   comparison,
   harmonicEvents,
@@ -25,7 +26,12 @@ describe("melodicEvents", () => {
       }),
     ).toEqual([
       { note: "C4", midi: 60, time: 0, duration: NOTE_DURATION },
-      { note: "E4", midi: 64, time: NOTE_SPACING, duration: NOTE_DURATION },
+      {
+        note: "E4",
+        midi: 64,
+        time: NOTE_SPACING,
+        duration: SECOND_NOTE_DURATION,
+      },
     ]);
   });
 
@@ -39,7 +45,12 @@ describe("melodicEvents", () => {
       }),
     ).toEqual([
       { note: "E4", midi: 64, time: 0, duration: NOTE_DURATION },
-      { note: "C4", midi: 60, time: NOTE_SPACING, duration: NOTE_DURATION },
+      {
+        note: "C4",
+        midi: 60,
+        time: NOTE_SPACING,
+        duration: SECOND_NOTE_DURATION,
+      },
     ]);
   });
 
@@ -80,6 +91,10 @@ describe("melodicEvents", () => {
     expect(NOTE_DURATION).toBeLessThan(NOTE_SPACING);
     expect(NOTE_DURATION).toBeGreaterThan(0);
   });
+
+  it("holds the second note a little longer than the first", () => {
+    expect(SECOND_NOTE_DURATION).toBeGreaterThan(NOTE_DURATION);
+  });
 });
 
 describe("harmonicEvents", () => {
@@ -107,7 +122,7 @@ describe("harmonicEvents", () => {
         velocity: HARMONIC_VELOCITY,
       },
     ]);
-    expect(HARMONIC_DURATION).toBeGreaterThan(NOTE_DURATION);
+    expect(HARMONIC_DURATION).toBeGreaterThan(SECOND_NOTE_DURATION);
     expect(HARMONIC_VELOCITY).toBeLessThan(1);
   });
 
@@ -131,7 +146,7 @@ describe("sequenceEvents", () => {
   } as const;
   const fourth = { ...third, top: "F4", interval: "4P" } as const;
   // A melodic interval ends when its second note does.
-  const melodicLength = NOTE_SPACING + NOTE_DURATION;
+  const melodicLength = NOTE_SPACING + SECOND_NOTE_DURATION;
 
   it("plays one interval just as questionEvents does", () => {
     expect(sequenceEvents([third])).toEqual({
@@ -145,13 +160,18 @@ describe("sequenceEvents", () => {
     const second = melodicLength + COMPARE_PAUSE;
     expect(events).toEqual([
       { note: "C4", midi: 60, time: 0, duration: NOTE_DURATION },
-      { note: "E4", midi: 64, time: NOTE_SPACING, duration: NOTE_DURATION },
+      {
+        note: "E4",
+        midi: 64,
+        time: NOTE_SPACING,
+        duration: SECOND_NOTE_DURATION,
+      },
       { note: "C4", midi: 60, time: second, duration: NOTE_DURATION },
       {
         note: "F4",
         midi: 65,
         time: second + NOTE_SPACING,
-        duration: NOTE_DURATION,
+        duration: SECOND_NOTE_DURATION,
       },
     ]);
     expect(parts).toEqual([
@@ -262,7 +282,7 @@ describe("landingEvents", () => {
         melodicEvents(question)[1]?.note,
       );
     }
-    expect(LANDING_DURATION).toBeGreaterThan(NOTE_DURATION);
+    expect(LANDING_DURATION).toBeGreaterThan(SECOND_NOTE_DURATION);
   });
 
   it("is what questionEvents and sequenceEvents play for a landing", () => {

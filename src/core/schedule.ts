@@ -24,10 +24,12 @@ export interface NoteEvent {
   velocity?: number;
 }
 
-/** How long each note sounds. */
-export const NOTE_DURATION = 0.9;
+/** How long the first note of a melodic interval sounds. */
+export const NOTE_DURATION = 0.8;
+/** How long the second sounds: a little longer, as nothing follows it. */
+export const SECOND_NOTE_DURATION = 0.9;
 /** Time from the start of one note to the start of the next. */
-export const NOTE_SPACING = 1;
+export const NOTE_SPACING = 0.93;
 
 /** How long the two notes of a harmonic interval sound together. */
 export const HARMONIC_DURATION = 1.5;
@@ -45,7 +47,7 @@ export type Playback = "interval" | "landing";
  * How long the note a right answer plays sounds: longer than a question's
  * notes, so it rings for a moment.
  */
-export const LANDING_DURATION = 1.1;
+export const LANDING_DURATION = 1;
 
 /**
  * A melodic interval: one note after the other. Ascending plays the lower
@@ -60,7 +62,7 @@ export function melodicEvents(question: IntervalQuestion): NoteEvent[] {
       note: second,
       midi: midi(second),
       time: NOTE_SPACING,
-      duration: NOTE_DURATION,
+      duration: SECOND_NOTE_DURATION,
     },
   ];
 }
