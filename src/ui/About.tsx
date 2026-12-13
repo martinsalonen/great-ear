@@ -35,6 +35,12 @@ export function About() {
         recent answers; your place in a course stays.
       </p>
       <p>
+        So that it opens without a connection, the app also saves itself in your
+        browser: its own files and piano sounds, about 1.1 MB. It looks for a
+        new version when you open it or come back to it. Clearing the site's
+        data in your browser deletes all of this, your stats included.
+      </p>
+      <p>
         Safari on iPhones and iPads clears a site's saved data after about a
         week of using Safari without visiting it, so they may start over then.
         Adding the app to the Home Screen (Share, then Add to Home Screen) runs

@@ -2,7 +2,7 @@
 
 An ear-training web app. It plays intervals, chords, notes in a key and chord progressions, and you name what you hear. It keeps stats per item and asks more often about the ones you miss. Try it at **[greatear.app](https://greatear.app)**.
 
-It's an installable PWA. There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
+It's an installable PWA that also works offline, once its start page says "Ready to use offline". There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
 
 <p align="center">
   <img src="docs/screenshot.png" width="300" alt="The scale-degrees exercise on a phone: a correct answer, 1 do, highlighted above a piano keyboard, with buttons to hear the note, its path home, and the next question.">
@@ -65,7 +65,7 @@ It also audits the dependencies and scans the git history for secrets.
 | `src/core/`    | Question generation, answer checking, scheduling and stats, as pure functions |
 | `src/audio/`   | Plays `core`'s note events with Tone.js; the piano samples                    |
 | `src/ui/`      | React components                                                              |
-| `src/offline/` | The service worker for offline use, switched off for now                      |
+| `src/offline/` | The service worker for offline use, and its switch                            |
 | `e2e/`         | Playwright tests                                                              |
 | `hosting/`     | `wrangler` and its configuration, with a lockfile of its own                  |
 | `scripts/`     | Dependency audit, smoke test, hosting files and the "What's new" list         |
@@ -80,7 +80,8 @@ Every merge to `main` deploys to the public test copy, [staging.greatear.app](ht
 The workflow releases `main`'s newest commit, if that passed on staging. It builds, tags, deploys and smoke-tests it, then publishes the GitHub Release, so the newest release is always a version that passed.
 
 - **If a step fails,** use "Re-run failed jobs", which keeps the same commit. Don't re-run an old release after a newer one is live: that would put the old version back.
-- **If the version itself is broken,** roll back in Cloudflare's dashboard, but no further than v0.23.0, then release the fix under the next number.
+- **If the version itself is broken,** roll back in Cloudflare's dashboard, but no further than v0.23.0, then release the fix under the next number. Versions before v0.23.0 have no `/sw.js`, so devices would keep the broken offline copy.
+- **If offline use itself goes wrong,** roll back to v0.24.0, which has it switched off, or release a version with `OFFLINE` set to `false` in `src/offline/switch.ts`. Either one cleans up what devices saved.
 
 ## Contributing
 
