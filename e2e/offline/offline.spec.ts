@@ -154,6 +154,7 @@ test("the start page says nothing while it isn't ready", async ({
 
 test("opens and plays offline from scratch", async ({ page, site }) => {
   await openUntilReady(page);
+  await expect(page.getByText(/the app also saves itself/)).toBeVisible();
   await page.close();
   site.goOffline();
 
@@ -717,6 +718,9 @@ test("a first visit with offline use switched off saves nothing", async ({
   expect(await workers(page)).toBe(0);
   expect(await stores(page)).toEqual([]);
   expect(site.requests).not.toContain("/sw.js");
+  await page.goto("/#/about");
+  await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
+  await expect(page.getByText(/the app also saves itself/)).toHaveCount(0);
 });
 
 test("staging stays staging offline", async ({ page, site }) => {
