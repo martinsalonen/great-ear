@@ -14,7 +14,7 @@
 // Just after a deploy, Cloudflare can still answer some requests with the
 // earlier version, also once others show the new one. So if a check fails, all
 // of them start again, for up to RETRY_SECONDS. The test only passes when they
-// all pass in one go.
+// all pass in one go, for this commit, release and environment.
 
 import { isDeepStrictEqual } from "node:util";
 import { offlineOn } from "../src/offline/switch.ts";
@@ -52,6 +52,24 @@ async function get(path) {
   });
   const body = Buffer.from(await response.arrayBuffer());
   return { response, body, text: body.toString("utf8") };
+}
+
+/**
+ * Checks that /version.json and /release.json name what was deployed. Other
+ * paths pass: they don't say which version they're from.
+ */
+function checkVersion(path, text) {
+  if (path === "/version.json") {
+    const found = JSON.parse(text).commit;
+    check(found === commit, `${path} is of this commit`, `got ${found}`);
+  } else if (path === "/release.json") {
+    const found = JSON.parse(text);
+    check(
+      isDeepStrictEqual(found, { release, environment }),
+      `${path} is of this release`,
+      `got ${text.trim()}`,
+    );
+  }
 }
 
 /** What the site says it runs, or the reason it can't be told. */
@@ -138,12 +156,14 @@ async function checkWorker(index) {
   const samples = urls.filter((url) => url.endsWith(".mp3")).length;
   check(samples === 17, "the list has all 17 piano samples", samples);
   for (const { url, integrity } of files) {
-    const { response, body } = await get(url);
+    const { response, body, text } = await get(url);
     check(
       response.status === 200 && integrityOf(body) === integrity,
       `${url} matches its fingerprint`,
       `status ${response.status}`,
     );
+    // An earlier version's list and files match each other too.
+    checkVersion(url, text);
   }
 }
 
@@ -157,7 +177,9 @@ async function checkSite() {
   checkHeaders(asset, (await get(asset)).response, CACHE_BY_PATH["/assets/*"]);
 
   for (const path of ["/version.json", "/release.json"]) {
-    checkHeaders(path, (await get(path)).response, CACHE_BY_PATH[path]);
+    const { response, text } = await get(path);
+    checkHeaders(path, response, CACHE_BY_PATH[path]);
+    checkVersion(path, text);
   }
 
   for (const path of ["/no-such-page", "/assets/no-such-file.js"]) {
