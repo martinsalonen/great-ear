@@ -11,7 +11,15 @@ import * as find from "./find";
 const SAVES = {
   intervals: [
     "ear-trainer:intervals",
-    { version: 1, settings: { progressive: false, scale: "chromatic" } },
+    {
+      version: 1,
+      // From E♭4 every time, so the root, which is lit, is a black key.
+      settings: {
+        progressive: false,
+        scale: "chromatic",
+        key: { root: "Eb", octave: 4 },
+      },
+    },
   ],
   degrees: [
     "ear-trainer:degrees",
@@ -106,16 +114,76 @@ for (const exercise of ["intervals", "degrees"] as const) {
         const box = await target.boundingBox();
         const barTop = (await bar.boundingBox())?.y ?? NaN;
         const label = await target.innerText();
-        // Within a pixel, as positions can be a fraction of one.
+        // Within a pixel, here and below, as positions can be a fraction of
+        // one and the page scrolls by whole ones.
         expect(box?.y, label).toBeGreaterThanOrEqual(-1);
         expect(
           (box?.y ?? NaN) + (box?.height ?? NaN),
           `${label}, scrolled to ${await page.evaluate(() => scrollY)}`,
-        ).toBeLessThanOrEqual(barTop);
+        ).toBeLessThanOrEqual(barTop + 1);
+      }
+
+      // Tab and Shift+Tab through the answers: each one focused is shown
+      // above the bar, not under it.
+      const answers = page
+        .getByRole("group", { name: "Answers" })
+        .getByRole("button");
+      const count = await answers.count();
+      // From nothing focused, as answering left the answer clicked focused.
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.scrollTo(0, 0);
+      });
+      await answers.first().focus();
+      const clear = async (step: string) => {
+        const focused = page.locator(":focus");
+        const box = await focused.boundingBox();
+        const barTop = (await bar.boundingBox())?.y ?? NaN;
+        const name = `${await focused.innerText()} (${step})`;
+        expect(box?.y, name).toBeGreaterThanOrEqual(-1);
+        expect(
+          (box?.y ?? NaN) + (box?.height ?? NaN),
+          name,
+        ).toBeLessThanOrEqual(barTop + 1);
+      };
+      await clear("first");
+      for (let i = 1; i < count; i++) {
+        await page.keyboard.press("Tab");
+        await clear("Tab");
+      }
+      for (let i = 1; i < count; i++) {
+        await page.keyboard.press("Shift+Tab");
+        await clear("Shift+Tab");
       }
     });
   }
 }
+
+test("the line under the keyboard never moves the keys or buttons (#29)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await answerWrongly(page, "intervals", 20);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const where = () =>
+    page.evaluate(() =>
+      [".keyboard", ".action-bar button"].map((selector) =>
+        Math.round(
+          document.querySelector(selector)?.getBoundingClientRect().y ?? NaN,
+        ),
+      ),
+    );
+  const before = await where();
+  const nowPlaying = page.getByText(/^Playing: /);
+  await page.getByRole("button", { name: "Compare" }).click();
+  // The longest it says: your choice, with its notes.
+  await expect(nowPlaying).toHaveText(/, your choice$/);
+  expect(await where()).toEqual(before);
+  await expect(nowPlaying).toHaveText(/, the one asked$/, { timeout: 5_000 });
+  expect(await where()).toEqual(before);
+  await expect(nowPlaying).toBeHidden({ timeout: 5_000 });
+  expect(await where()).toEqual(before);
+});
 
 test("each key's area is at least 24 px, and taps land on the key under them (#29)", async ({
   page,
@@ -146,6 +214,52 @@ test("each key's area is at least 24 px, and taps land on the key under them (#2
     }));
   });
   expect(keys.filter((key) => key.black).length).toBeGreaterThan(0);
+
+  // Every dot and name is on its own key, the root's included: below the
+  // black keys on a white key.
+  const inside = await keyboard.locator("[data-midi]").evaluateAll((all) =>
+    all.flatMap((g) => {
+      const key = g.querySelector("rect")?.getBoundingClientRect();
+      return [...g.querySelectorAll(".mark, text")].map((part) => {
+        const box = part.getBoundingClientRect();
+        return {
+          part: `${part.tagName} on ${(g as SVGGElement).dataset.midi}`,
+          inside:
+            !!key &&
+            box.left >= key.left &&
+            box.right <= key.right &&
+            box.top >= key.top &&
+            box.bottom <= key.bottom,
+        };
+      });
+    }),
+  );
+  expect(inside.length).toBeGreaterThanOrEqual(3);
+  for (const { part, inside: isInside } of inside) {
+    expect(isInside, part).toBe(true);
+  }
+
+  // A black key's area is never seen, so never over its name or dot, lit
+  // or not. The root, E♭, is lit.
+  const hits = await keyboard.locator(".black").evaluateAll((all) =>
+    all.map((g) => {
+      const style = getComputedStyle(g.querySelector(".hit") as Element);
+      return {
+        lit: g.classList.contains("lit"),
+        fill: style.fill,
+        stroke: style.stroke,
+      };
+    }),
+  );
+  expect(hits.some((hit) => hit.lit)).toBe(true);
+  expect(hits.some((hit) => !hit.lit)).toBe(true);
+  for (const hit of hits) {
+    expect(hit).toEqual({
+      lit: hit.lit,
+      fill: "rgba(0, 0, 0, 0)",
+      stroke: "none",
+    });
+  }
 
   /** The key at a point on the screen, by its MIDI number. */
   const keyAt = (x: number, y: number) =>

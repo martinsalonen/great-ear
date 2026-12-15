@@ -83,6 +83,7 @@ import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
+import { useScrollRoomForBar } from "./barRoom";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -560,6 +561,9 @@ export function IntervalQuiz() {
   // An older playback's cues can't light a key once a newer one starts,
   // even while the newer one waits for the piano (#169).
   const latestOnly = useRef(latestCues());
+  // The button bar: answers scrolled into view stop above it (#29).
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollRoomForBar(bar);
   // The settings stay open or folded as they were left. Until then they
   // start folded on a first visit, so a beginner sees the question first,
   // and otherwise open on a wide screen.
@@ -1108,7 +1112,7 @@ export function IntervalQuiz() {
           the exercise is in view. Compare and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
       {!lastResult && <KeyboardRoom />}
-      <div className="action-bar">
+      <div className="action-bar" ref={bar}>
         {lastResult && (
           // After an answer the keyboard joins the bar, as Compare and Next
           // do, so it's in view next to Replay and Compare (#29). It starts

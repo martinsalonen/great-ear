@@ -80,6 +80,7 @@ import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
 import { DegreeTiles } from "./DegreeTiles";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
+import { useScrollRoomForBar } from "./barRoom";
 import { askedDegree, degreeShortcutFor } from "./shortcuts";
 import {
   DEGREES_KEY,
@@ -248,6 +249,9 @@ export function DegreeQuiz() {
   } | null>(null);
   // An older playback's cues can't light a key once a newer one starts.
   const latestOnly = useRef(latestCues());
+  // The button bar: answers scrolled into view stop above it (#29).
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollRoomForBar(bar);
   const [settingsOpen, setSettingsOpen] = useState(() => {
     const remembered = loadPreference(SETTINGS_OPEN);
     return typeof remembered === "boolean" ? remembered : wideScreen();
@@ -876,7 +880,7 @@ export function DegreeQuiz() {
       {/* Every button in one bar, which stays at the bottom of the screen
           while the exercise is in view, where a thumb reaches it. */}
       {low === undefined && <KeyboardRoom />}
-      <div className="action-bar">
+      <div className="action-bar" ref={bar}>
         {low !== undefined && (
           // The keyboard joins the bar, as the buttons after an answer do,
           // so it's in view next to Replay and Compare (#29).

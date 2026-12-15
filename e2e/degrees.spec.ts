@@ -74,12 +74,32 @@ test("asks a degree after the chords, then shows its path to do", async ({
   await expect(find.rightResult(page)).toContainText(path ?? "");
 
   // The keys light up step by step with their names, ending on do, and
-  // every do gets a dot. The keyboard shows only the notes this question
-  // can play (#29), with two dos among them: the do the path ends on has
-  // its dot.
+  // every do gets a dot, and nothing else. The keyboard shows only the
+  // notes this question can play (#29): two dos, the one the path ends on
+  // among them.
   await expect(keyboard.locator(".lit text")).toHaveText("do");
   await expect(keyboard.locator(".lit .mark")).toHaveCount(1);
-  expect(await keyboard.locator(".mark").count()).toBeGreaterThanOrEqual(2);
+  const key = /\(.+ in ([A-G][♭♯]?) major\)/.exec(
+    (await find.rightResult(page).textContent()) ?? "",
+  )?.[1];
+  const letter = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[
+    (key ?? "")[0] as "C"
+  ];
+  const tonic =
+    (letter +
+      (key?.endsWith("♯") ? 1 : 0) -
+      (key?.endsWith("♭") ? 1 : 0) +
+      12) %
+    12;
+  const keys = await keyboard.locator("[data-midi]").evaluateAll((all) =>
+    all.map((g) => ({
+      midi: Number((g as SVGGElement).dataset.midi),
+      marked: g.querySelector(".mark") !== null,
+    })),
+  );
+  const dos = keys.filter(({ midi }) => midi % 12 === tonic).map((k) => k.midi);
+  expect(dos).toHaveLength(2);
+  expect(keys.filter((k) => k.marked).map((k) => k.midi)).toEqual(dos);
 
   // The right answer plays the path again.
   await answers(page).getByText(asked, { exact: true }).click();
@@ -418,6 +438,8 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await expect(answers(page).first()).toBeDisabled();
   await page.getByRole("button", { name: "Play question" }).click();
   await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
+  // The question has no keyboard until it's answered (#29).
+  await expect(find.keyboard(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

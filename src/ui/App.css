@@ -578,11 +578,6 @@ button.tonal:not(:disabled):active {
   margin: 0 auto;
 }
 
-/* A black key's area, wider than it's drawn: it isn't seen. */
-.keyboard .hit {
-  fill: transparent;
-}
-
 .keyboard .white rect {
   fill: var(--surface);
   stroke: var(--outline-var);
@@ -598,6 +593,14 @@ button.tonal:not(:disabled):active {
   stroke: var(--primary);
 }
 
+/* A black key's area, wider than it's drawn: never seen, so never over
+   the key's name or dot. After the other rules for a key's rectangles,
+   and more specific than them, which would paint it. */
+.keyboard .black rect.hit {
+  fill: transparent;
+  stroke: none;
+}
+
 .keyboard text {
   font-size: 9px;
   font-weight: 700;
@@ -610,6 +613,10 @@ button.tonal:not(:disabled):active {
 }
 
 .keyboard .mark {
+  /* Not the answers' ✓ and ✗ (.mark above), placed and moved up by half
+     their height: that moved a dot off its key (#29). */
+  position: static;
+  transform: none;
   fill: var(--primary);
 }
 
@@ -1725,8 +1732,19 @@ footer p {
   margin: 0.25rem 0 0;
   font-size: 0.85rem;
   line-height: 1.3;
-  min-height: 1.3em;
+  /* Two lines, the longest it says, "Playing: Perfect 5th (D♭4 ↑ A♭4),
+     your choice", on a phone with larger text: so the bar doesn't change
+     height, nor the keys move, as it changes. */
+  min-height: 2.6em;
   text-align: center;
+}
+
+/* What the browser scrolls into view on the page, such as an answer
+   reached with Tab, stops above the button bar, not under it (#29,
+   barRoom.ts). Not the bar's own buttons: they're always in view, and room
+   kept for the bar would scroll the page each time one is pressed. */
+.quiz-page :where(button, a, input, select, summary):not(.action-bar *) {
+  scroll-margin-bottom: var(--bar-height, 0px);
 }
 
 /* The keyboard's room before it's shown: as tall as the keyboard and its
