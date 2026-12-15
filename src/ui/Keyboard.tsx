@@ -2,17 +2,48 @@
  * A piano keyboard that shows what's sounding (#153): the lit key carries
  * the note's degree name, so it doesn't rely on colour alone. It's a
  * picture, not something to play: screen readers skip it, and the page
- * says the same in words. The scale-degree and interval exercises light
- * it only after an answer, so it can never give the answer away.
+ * says the same in words. The scale-degree and interval exercises show it
+ * only after an answer, or as a new degree is introduced, so it can never
+ * give the answer away, and then in the button bar, next to Replay and
+ * Compare, so it's in view while they play (#29).
  */
 
-import { keysFrom } from "./keyboardLayout";
+import { WHITE_KEYS, keysFrom } from "./keyboardLayout";
 
-/** The width and height of a white key, in the drawing's units. */
+/**
+ * The width and height of a white key, in the drawing's units: short, as
+ * the keyboard sits in the button bar (#29), so it takes little height.
+ */
 const KEY_WIDTH = 20;
-const KEY_HEIGHT = 84;
+const KEY_HEIGHT = 52;
 const BLACK_WIDTH = 12;
-const BLACK_HEIGHT = 52;
+const BLACK_HEIGHT = 32;
+/**
+ * The area that belongs to a black key: wider than it's drawn, so it's at
+ * least 24 px across on a phone, as a key to tap must be (#29, #31). The
+ * white key's own area is the part below the black keys.
+ */
+const BLACK_HIT_WIDTH = 17;
+
+/**
+ * The keyboard's width to its height, as drawn: for the room it keeps
+ * before it's shown (`KeyboardRoom`).
+ */
+const ASPECT = `${WHITE_KEYS * KEY_WIDTH + 2} / ${KEY_HEIGHT + 2}`;
+
+/**
+ * Before the keyboard joins the button bar, the room it will take, in the
+ * page just above the bar, empty (#29). The page is then as tall before an
+ * answer as after, so the bar, and its buttons, never move when it comes.
+ */
+export function KeyboardRoom() {
+  return (
+    <div className="keyboard-room" aria-hidden="true">
+      <div className="keyboard-shape" style={{ aspectRatio: ASPECT }} />
+      <p className="now-playing" />
+    </div>
+  );
+}
 
 export interface LitKey {
   midi: number;
@@ -61,16 +92,17 @@ export function Keyboard({
             data-midi={midi}
           >
             <rect x={x} y={0} width={KEY_WIDTH} height={KEY_HEIGHT} rx={2} />
+            {/* Both below the black keys, clear of them. */}
             {marked.includes(midi) && (
               <circle
                 className="mark"
                 cx={x + KEY_WIDTH / 2}
-                cy={KEY_HEIGHT - 8}
+                cy={BLACK_HEIGHT + 4}
                 r={2.5}
               />
             )}
             {name && (
-              <text x={x + KEY_WIDTH / 2} y={KEY_HEIGHT - 18}>
+              <text x={x + KEY_WIDTH / 2} y={KEY_HEIGHT - 4}>
                 {name}
               </text>
             )}
@@ -93,18 +125,20 @@ export function Keyboard({
               rx={1.5}
             />
             {marked.includes(midi) && (
-              <circle
-                className="mark"
-                cx={x + BLACK_WIDTH / 2}
-                cy={BLACK_HEIGHT - 7}
-                r={2}
-              />
+              <circle className="mark" cx={x + BLACK_WIDTH / 2} cy={5} r={2} />
             )}
             {name && (
-              <text x={x + BLACK_WIDTH / 2} y={BLACK_HEIGHT - 14}>
+              <text x={x + BLACK_WIDTH / 2} y={BLACK_HEIGHT - 4}>
                 {name}
               </text>
             )}
+            <rect
+              className="hit"
+              x={x + BLACK_WIDTH / 2 - BLACK_HIT_WIDTH / 2}
+              y={0}
+              width={BLACK_HIT_WIDTH}
+              height={BLACK_HEIGHT}
+            />
           </g>
         );
       })}

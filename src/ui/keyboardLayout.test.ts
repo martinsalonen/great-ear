@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { keyRange } from "../core/degrees";
-import { TONICS } from "../core/intervals";
-import { WHITE_KEYS, isWhite, keysFrom, octaveStart } from "./keyboardLayout";
+import { answeredNotes, introPlayback } from "../core/degreeSchedule";
+import {
+  DEGREE_SCALES,
+  REGISTERS,
+  SCALE_DEGREES,
+  keyTonic,
+  placeNote,
+  questionPlace,
+} from "../core/degrees";
+import { ALL_INTERVALS, TONICS } from "../core/intervals";
+import { Interval } from "tonal";
+import { WHITE_KEYS, isWhite, keysFrom } from "./keyboardLayout";
+
+/** Whether every note is on the keyboard drawn from the lowest. */
+function allShown(notes: readonly number[]): boolean {
+  const { whites, blacks } = keysFrom(Math.min(...notes));
+  const shown = new Set([...whites, ...blacks]);
+  return whites.length === WHITE_KEYS && notes.every((n) => shown.has(n));
+}
 
 describe("keysFrom", () => {
   it("draws white keys from the one at or below the lowest note", () => {
@@ -11,14 +27,45 @@ describe("keysFrom", () => {
     expect(keysFrom(61, 2).whites).toEqual([60, 62]); // C#4 starts on C4
   });
 
-  it("shows every note of a question, in every key, with the same size", () => {
-    for (const tonic of TONICS) {
-      const { low, high } = keyRange(tonic);
-      const { whites, blacks } = keysFrom(low);
-      expect(whites).toHaveLength(WHITE_KEYS);
-      const shown = [...whites, ...blacks];
-      for (let midi = low; midi <= high; midi++) {
-        expect(shown).toContain(midi);
+  it("shows every interval up to a major 9th from any root (#29)", () => {
+    const largest = Math.max(
+      ...ALL_INTERVALS.map(({ name }) => Interval.semitones(name) ?? NaN),
+    );
+    // A major 9th, the first compound interval planned (#4), and more
+    // than any interval asked today.
+    expect(largest).toBeLessThanOrEqual(14);
+    // Roots from C2 to B4 (OCTAVES), and every note up to 14 semitones.
+    for (let root = 36; root <= 71; root++) {
+      const notes = Array.from({ length: 15 }, (_, i) => root + i);
+      expect(allShown(notes), `root ${root}`).toBe(true);
+    }
+  });
+
+  it("shows every note an answered scale degree can play (#29)", () => {
+    for (const scale of DEGREE_SCALES) {
+      for (const tonic of new Set(
+        TONICS.flatMap((t) => [t, keyTonic(t, scale)]),
+      )) {
+        for (const register of REGISTERS) {
+          for (const degree of SCALE_DEGREES[scale]) {
+            const place = questionPlace(tonic, degree, register);
+            const question = {
+              tonic,
+              place,
+              note: placeNote(tonic, place),
+              voicing: 0,
+              scale,
+              register,
+            } as const;
+            const at = `${scale} ${tonic} ${register} ${degree}`;
+            expect(allShown(answeredNotes(question)), at).toBe(true);
+            // A degree's introduction, too (#156).
+            const intro = introPlayback(question, degree).shown;
+            expect(allShown(intro.map((s) => s.midi)), `intro ${at}`).toBe(
+              true,
+            );
+          }
+        }
       }
     }
   });
@@ -32,24 +79,5 @@ describe("keysFrom", () => {
       true,
       true,
     ]);
-  });
-});
-
-describe("octaveStart", () => {
-  it("starts on the C of the root's octave", () => {
-    expect(octaveStart(60)).toBe(60); // C4
-    expect(octaveStart(71)).toBe(60); // B4
-    expect(octaveStart(49)).toBe(48); // D♭3
-  });
-
-  it("shows every interval up to an octave from any root, in any octave", () => {
-    // Roots from C2 to B4 (OCTAVES), up to an octave above.
-    for (let root = 36; root <= 71; root++) {
-      const { whites, blacks } = keysFrom(octaveStart(root));
-      const shown = [...whites, ...blacks];
-      for (let midi = root; midi <= root + 12; midi++) {
-        expect(shown).toContain(midi);
-      }
-    }
   });
 });

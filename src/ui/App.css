@@ -575,7 +575,12 @@ button.tonal:not(:disabled):active {
   width: 100%;
   max-width: 28rem;
   height: auto;
-  margin: 1rem auto 0;
+  margin: 0 auto;
+}
+
+/* A black key's area, wider than it's drawn: it isn't seen. */
+.keyboard .hit {
+  fill: transparent;
 }
 
 .keyboard .white rect {
@@ -1713,8 +1718,27 @@ footer p {
   padding-bottom: 0.4rem;
 }
 
-.degree-page .keyboard {
-  margin-top: 0.5rem;
+/* The keyboard and its "Playing" line, in the button bar after an answer
+   (#29), so they're in view next to Replay and Compare. */
+.bar-keyboard .now-playing,
+.keyboard-room .now-playing {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  min-height: 1.3em;
+  text-align: center;
+}
+
+/* The keyboard's room before it's shown: as tall as the keyboard and its
+   line in the bar, with the bar's gap below them. */
+.keyboard-room {
+  margin-bottom: 0.5rem;
+}
+
+.keyboard-shape {
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
 }
 
 /* Every button in one bar, at the bottom of the screen while the exercise
