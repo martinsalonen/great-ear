@@ -1,8 +1,10 @@
+import { Midi } from "tonal";
+
 /** The pitch classes of the white keys, C to B. */
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 
 export function isWhite(midi: number): boolean {
-  return WHITE.includes(((midi % 12) + 12) % 12);
+  return WHITE.includes(Midi.chroma(midi));
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   chordQuestion,
   chordSymbol,
   differenceText,
+  displayNote,
   groupInversions,
   midiOf,
   notesText,
@@ -22,6 +23,12 @@ import {
 import { TONICS } from "./intervals";
 
 const fixed = (value: number) => () => value;
+
+it("omits the octave and keeps the accidental in a chord note", () => {
+  expect(displayNote("Bb3")).toBe("B♭");
+  expect(displayNote("F##4")).toBe("F𝄪");
+  expect(displayNote("Bbb")).toBe("B𝄫");
+});
 
 describe("the qualities", () => {
   it("are Tonal's chord types, in two groups", () => {

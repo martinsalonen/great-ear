@@ -343,10 +343,7 @@ export function tonicNote(tonic: string): string {
 /** Moves a note by whole octaves. */
 function byOctaves(note: string, octaves: number): string {
   if (octaves === 0) return note;
-  const moved = Note.transpose(
-    note,
-    `${octaves > 0 ? "" : "-"}${Math.abs(octaves) * 7 + 1}P`,
-  );
+  const moved = Note.transposeOctaves(note, octaves);
   if (!moved) throw new RangeError(`can't move ${note}`);
   return moved;
 }

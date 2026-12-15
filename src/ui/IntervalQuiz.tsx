@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Note } from "tonal";
 import {
   ALL_INTERVALS,
   WAYS,
@@ -511,7 +512,7 @@ async function playIntervals(
 
 /** A key lit with its note's name, without the octave: "E♭". */
 function litKey({ note, midi }: KeyNote): LitKey {
-  return { midi, label: displayNote(note.replace(/-?\d+$/, "")) };
+  return { midi, label: displayNote(Note.pitchClass(note)) };
 }
 
 /** Cancels the timers and empties the list. */

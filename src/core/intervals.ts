@@ -301,15 +301,6 @@ export function createQuestion(
 }
 
 /**
- * Whether a note's name is hard to read: a double sharp or flat, or E♯, B♯,
- * F♭ or C♭.
- */
-function awkward(note: string): boolean {
-  const { acc, pc } = Note.get(note);
-  return acc.length > 1 || ["E#", "B#", "Fb", "Cb"].includes(pc);
-}
-
-/**
  * The question for one given interval, from `root` in `direction`. After an
  * answer, the quiz plays these so you can hear the other intervals from the
  * same note and compare them with the one asked.
@@ -329,6 +320,6 @@ export function intervalQuestion(
   const strict = Note.transpose(root, interval);
   if (!strict)
     throw new RangeError(`Tonal couldn't transpose ${root} by ${interval}`);
-  const top = plain && awkward(strict) ? Note.simplify(strict) : strict;
+  const top = plain ? Note.simplify(strict) : strict;
   return { root, top, interval, direction };
 }

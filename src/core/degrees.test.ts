@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Note, Scale } from "tonal";
+import { Midi, Note, Scale } from "tonal";
 import {
   DEGREES,
   DEGREE_SCALES,
@@ -14,6 +14,7 @@ import {
   displayNote,
   isMinorScale,
   keyName,
+  keyNote,
   keyRange,
   keyTonic,
   midiOf,
@@ -73,6 +74,11 @@ describe("tonicNote", () => {
     expect(tonicNote("C")).toBe("C4");
     expect(tonicNote("Bb")).toBe("Bb3");
   });
+});
+
+it("keeps the spelling when moving a degree by two octaves", () => {
+  expect(keyNote("F#", "7M", -2)).toBe("E#3");
+  expect(keyNote("Gb", "4P", 2)).toBe("Cb7");
 });
 
 describe("placeNote", () => {
@@ -539,7 +545,7 @@ describe("questions in the low and high octaves", () => {
         const pitches = TONICS.map((tonic) =>
           midiOf(placeNote(tonic, questionPlace(tonic, degree, register))),
         );
-        expect(new Set(pitches.map((m) => m % 12)).size).toBe(12);
+        expect(new Set(pitches.map(Midi.chroma)).size).toBe(12);
       }
     }
   });
