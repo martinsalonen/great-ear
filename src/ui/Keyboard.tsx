@@ -2,8 +2,8 @@
  * A piano keyboard that shows what's sounding (#153): the lit key carries
  * the note's degree name, so it doesn't rely on colour alone. It's a
  * picture, not something to play: screen readers skip it, and the page
- * says the same in words. The scale-degree exercise lights it only after
- * an answer, so it can never give the answer away.
+ * says the same in words. The scale-degree and interval exercises light
+ * it only after an answer, so it can never give the answer away.
  */
 
 import { keysFrom } from "./keyboardLayout";

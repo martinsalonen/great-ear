@@ -32,3 +32,14 @@ export function keysFrom(
   }
   return { whites, blacks };
 }
+
+/**
+ * Where the intervals' keyboard starts (#22): the C at or below the root,
+ * so the C of its octave, as every root is C to B. It shows every interval
+ * from that root, up to an octave, with the same keys before and after an
+ * answer, so it never moves, and its place says only the octave, which the
+ * settings show anyway.
+ */
+export function octaveStart(root: number): number {
+  return root - (((root % 12) + 12) % 12);
+}

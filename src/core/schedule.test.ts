@@ -9,6 +9,7 @@ import {
   LANDING_DURATION,
   comparison,
   harmonicEvents,
+  keySteps,
   landingEvents,
   melodicEvents,
   questionEvents,
@@ -291,5 +292,67 @@ describe("landingEvents", () => {
       events: landingEvents(sixth),
       parts: [{ question: sixth, start: 0, end: LANDING_DURATION }],
     });
+  });
+});
+
+describe("keySteps", () => {
+  const up = {
+    root: "C4",
+    top: "E4",
+    interval: "3M",
+    direction: "ascending",
+  } as const;
+  const C4 = { note: "C4", midi: 60 };
+  const E4 = { note: "E4", midi: 64 };
+
+  it("lights each key as its note starts, in the order heard, going up", () => {
+    const { parts } = sequenceEvents([up]);
+    expect(keySteps(parts)).toEqual([
+      { time: 0, notes: [C4] },
+      { time: NOTE_SPACING, notes: [C4, E4] },
+      { time: NOTE_SPACING + SECOND_NOTE_DURATION, notes: null },
+    ]);
+  });
+
+  it("lights the top note first going down", () => {
+    const { parts } = sequenceEvents([{ ...up, direction: "descending" }]);
+    expect(keySteps(parts).map((step) => step.notes)).toEqual([
+      [E4],
+      [E4, C4],
+      null,
+    ]);
+  });
+
+  it("lights both keys at once for notes played together", () => {
+    const { parts } = sequenceEvents([{ ...up, direction: "harmonic" }]);
+    expect(keySteps(parts)).toEqual([
+      { time: 0, notes: [C4, E4] },
+      { time: HARMONIC_DURATION, notes: null },
+    ]);
+  });
+
+  it("shows a comparison's intervals one at a time, the chosen one first", () => {
+    const asked = { ...up, top: "F4", interval: "4P" } as const;
+    const { parts } = sequenceEvents(comparison(asked, "3M"));
+    const second = parts[1]?.start ?? NaN;
+    expect(keySteps(parts)).toEqual([
+      { time: 0, notes: [C4] },
+      { time: NOTE_SPACING, notes: [C4, E4] },
+      // Dark in the pause, so the two never run together.
+      { time: parts[0]?.end, notes: [] },
+      { time: second, notes: [C4] },
+      { time: second + NOTE_SPACING, notes: [C4, { note: "F4", midi: 65 }] },
+      { time: parts[1]?.end, notes: null },
+    ]);
+    expect(second).toBe((parts[0]?.end ?? NaN) + COMPARE_PAUSE);
+  });
+
+  it("changes the keys exactly when the notes start", () => {
+    const { events, parts } = sequenceEvents([
+      up,
+      { ...up, direction: "descending" },
+    ]);
+    const lit = keySteps(parts).filter((step) => step.notes?.length);
+    expect(lit.map((step) => step.time)).toEqual(events.map((e) => e.time));
   });
 });

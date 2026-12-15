@@ -140,6 +140,42 @@ export function sequenceEvents(
   return { events, parts };
 }
 
+/** A note on the keyboard: its spelling, for its name, and its key. */
+export type KeyNote = Pick<NoteEvent, "note" | "midi">;
+
+/**
+ * What a keyboard shows from `time` on in a playback (#22): the notes of
+ * the interval sounding that have started, or, once it's all over, null:
+ * back to whatever the page shows at rest.
+ */
+export interface KeyStep {
+  time: number;
+  notes: KeyNote[] | null;
+}
+
+/**
+ * When the keys change as intervals play one after another: each key
+ * lights as its note starts and stays lit to the end of its interval, so a
+ * melodic one builds up in the order heard and a harmonic one lights at
+ * once. The keys go dark in the pause between two intervals, so a
+ * comparison shows each on its own.
+ */
+export function keySteps(parts: readonly Part[]): KeyStep[] {
+  const steps: KeyStep[] = [];
+  parts.forEach((part, index) => {
+    const events = questionEvents(part.question);
+    const notes: KeyNote[] = [];
+    for (const time of new Set(events.map((e) => e.time))) {
+      for (const { note, midi } of events.filter((e) => e.time === time)) {
+        notes.push({ note, midi });
+      }
+      steps.push({ time: part.start + time, notes: [...notes] });
+    }
+    steps.push({ time: part.end, notes: index < parts.length - 1 ? [] : null });
+  });
+  return steps;
+}
+
 /**
  * After a wrong answer: the interval chosen, from the same root and in the
  * same direction as the one asked, then the one asked, so the comparison
