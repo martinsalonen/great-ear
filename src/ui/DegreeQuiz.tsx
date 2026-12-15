@@ -880,7 +880,7 @@ export function DegreeQuiz() {
       {/* Every button in one bar, which stays at the bottom of the screen
           while the exercise is in view, where a thumb reaches it. */}
       {low === undefined && <KeyboardRoom />}
-      <div className="action-bar" ref={bar}>
+      <div className="action-bar keyboard-bar" ref={bar}>
         {low !== undefined && (
           // The keyboard joins the bar, as the buttons after an answer do,
           // so it's in view next to Replay and Compare (#29).

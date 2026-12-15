@@ -1112,7 +1112,7 @@ export function IntervalQuiz() {
           the exercise is in view. Compare and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
       {!lastResult && <KeyboardRoom />}
-      <div className="action-bar" ref={bar}>
+      <div className="action-bar keyboard-bar" ref={bar}>
         {lastResult && (
           // After an answer the keyboard joins the bar, as Compare and Next
           // do, so it's in view next to Replay and Compare (#29). It starts

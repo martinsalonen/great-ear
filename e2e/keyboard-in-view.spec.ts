@@ -385,3 +385,21 @@ for (const exercise of ["intervals", "degrees"] as const) {
     }
   });
 }
+
+for (const exercise of ["chords", "progressions"]) {
+  test(`${exercise}: on a phone on its side, Play stays at the bottom of the screen`, async ({
+    page,
+  }) => {
+    // These have no keyboard: their bar stays at the bottom of the screen,
+    // with Play on it, however short the screen (#29's review).
+    await page.setViewportSize({ width: 760, height: 360 });
+    await page.goto(`/#/${exercise}`);
+    const bar = find.actionBar(page);
+    expect(
+      await bar.evaluate((element) => getComputedStyle(element).position),
+    ).toBe("sticky");
+    await expect(
+      bar.getByRole("button", { name: /^Play/ }).first(),
+    ).toBeInViewport({ ratio: 1 });
+  });
+}
