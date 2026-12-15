@@ -1776,6 +1776,20 @@ footer p {
   background: var(--bg);
 }
 
+/* On a screen too short for it, such as a phone on its side, the bar
+   stays in the page, below the answers, rather than at the bottom of the
+   screen, where it would cover almost all of it (#29). The keyboard is
+   then just above its buttons, as before. */
+@media (max-height: 480px) {
+  .action-bar {
+    position: static;
+  }
+
+  .quiz-page :where(button, a, input, select, summary):not(.action-bar *) {
+    scroll-margin-bottom: 0;
+  }
+}
+
 /* On a phone with the settings open, the bar rests in its place on the
    page instead: on a short screen it would cover the settings being
    changed. Not on a wider screen, where the settings start open: there

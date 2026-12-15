@@ -16,6 +16,18 @@ export function useScrollRoomForBar(bar: RefObject<HTMLElement | null>) {
     const observer = new ResizeObserver(() => {
       const { height } = element.getBoundingClientRect();
       root.style.setProperty("--bar-height", `${height}px`);
+      // The bar grows when the keyboard joins it at an answer. An answer
+      // given with the keyboard keeps its focus, and could now be under the
+      // bar: it's scrolled just clear of it. Not one tapped or clicked,
+      // which shows no focus: the page doesn't move under a finger.
+      const focused = document.activeElement;
+      if (
+        focused instanceof HTMLElement &&
+        !element.contains(focused) &&
+        focused.matches(":focus-visible")
+      ) {
+        focused.scrollIntoView({ block: "nearest" });
+      }
     });
     observer.observe(element);
     return () => {

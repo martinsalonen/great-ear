@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { Note } from "tonal";
 import * as find from "./find";
 
 /**
@@ -79,18 +80,12 @@ test("asks a degree after the chords, then shows its path to do", async ({
   // among them.
   await expect(keyboard.locator(".lit text")).toHaveText("do");
   await expect(keyboard.locator(".lit .mark")).toHaveCount(1);
-  const key = /\(.+ in ([A-G][♭♯]?) major\)/.exec(
+  // The key's tonic, as printed ("E♭"), in Tonal's spelling ("Eb").
+  const key = /\(.+ in (\S+) major\)/.exec(
     (await find.rightResult(page).textContent()) ?? "",
   )?.[1];
-  const letter = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[
-    (key ?? "")[0] as "C"
-  ];
-  const tonic =
-    (letter +
-      (key?.endsWith("♯") ? 1 : 0) -
-      (key?.endsWith("♭") ? 1 : 0) +
-      12) %
-    12;
+  const tonic = Note.chroma((key ?? "").replace("♭", "b").replace("♯", "#"));
+  expect(tonic).toBeDefined();
   const keys = await keyboard.locator("[data-midi]").evaluateAll((all) =>
     all.map((g) => ({
       midi: Number((g as SVGGElement).dataset.midi),

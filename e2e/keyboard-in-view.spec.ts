@@ -290,3 +290,98 @@ test("each key's area is at least 24 px, and taps land on the key under them (#2
     expect(await keyAt(area.right - 1, middleY)).toBe(midi);
   }
 });
+
+/** Opens the exercise with the save and text size, and plays the question. */
+async function playQuestion(
+  page: Page,
+  exercise: keyof typeof SAVES,
+  text: number,
+): Promise<void> {
+  const [key, save] = SAVES[exercise];
+  await page.addInitScript(
+    ({ key, save, text }) => {
+      localStorage.setItem(key, JSON.stringify(save));
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = `${text}px`;
+      });
+    },
+    { key, save, text },
+  );
+  await page.goto(`/#/${exercise}`);
+  await page.getByRole("button", { name: /^Play/ }).click();
+  await expect(
+    page.getByRole("group", { name: "Answers" }).getByRole("button").first(),
+  ).toBeEnabled();
+}
+
+for (const exercise of ["intervals", "degrees"] as const) {
+  test(`${exercise}: an answer given with Enter stays in view as the keyboard comes (#29)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await playQuestion(page, exercise, 20);
+    // The last answer, reached with the keyboard, then Enter.
+    const last = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button")
+      .last();
+    await last.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(last).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(find.result(page)).toBeVisible();
+    await expect(find.keyboard(page)).toBeVisible();
+    await expect(last).toBeFocused();
+    // Once the bar has grown, the answer is above it.
+    await expect(async () => {
+      const box = await last.boundingBox();
+      const barTop = (await find.actionBar(page).boundingBox())?.y ?? NaN;
+      expect((box?.y ?? NaN) + (box?.height ?? NaN)).toBeLessThanOrEqual(
+        barTop + 1,
+      );
+      expect(box?.y).toBeGreaterThanOrEqual(-1);
+    }).toPass({ timeout: 2_000 });
+  });
+
+  test(`${exercise}: on a phone on its side, the bar stays in the page (#29)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 760, height: 360 });
+    await answerWrongly(page, exercise, 20);
+    const bar = find.actionBar(page);
+    // Not at the bottom of the screen, where it would cover almost all of
+    // it.
+    expect(
+      await bar.evaluate((element) => getComputedStyle(element).position),
+    ).toBe("static");
+    // The keyboard and its buttons fit on the screen together: all of
+    // them, but for a fraction of a pixel, as the page scrolls by whole
+    // ones.
+    await find
+      .keyboard(page)
+      .evaluate((element) => element.scrollIntoView({ block: "start" }));
+    await expect(find.keyboard(page)).toBeInViewport({ ratio: 0.99 });
+    await expect(bar.getByRole("button").first()).toBeInViewport({ ratio: 1 });
+    // Every answer, reached with Tab, is on the screen and clear of the
+    // bar.
+    const answers = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button");
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.scrollTo(0, 0);
+    });
+    await answers.first().focus();
+    for (let i = 0; i < (await answers.count()); i++) {
+      if (i > 0) await page.keyboard.press("Tab");
+      const focused = page.locator(":focus");
+      await expect(focused).toBeInViewport({ ratio: 1 });
+      const box = await focused.boundingBox();
+      const barTop = (await bar.boundingBox())?.y ?? NaN;
+      expect((box?.y ?? NaN) + (box?.height ?? NaN)).toBeLessThanOrEqual(
+        barTop + 1,
+      );
+    }
+  });
+}
