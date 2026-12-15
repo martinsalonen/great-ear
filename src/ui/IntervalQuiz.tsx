@@ -631,7 +631,12 @@ export function IntervalQuiz() {
       const end = Math.max(...parts.map((part) => part.end));
       playingTimers.current = [
         ...later,
-        window.setTimeout(() => setPlaying(null), end * 1000),
+        window.setTimeout(() => {
+          setPlaying(null);
+          // Back to the keys at rest, also if the last cue never ran: Tone.js
+          // drops one that comes over 0.25 s late, as in a background tab.
+          setShown(null);
+        }, end * 1000),
       ];
     } catch {
       setStatus("error");

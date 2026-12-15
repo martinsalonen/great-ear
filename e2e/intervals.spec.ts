@@ -2200,6 +2200,33 @@ test.describe("the keyboard (#22)", () => {
     await expect(find.keyboard(page).locator(".mark")).toHaveCount(1);
   });
 
+  test("goes back to the interval asked if the last cue never runs", async ({
+    page,
+  }) => {
+    await page.goto("/#/intervals");
+    const nowPlaying = page.getByText(/^Playing: /);
+    await page.getByRole("radio", { name: "Descending" }).check();
+    await page.getByRole("button", { name: "Play" }).click();
+    await page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button")
+      .first()
+      .click();
+    const asked = keyNames(await resultNotes(page));
+    await expect.poll(() => litNames(page)).toEqual(asked);
+
+    // Replay lights the top key first. Then the page stops drawing, as a
+    // background tab may, and the cues after it never run.
+    await page.getByRole("button", { name: "Replay" }).click();
+    await expect(find.litKeyNames(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      window.requestAnimationFrame = () => 0;
+    });
+    await expect(nowPlaying).toBeVisible();
+    await expect(nowPlaying).toBeHidden({ timeout: 5_000 });
+    await expect.poll(() => litNames(page)).toEqual(asked);
+  });
+
   test("Next during Compare brings back none of its keys", async ({ page }) => {
     await page.goto("/#/intervals");
     await answerWrongly(page);
