@@ -575,7 +575,7 @@ button.tonal:not(:disabled):active {
   width: 100%;
   max-width: 28rem;
   height: auto;
-  margin: 1rem auto 0;
+  margin: 0 auto;
 }
 
 .keyboard .white rect {
@@ -593,6 +593,14 @@ button.tonal:not(:disabled):active {
   stroke: var(--primary);
 }
 
+/* A black key's area, wider than it's drawn: never seen, so never over
+   the key's name or dot. After the other rules for a key's rectangles,
+   and more specific than them, which would paint it. */
+.keyboard .black rect.hit {
+  fill: transparent;
+  stroke: none;
+}
+
 .keyboard text {
   font-size: 9px;
   font-weight: 700;
@@ -605,6 +613,10 @@ button.tonal:not(:disabled):active {
 }
 
 .keyboard .mark {
+  /* Not the answers' ✓ and ✗ (.mark above), placed and moved up by half
+     their height: that moved a dot off its key (#29). */
+  position: static;
+  transform: none;
   fill: var(--primary);
 }
 
@@ -1713,8 +1725,38 @@ footer p {
   padding-bottom: 0.4rem;
 }
 
-.degree-page .keyboard {
-  margin-top: 0.5rem;
+/* The keyboard and its "Playing" line, in the button bar after an answer
+   (#29), so they're in view next to Replay and Compare. */
+.bar-keyboard .now-playing,
+.keyboard-room .now-playing {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  /* Two lines, the longest it says, "Playing: Perfect 5th (D♭4 ↑ A♭4),
+     your choice", on a phone with larger text: so the bar doesn't change
+     height, nor the keys move, as it changes. */
+  min-height: 2.6em;
+  text-align: center;
+}
+
+/* What the browser scrolls into view on the page, such as an answer
+   reached with Tab, stops above the button bar, not under it (#29,
+   barRoom.ts). Not the bar's own buttons: they're always in view, and room
+   kept for the bar would scroll the page each time one is pressed. */
+.quiz-page :where(button, a, input, select, summary):not(.action-bar *) {
+  scroll-margin-bottom: var(--bar-height, 0px);
+}
+
+/* The keyboard's room before it's shown: as tall as the keyboard and its
+   line in the bar, with the bar's gap below them. */
+.keyboard-room {
+  margin-bottom: 0.5rem;
+}
+
+.keyboard-shape {
+  width: 100%;
+  max-width: 28rem;
+  margin: 0 auto;
 }
 
 /* Every button in one bar, at the bottom of the screen while the exercise
@@ -1732,6 +1774,21 @@ footer p {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
   background: var(--bg);
+}
+
+/* On a screen too short for it, such as a phone on its side, a bar that
+   the keyboard joins (Intervals, Scale degrees) stays in the page, below
+   the answers, rather than at the bottom of the screen, where it would
+   cover almost all of it (#29). The keyboard is then just above its
+   buttons, as before. Other bars, smaller, stay at the bottom. */
+@media (max-height: 480px) {
+  .action-bar.keyboard-bar {
+    position: static;
+  }
+
+  .quiz-page :where(button, a, input, select, summary):not(.action-bar *) {
+    scroll-margin-bottom: 0;
+  }
 }
 
 /* On a phone with the settings open, the bar rests in its place on the

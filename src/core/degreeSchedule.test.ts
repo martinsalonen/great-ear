@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Note } from "tonal";
 import {
   PEDAL,
+  answeredNotes,
   CHORD_SPACING,
   CHORD_VELOCITY,
   LAST_CHORD_DURATION,
@@ -619,5 +620,26 @@ describe("comparisons in the low octave", () => {
     const played = comparisonPlayback(question, 1);
     expect(played.events[0]?.note).toBe("C2");
     expect(played.events.at(-1)?.note).toBe("C3");
+  });
+});
+
+describe("answeredNotes (#29)", () => {
+  it("has the path, and every degree tapped or compared on the answer", () => {
+    // Heard ti (B4) in C major: its path B4 C5, and each degree from C4 to
+    // B4 with its path, so C4 up to C5, the white keys only.
+    expect(answeredNotes(question)).toEqual([60, 62, 64, 65, 67, 69, 71, 72]);
+  });
+
+  it("covers what Compare and the right answer's reply play", () => {
+    const notes = new Set(answeredNotes(question));
+    for (const chosen of SCALE_DEGREES.major) {
+      for (const { midi } of comparisonPlayback(question, chosen).shown) {
+        expect(notes).toContain(midi);
+      }
+    }
+    for (const { midi } of rightAnswerPlayback("C", question.place, true)
+      .shown) {
+      expect(notes).toContain(midi);
+    }
   });
 });

@@ -82,8 +82,8 @@ import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
-import { Keyboard, type LitKey } from "./Keyboard";
-import { octaveStart } from "./keyboardLayout";
+import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
+import { useScrollRoomForBar } from "./barRoom";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -561,6 +561,9 @@ export function IntervalQuiz() {
   // An older playback's cues can't light a key once a newer one starts,
   // even while the newer one waits for the piano (#169).
   const latestOnly = useRef(latestCues());
+  // The button bar: answers scrolled into view stop above it (#29).
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollRoomForBar(bar);
   // The settings stay open or folded as they were left. Until then they
   // start folded on a first visit, so a beginner sees the question first,
   // and otherwise open on a wide screen.
@@ -834,12 +837,12 @@ export function IntervalQuiz() {
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
   const from = displayNote(question.root);
-  // The keyboard (#22): dark until an answer, then the interval's two notes
-  // by name, with a dot on the root that every interval played from now
-  // on shares. As they play, the notes sounding instead.
+  // The keyboard (#22), there only once answered (#29): the interval's two
+  // notes by name, with a dot on the root that every interval played from
+  // now on shares. As they play, the notes sounding instead.
   const questionNotes: KeyNote[] = questionEvents(question);
   const rootKey = Math.min(...questionNotes.map(({ midi }) => midi));
-  const litKeys = lastResult ? (shown ?? questionNotes).map(litKey) : [];
+  const litKeys = (shown ?? questionNotes).map(litKey);
 
   // What just changed, for `News`.
   const news = [
@@ -1105,24 +1108,27 @@ export function IntervalQuiz() {
         </p>
       )}
 
-      <Keyboard
-        low={octaveStart(rootKey)}
-        lit={litKeys}
-        marked={lastResult ? [rootKey] : []}
-      />
-      {/* Always there, so the page doesn't jump as sounds start and end. It
-          says in words which interval the keys show, your choice or the one
-          asked, so that doesn't rest on the keys alone. */}
-      <p role="status" className="now-playing">
-        {lastResult &&
-          playing &&
-          `Playing: ${playingText(playing, question, lastResult.chosen)}`}
-      </p>
-
       {/* The buttons in a bar that stays at the bottom of the screen while
           the exercise is in view. Compare and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
-      <div className="action-bar">
+      {!lastResult && <KeyboardRoom />}
+      <div className="action-bar keyboard-bar" ref={bar}>
+        {lastResult && (
+          // After an answer the keyboard joins the bar, as Compare and Next
+          // do, so it's in view next to Replay and Compare (#29). It starts
+          // on the root, the lowest note any interval played from it has.
+          <div className="bar-keyboard">
+            <Keyboard low={rootKey} lit={litKeys} marked={[rootKey]} />
+            {/* It says in words which interval the keys show, your choice
+                or the one asked, so that doesn't rest on the keys alone.
+                Always there with the keyboard, so the bar doesn't change
+                height as sounds start and end. */}
+            <p role="status" className="now-playing">
+              {playing &&
+                `Playing: ${playingText(playing, question, lastResult.chosen)}`}
+            </p>
+          </div>
+        )}
         <div className="controls action-row">
           <button
             type="button"

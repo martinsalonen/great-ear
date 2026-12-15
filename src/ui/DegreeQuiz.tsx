@@ -35,6 +35,7 @@ import {
   type DegreeStepProgress,
 } from "../core/degreeProgress";
 import {
+  answeredNotes,
   comparisonPlayback,
   hearPlayback,
   introPlayback,
@@ -54,7 +55,6 @@ import {
   degreeLabel,
   displayNote,
   keyName as nameKey,
-  keyRange,
   midiOf,
   placeNote,
   resolution,
@@ -79,7 +79,8 @@ import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
 import { DegreeTiles } from "./DegreeTiles";
-import { Keyboard, type LitKey } from "./Keyboard";
+import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
+import { useScrollRoomForBar } from "./barRoom";
 import { askedDegree, degreeShortcutFor } from "./shortcuts";
 import {
   DEGREES_KEY,
@@ -239,8 +240,18 @@ export function DegreeQuiz() {
   // an answer, so it never gives one away.
   const [sounding, setSounding] = useState<Degree | null>(null);
   const endTimer = useRef<number | null>(null);
+  // A new degree's introduction, and the keyboard's lowest note for it:
+  // the keyboard shows for it too, until the question it comes before is
+  // played (#29).
+  const [intro, setIntro] = useState<{
+    question: DegreeQuizState["question"];
+    low: number;
+  } | null>(null);
   // An older playback's cues can't light a key once a newer one starts.
   const latestOnly = useRef(latestCues());
+  // The button bar: answers scrolled into view stop above it (#29).
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollRoomForBar(bar);
   const [settingsOpen, setSettingsOpen] = useState(() => {
     const remembered = loadPreference(SETTINGS_OPEN);
     return typeof remembered === "boolean" ? remembered : wideScreen();
@@ -285,6 +296,7 @@ export function DegreeQuiz() {
       if (markHeard) {
         setHeard(true);
         setStarted(true);
+        setIntro(null);
       }
       const end = Math.max(...events.map((e) => e.time + e.duration));
       // The settings wait until the sound is over. What's shown clears on
@@ -399,8 +411,13 @@ export function DegreeQuiz() {
    * answers still wait for Play question.
    */
   function introduce(state: DegreeQuizState, added: Degree) {
+    const playback = introPlayback(state.question, added);
+    setIntro({
+      question: state.question,
+      low: Math.min(...playback.shown.map((note) => note.midi)),
+    });
     playShown(
-      introPlayback(state.question, added),
+      playback,
       () => added,
       () => null,
       false,
@@ -501,10 +518,15 @@ export function DegreeQuiz() {
     };
   }, []);
 
-  // Before an answer the keyboard shows the same keys whatever the key, so
-  // where it starts can't give the key away; after it, the question's key.
+  // The keyboard shows only after an answer, from the lowest note the
+  // question's path, or any degree tapped or compared, can play, so it
+  // never moves while they play; or for a new degree's introduction (#29).
+  // Before an answer there's nothing on it to give the key away.
   const register = question.register ?? "middle";
-  const low = keyRange(lastResult ? tonic : "C", register).low;
+  const introduced = intro?.question === question ? intro : null;
+  const low = lastResult
+    ? Math.min(...answeredNotes(question))
+    : introduced?.low;
   // Once answered, every do gets a dot: where each path ends.
   const tonics = lastResult
     ? ([-1, 0, 1] as const).map(
@@ -849,11 +871,6 @@ export function DegreeQuiz() {
         </p>
       )}
 
-      <Keyboard low={low} lit={lit} marked={tonics} />
-      {/* Always there, so the page doesn't jump as sounds start and end. */}
-      <p role="status" className="now-playing">
-        {playingText}
-      </p>
       {lastResult && (
         // Only for screen readers, which don't get the play icons that show
         // the same on the degrees.
@@ -862,7 +879,20 @@ export function DegreeQuiz() {
 
       {/* Every button in one bar, which stays at the bottom of the screen
           while the exercise is in view, where a thumb reaches it. */}
-      <div className="action-bar">
+      {low === undefined && <KeyboardRoom />}
+      <div className="action-bar keyboard-bar" ref={bar}>
+        {low !== undefined && (
+          // The keyboard joins the bar, as the buttons after an answer do,
+          // so it's in view next to Replay and Compare (#29).
+          <div className="bar-keyboard">
+            <Keyboard low={low} lit={lit} marked={tonics} />
+            {/* Always there with the keyboard, so the bar doesn't change
+                height as sounds start and end. */}
+            <p role="status" className="now-playing">
+              {playingText}
+            </p>
+          </div>
+        )}
         {/* Both are always there, so nothing moves after an answer. */}
         <div className="controls pair">
           <button

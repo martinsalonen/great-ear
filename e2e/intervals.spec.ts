@@ -2022,22 +2022,21 @@ test.describe("the keyboard (#22)", () => {
   }
 
   /**
-   * Records which keys are lit each time the keyboard changes, as MIDI
-   * numbers, lowest first; `litLog` reads the record.
+   * Records which keys are lit each time the page changes, as MIDI
+   * numbers, lowest first; `litLog` reads the record. It watches the page,
+   * not the keyboard, as the keyboard comes and goes with the answer (#29).
    */
   async function watchLit(page: Page): Promise<void> {
     await page.evaluate(() => {
       const log: number[][] = [];
       (window as unknown as { litLog: number[][] }).litLog = log;
-      const keyboard = document.querySelector(".keyboard");
-      if (!keyboard) throw new Error("no keyboard");
       new MutationObserver(() => {
         log.push(
-          [...keyboard.querySelectorAll<SVGGElement>(".lit")]
+          [...document.querySelectorAll<SVGGElement>(".keyboard .lit")]
             .map((key) => Number(key.dataset.midi))
             .sort((a, b) => a - b),
         );
-      }).observe(keyboard, {
+      }).observe(document.body, {
         subtree: true,
         childList: true,
         attributes: true,
@@ -2082,10 +2081,9 @@ test.describe("the keyboard (#22)", () => {
   }) => {
     await page.goto("/#/intervals");
     const keyboard = find.keyboard(page);
-    const firstKey = keyboard.locator("[data-midi]").first();
-    const start = await firstKey.getAttribute("data-midi");
-    await expect(keyboard.locator(".lit")).toHaveCount(0);
-    await expect(keyboard.locator(".mark")).toHaveCount(0);
+    // No keyboard at all before an answer, so nothing on it, its place
+    // included, can give the answer away (#29).
+    await expect(keyboard).toHaveCount(0);
 
     // Play and Replay light nothing before an answer, and the settings
     // come back once the sound is over.
@@ -2099,9 +2097,11 @@ test.describe("the keyboard (#22)", () => {
         .first(),
     ).toBeEnabled({ timeout: 5_000 });
     expect((await litLog(page)).flat()).toEqual([]);
+    await expect(keyboard).toHaveCount(0);
 
     // After an answer, right or wrong: both notes by name, a dot on the
-    // root, and the keyboard where it was, starting on the root's C.
+    // root, and the keyboard starting on the root, or the white key just
+    // below a black one (#29).
     await page
       .getByRole("group", { name: "Answers" })
       .getByRole("button")
@@ -2114,8 +2114,12 @@ test.describe("the keyboard (#22)", () => {
     const root = Number(await marks.getAttribute("data-midi"));
     const lit = (await litLog(page)).at(-1) ?? [];
     expect(root).toBe(Math.min(...lit));
-    expect(await firstKey.getAttribute("data-midi")).toBe(start);
-    expect(Number(start)).toBe(root - (root % 12));
+    const start = await keyboard
+      .locator("[data-midi]")
+      .first()
+      .getAttribute("data-midi");
+    const black = [1, 3, 6, 8, 10].includes(root % 12);
+    expect(Number(start)).toBe(black ? root - 1 : root);
   });
 
   test("answering while the question sounds shows both notes at once", async ({
