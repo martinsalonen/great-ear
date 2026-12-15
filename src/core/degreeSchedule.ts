@@ -3,7 +3,6 @@ import {
   DEGREE_INFO,
   keyNote,
   midiOf,
-  nearestPlace,
   placeNote,
   questionPlace,
   resolution,
@@ -245,8 +244,8 @@ export function resolutionPlayback(
  * After an answer, a degree tried on its answer (#179): the degree asked
  * from the note itself, and any other in the same octave of the key as it,
  * from do up to ti, then each one's path to do. So every degree tried
- * starts in one octave, as on the keyboard of a key. (A comparison plays
- * the choice where it's nearest the note instead: `comparisonPlayback`.)
+ * starts in one octave, as on the keyboard of a key. A comparison plays
+ * the choice the same way (#32).
  */
 export function hearPlayback(
   question: Pick<DegreeQuestion, "tonic" | "place" | "scale">,
@@ -290,12 +289,12 @@ export function rightAnswerPlayback(
 }
 
 /**
- * After a wrong answer: the path to do of the degree chosen (from where
- * it's nearest the note asked), a pause, then the path of the note asked,
- * so the two can be heard side by side and it ends on the right answer, as
- * the interval exercise's comparison does. No chords: the key is already
- * set, and the paths themselves end on do. `chosenSteps` says how many of
- * the notes shown are the choice's.
+ * After a wrong answer: the path to do of the degree chosen, played just as
+ * tapping it after the answer plays it (`hearPlayback`, #32), a pause, then
+ * the path of the note asked, so the two can be heard side by side and it
+ * ends on the right answer, as the interval exercise's comparison does. No
+ * chords: the key is already set, and the paths themselves end on do.
+ * `chosenSteps` says how many of the notes shown are the choice's.
  */
 export function comparisonPlayback(
   question: DegreeQuestion,
@@ -303,13 +302,7 @@ export function comparisonPlayback(
 ): Playback & { chosenSteps: number } {
   const { tonic } = question;
   const scale = question.scale ?? "major";
-  const chosenPlace = nearestPlace(
-    tonic,
-    chosen,
-    midiOf(question.note),
-    question.register,
-  );
-  const first = steps(tonic, resolution(chosenPlace, scale), 0);
+  const first = hearPlayback(question, chosen, scale);
   const end = Math.max(...first.events.map((e) => e.time + e.duration));
   const second = steps(
     tonic,

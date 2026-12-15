@@ -322,8 +322,8 @@ export interface Place {
 /**
  * Every note of a major key's two octaves around the tonic: each degree
  * in the octave below it and the octave from it up. A question asks one
- * of them, in the question octave (`questionPlace`); a degree chosen to
- * compare plays wherever it's nearest.
+ * of them, in the question octave (`questionPlace`); a degree tapped or
+ * compared after an answer plays in the same octave of the key as it.
  */
 export const PLACES: readonly Place[] = ([-1, 0] as const).flatMap((octave) =>
   DEGREES.map((degree) => ({ degree, octave })),
@@ -532,31 +532,6 @@ export function resolution(
     ...above.map((d) => ({ degree: d, octave })),
     { degree: 1, octave: (octave + 1) as Octave },
   ];
-}
-
-/**
- * The place of a degree nearest to a note: where a degree you chose is
- * played, to compare it with the note asked, so the difference between
- * them is as small as it really is. Hearing ti (B4) and choosing do
- * compares it with C5, a semitone away. Any octave whose note stays within
- * the key's range will do, the do above included. On a tie, the lower one.
- */
-export function nearestPlace(
-  tonic: string,
-  degree: Degree,
-  midi: number,
-  register: Register = "middle",
-): Place {
-  const { low, high } = keyRange(tonic, register);
-  const shift = REGISTER_SHIFT[register];
-  const places = ([-1, 0, 1] as const)
-    .map((octave) => shifted({ degree, octave }, shift))
-    .filter((p) => {
-      const note = midiOf(placeNote(tonic, p));
-      return note >= low && note <= high;
-    });
-  const distance = (p: Place) => Math.abs(midiOf(placeNote(tonic, p)) - midi);
-  return places.reduce((best, p) => (distance(p) < distance(best) ? p : best));
 }
 
 /**
