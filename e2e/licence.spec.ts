@@ -24,9 +24,11 @@ test("gives the notice of every bundled library", async ({ request }) => {
   expect(response.status()).toBe(200);
   const sections = (await response.text()).split(/^## /m).slice(1);
   const names = sections.map((section) => section.split(" - ")[0]);
-  expect(names).toEqual(
-    expect.arrayContaining(["react", "react-dom", "tonal", "tone"]),
-  );
+  expect(names).toEqual(expect.arrayContaining(["react", "react-dom", "tone"]));
+  // Tonal ships as many @tonaljs/* packages. Since 6.19 it marks itself free
+  // of side effects, so only the packages the app uses are bundled and listed,
+  // not the "tonal" package that re-exports them.
+  expect(names.some((name) => name?.startsWith("@tonaljs/"))).toBe(true);
 
   const notices = readFileSync("THIRD-PARTY-NOTICES.md", "utf8");
   const missing = sections
