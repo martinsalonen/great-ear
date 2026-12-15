@@ -17,7 +17,6 @@ import {
   keyRange,
   keyTonic,
   midiOf,
-  nearestPlace,
   otherTonic,
   placeNote,
   QUESTION_HIGH,
@@ -253,33 +252,6 @@ describe("resolution", () => {
         }
       }
     }
-  });
-});
-
-describe("nearestPlace", () => {
-  it("can play a chosen do in the octave above, a semitone from ti", () => {
-    expect(nearestPlace("C", 1, midiOf("B4"))).toEqual({
-      degree: 1,
-      octave: 1,
-    });
-  });
-
-  it("plays a chosen degree where it's nearest the note asked", () => {
-    // In C: ti asked as B3 (below); do chosen is C4, not C5.
-    expect(nearestPlace("C", 1, midiOf("B3"))).toEqual({
-      degree: 1,
-      octave: 0,
-    });
-    // la asked as A4; so chosen is G4, not G3.
-    expect(nearestPlace("C", 5, midiOf("A4"))).toEqual({
-      degree: 5,
-      octave: 0,
-    });
-    // re has one place only.
-    expect(nearestPlace("C", 2, midiOf("B4"))).toEqual({
-      degree: 2,
-      octave: 0,
-    });
   });
 });
 
@@ -608,12 +580,6 @@ describe("questions in the low and high octaves", () => {
       placeNote("B", p),
     );
     expect(high).toEqual(["F#5", "G#5", "A#5", "B5"]);
-  });
-
-  it("compare a chosen degree in the question's octave", () => {
-    const asked = midiOf(placeNote("C", questionPlace("C", 7, "low")));
-    const place = nearestPlace("C", 1, asked, "low");
-    expect(placeNote("C", place)).toBe("C3");
   });
 
   it("carry their octave", () => {

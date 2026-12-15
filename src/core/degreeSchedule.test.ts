@@ -245,9 +245,10 @@ describe("rightAnswerPlayback", () => {
 
 describe("comparisonPlayback", () => {
   it("plays the path of the degree chosen, then of the note heard", () => {
-    // Heard ti (B4), chose do: do is played where it's nearest, C5.
+    // Heard ti (B4), chose do: do is played as tapping it plays it, in
+    // B4's octave of the key, C4 (#32).
     const { events, shown, chosenSteps } = comparisonPlayback(question, 1);
-    expect(events.map((e) => e.note)).toEqual(["C5", "B4", "C5"]);
+    expect(events.map((e) => e.note)).toEqual(["C4", "B4", "C5"]);
     expect(shown.map((s) => shownName(s))).toEqual(["do", "ti", "do"]);
     expect(chosenSteps).toBe(1);
     // Side by side, with a pause between them.
@@ -271,6 +272,37 @@ describe("comparisonPlayback", () => {
       "do",
     ]);
     expect(chosenSteps).toBe(3);
+  });
+
+  it("plays the choice just as tapping it does, in every group (#32)", () => {
+    for (const scale of DEGREE_SCALES) {
+      for (const register of REGISTERS) {
+        for (const asked of SCALE_DEGREES[scale]) {
+          const place = questionPlace("Db", asked, register);
+          const heard: DegreeQuestion = {
+            tonic: "Db",
+            place,
+            note: placeNote("Db", place),
+            voicing: 0,
+            scale,
+            register,
+          };
+          for (const chosen of SCALE_DEGREES[scale]) {
+            if (chosen === asked) continue;
+            const tapped = hearPlayback(heard, chosen);
+            const { events, shown, chosenSteps } = comparisonPlayback(
+              heard,
+              chosen,
+            );
+            expect(chosenSteps).toBe(tapped.shown.length);
+            expect(events.slice(0, tapped.events.length)).toEqual(
+              tapped.events,
+            );
+            expect(shown.slice(0, chosenSteps)).toEqual(tapped.shown);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -574,7 +606,7 @@ describe("hearPlayback (#179)", () => {
 });
 
 describe("comparisons in the low octave", () => {
-  it("play the chosen degree near the note asked", () => {
+  it("play the chosen degree in the low octave, as tapping it does (#32)", () => {
     const question: DegreeQuestion = {
       tonic: "C",
       place: { degree: 7, octave: -2 },
@@ -582,8 +614,10 @@ describe("comparisons in the low octave", () => {
       voicing: 0,
       register: "low",
     };
+    // Heard ti (B2), chose do: do in B2's octave of the key, C2, then ti
+    // up to its do, C3.
     const played = comparisonPlayback(question, 1);
-    expect(played.events[0]?.note).toBe("C3");
+    expect(played.events[0]?.note).toBe("C2");
     expect(played.events.at(-1)?.note).toBe("C3");
   });
 });
