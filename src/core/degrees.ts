@@ -208,7 +208,7 @@ export const MIN_DEGREES = 2;
 /** The major-key spelling of a tonic's piano key: "Db" for "C#". */
 export function majorSpelling(tonic: string): Tonic {
   const chroma = Note.chroma(tonic);
-  const found = TONICS.find((t) => Note.chroma(t) === chroma);
+  const found = chroma === undefined ? undefined : TONICS[chroma];
   if (found === undefined) throw new RangeError(`not a tonic: ${tonic}`);
   return found;
 }
@@ -225,7 +225,7 @@ function accidentals(notes: readonly string[]): {
   doubles: number;
   all: number;
 } {
-  const acc = notes.map((n) => Note.get(n).acc);
+  const acc = notes.map(Note.accidentals);
   return {
     doubles: acc.filter((a) => a.length > 1).length,
     all: acc.reduce((sum, a) => sum + a.length, 0),
@@ -242,26 +242,13 @@ function accidentals(notes: readonly string[]): {
  */
 export function keyTonic(tonic: string, scale: DegreeScale): string {
   const major = majorSpelling(tonic);
+  // Natural keys already have their only simple spelling.
+  if (!Note.accidentals(major)) return major;
   const other = Note.enharmonic(major);
-  const names = [major, other].filter(
-    (name, index, all) =>
-      /^[A-G][#b]?$/.test(name) &&
-      !["Cb", "Fb", "E#", "B#"].includes(name) &&
-      all.indexOf(name) === index,
-  );
-  const score = (name: string) => {
-    const { doubles, all } = accidentals(scaleNotes(name, scale));
-    return [doubles, all, name === major ? 0 : 1];
-  };
-  return names.reduce((best, name) => {
-    const [a, b] = [score(name), score(best)];
-    for (let i = 0; i < a.length; i++) {
-      if ((a[i] ?? 0) !== (b[i] ?? 0)) {
-        return (a[i] ?? 0) < (b[i] ?? 0) ? name : best;
-      }
-    }
-    return best;
-  });
+  const a = accidentals(scaleNotes(major, scale));
+  const b = accidentals(scaleNotes(other, scale));
+  if (a.doubles !== b.doubles) return a.doubles < b.doubles ? major : other;
+  return a.all <= b.all ? major : other;
 }
 
 /** "A dorian", "C♯ minor": a key's name, as the page shows it. */

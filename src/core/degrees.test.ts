@@ -17,6 +17,7 @@ import {
   keyNote,
   keyRange,
   keyTonic,
+  majorSpelling,
   midiOf,
   otherTonic,
   placeNote,
@@ -319,6 +320,15 @@ describe("SCALE_DEGREES", () => {
       "minor-pentatonic",
       "blues",
     ]);
+  });
+});
+
+describe("majorSpelling", () => {
+  it("finds the usual name across octave boundaries and rejects invalid notes", () => {
+    expect(majorSpelling("B#")).toBe("C");
+    expect(majorSpelling("Cb")).toBe("B");
+    expect(majorSpelling("Gb")).toBe("F#");
+    expect(() => majorSpelling("H")).toThrow(RangeError);
   });
 });
 

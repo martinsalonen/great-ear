@@ -117,7 +117,7 @@ export const INTERVALS = SCALE_INTERVALS.major;
 export const MINOR_INTERVALS = SCALE_INTERVALS.minor;
 
 /**
- * The 12 notes a question can start from, spelled as notes usually are:
+ * The 12 starting notes in pitch-class order, indexed by Note.chroma:
  * D♭ and E♭ rather than C♯ and D♯.
  */
 export const TONICS = [
