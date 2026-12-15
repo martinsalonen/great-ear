@@ -565,8 +565,9 @@ button.tonal:not(:disabled):active {
   white-space: nowrap;
 }
 
-/* The scale-degree exercise's keyboard (#153): a picture of what sounds.
-   A lit key is filled and carries its degree's name, so it doesn't rely on
+/* The keyboard of the scale-degree (#153) and interval (#22) exercises: a
+   picture of what sounds. A lit key is filled and carries a name, a degree
+   or a note, so it doesn't rely on
    colour alone. Its height is fixed by its width, so lighting keys never
    moves anything. */
 .keyboard {

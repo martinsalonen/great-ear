@@ -43,9 +43,11 @@ import {
 } from "../core/quiz";
 import {
   comparison,
+  keySteps,
   questionEvents,
   sequenceEvents,
-  type Part,
+  type KeyNote,
+  type NoteEvent,
   type Playback,
 } from "../core/schedule";
 import { accuracy } from "../core/stats";
@@ -76,8 +78,12 @@ import {
   type StepProgress,
   type Track,
 } from "../core/progress";
+import { latestCues } from "../audio/cues";
+import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { Keyboard, type LitKey } from "./Keyboard";
+import { octaveStart } from "./keyboardLayout";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -487,22 +493,25 @@ function PlayIcon() {
 }
 
 /**
- * Plays the intervals one after another and returns when each starts and
- * ends, in seconds. Returns null without playing if `left` was aborted
- * while the piano loaded.
+ * Plays the events, running the cues as their notes sound. Returns false
+ * without playing if `left` was aborted while the piano loaded.
  */
 async function playIntervals(
-  questions: readonly IntervalQuestion[],
-  playback: Playback,
+  events: NoteEvent[],
+  cues: readonly Cue[],
   left: AbortSignal,
-): Promise<Part[] | null> {
+): Promise<boolean> {
   const { loadPiano } = await audioModule();
   const piano = await loadPiano();
   // The first load can take a while; by then the quiz may be gone.
-  if (left.aborted) return null;
-  const { events, parts } = sequenceEvents(questions, undefined, playback);
-  piano.play(events);
-  return parts;
+  if (left.aborted) return false;
+  piano.play(events, cues);
+  return true;
+}
+
+/** A key lit with its note's name, without the octave: "E♭". */
+function litKey({ note, midi }: KeyNote): LitKey {
+  return { midi, label: displayNote(note.replace(/-?\d+$/, "")) };
 }
 
 /** Cancels the timers and empties the list. */
@@ -546,6 +555,12 @@ export function IntervalQuiz() {
   // When the "Playing" line changes: to the next interval of a comparison,
   // and to nothing at the end.
   const playingTimers = useRef<number[]>([]);
+  // The keys lit while an answered question's notes play, or null for the
+  // keys shown at rest (#22).
+  const [shown, setShown] = useState<KeyNote[] | null>(null);
+  // An older playback's cues can't light a key once a newer one starts,
+  // even while the newer one waits for the piano (#169).
+  const latestOnly = useRef(latestCues());
   // The settings stay open or folded as they were left. Until then they
   // start folded on a first visit, so a beginner sees the question first,
   // and otherwise open on a wide screen.
@@ -575,22 +590,33 @@ export function IntervalQuiz() {
     };
   }, []);
 
-  /** Plays one interval, or several one after another. */
+  /**
+   * Plays one interval, or several one after another. `reveal` says whether
+   * the keyboard may show the notes: only once the question is answered.
+   * The caller says so, as it knows: `answer` and `next` change the quiz
+   * just before playing, and this render's `lastResult` is the old one.
+   */
   async function play(
     questions: readonly IntervalQuestion[],
     playback: Playback = "interval",
+    reveal = false,
   ) {
     // An earlier playback's timers mustn't change this one while it loads.
     clearTimers(playingTimers);
+    const { events, parts } = sequenceEvents(questions, undefined, playback);
+    // A landing note plays under both notes, already shown at rest.
+    const steps = reveal && playback === "interval" ? keySteps(parts) : [];
+    // Now, not after the wait for the piano: from here on, every earlier
+    // playback's cues do nothing, answered or not.
+    const cues = latestOnly.current.latest(
+      steps.map(({ time, notes }) => ({ time, run: () => setShown(notes) })),
+    );
+    setShown(null);
     if (status !== "ready") setStatus("loading");
     setPlaying(questions[0] ?? null);
     try {
-      const parts = await playIntervals(
-        questions,
-        playback,
-        left.current.signal,
-      );
-      if (parts === null) return;
+      const played = await playIntervals(events, cues, left.current.signal);
+      if (!played) return;
       setStatus("ready");
       setHeard(true);
       // These are the instructions from when it was played. So when Next
@@ -671,9 +697,11 @@ export function IntervalQuiz() {
    * same direction, to compare with the one asked.
    */
   function hear(interval: IntervalName) {
-    void play([
-      intervalQuestion(question.root, interval, question.direction, true),
-    ]);
+    void play(
+      [intervalQuestion(question.root, interval, question.direction, true)],
+      "interval",
+      true,
+    );
   }
 
   /**
@@ -681,7 +709,7 @@ export function IntervalQuiz() {
    * both from the same note.
    */
   function compare(chosen: IntervalName) {
-    void play(comparison(question, chosen));
+    void play(comparison(question, chosen), "interval", true);
   }
 
   /**
@@ -691,14 +719,19 @@ export function IntervalQuiz() {
   function answer(interval: IntervalName) {
     const state = answerQuestion(quiz, interval);
     setQuiz(state);
-    if (state.lastResult?.correct) void play([question], "landing");
+    if (state.lastResult?.correct) void play([question], "landing", true);
   }
 
   function next() {
     const state = nextQuestion(quiz);
     setQuiz(state);
     setHeard(false);
-    void play([state.question]);
+    void play([state.question], "interval", false);
+  }
+
+  /** Play, then Replay: the notes show on the keyboard once answered. */
+  function replay() {
+    void play([quiz.question], "interval", quiz.lastResult !== null);
   }
 
   const { sound, mode, key, scale, chosen, rotation, autoChange } = quiz;
@@ -737,7 +770,7 @@ export function IntervalQuiz() {
         break;
       }
       case "play":
-        void play([question]);
+        replay();
         break;
       case "next":
         // Before an answer there's no next question; the key still does
@@ -796,6 +829,12 @@ export function IntervalQuiz() {
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
   const from = displayNote(question.root);
+  // The keyboard (#22): dark until an answer, then the interval's two notes
+  // by name, with a dot on the root that every interval played from now
+  // on shares. As they play, the notes sounding instead.
+  const questionNotes: KeyNote[] = questionEvents(question);
+  const rootKey = Math.min(...questionNotes.map(({ midi }) => midi));
+  const litKeys = lastResult ? (shown ?? questionNotes).map(litKey) : [];
 
   // What just changed, for `News`.
   const news = [
@@ -1045,27 +1084,35 @@ export function IntervalQuiz() {
       )}
 
       {lastResult && (
-        <>
-          {/* Only for screen readers, which don't get what shows the same on
-              the answers: the play icons, and the outline on the interval
-              sounding. */}
-          <p className="visually-hidden">
-            Tap an interval to hear it{" "}
+        // Only for screen readers, which don't get what shows the same on
+        // the answers: the play icons, and the outline on the interval
+        // sounding.
+        <p className="visually-hidden">
+          Tap an interval to hear it{" "}
+          {
             {
-              {
-                ascending: "up from",
-                descending: "down to",
-                harmonic: "with",
-              }[question.direction]
-            }{" "}
-            {from}.
-          </p>
-          <p role="status" className="visually-hidden">
-            {playing &&
-              `Playing: ${playingText(playing, question, lastResult.chosen)}`}
-          </p>
-        </>
+              ascending: "up from",
+              descending: "down to",
+              harmonic: "with",
+            }[question.direction]
+          }{" "}
+          {from}.
+        </p>
       )}
+
+      <Keyboard
+        low={octaveStart(rootKey)}
+        lit={litKeys}
+        marked={lastResult ? [rootKey] : []}
+      />
+      {/* Always there, so the page doesn't jump as sounds start and end. It
+          says in words which interval the keys show, your choice or the one
+          asked, so that doesn't rest on the keys alone. */}
+      <p role="status" className="now-playing">
+        {lastResult &&
+          playing &&
+          `Playing: ${playingText(playing, question, lastResult.chosen)}`}
+      </p>
 
       {/* The buttons in a bar that stays at the bottom of the screen while
           the exercise is in view. Compare and Next join it after an
@@ -1075,7 +1122,7 @@ export function IntervalQuiz() {
           <button
             type="button"
             className={heard ? "tonal" : "filled"}
-            onClick={() => void play([question])}
+            onClick={replay}
             data-key="A"
             aria-keyshortcuts="A"
           >
