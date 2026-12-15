@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { Note } from "tonal";
 import * as find from "./find";
 
 /**
@@ -57,10 +58,9 @@ test("asks a degree after the chords, then shows its path to do", async ({
   // nothing.
   await page.getByRole("button", { name: "Hear the note" }).click();
 
-  // Nothing on the keyboard before an answer.
+  // Nothing on the keyboard before an answer: there's no keyboard (#29).
   const keyboard = find.keyboard(page);
-  await expect(keyboard.locator(".lit")).toHaveCount(0);
-  await expect(keyboard.locator(".mark")).toHaveCount(0);
+  await expect(keyboard).toHaveCount(0);
 
   await answers(page).getByText(asked, { exact: true }).click();
   // The result says the path to do in words, announced once with it.
@@ -75,9 +75,26 @@ test("asks a degree after the chords, then shows its path to do", async ({
   await expect(find.rightResult(page)).toContainText(path ?? "");
 
   // The keys light up step by step with their names, ending on do, and
-  // every do gets a dot.
+  // every do gets a dot, and nothing else. The keyboard shows only the
+  // notes this question can play (#29): two dos, the one the path ends on
+  // among them.
   await expect(keyboard.locator(".lit text")).toHaveText("do");
-  await expect(keyboard.locator(".mark")).toHaveCount(3);
+  await expect(keyboard.locator(".lit .mark")).toHaveCount(1);
+  // The key's tonic, as printed ("E♭"), in Tonal's spelling ("Eb").
+  const key = /\(.+ in (\S+) major\)/.exec(
+    (await find.rightResult(page).textContent()) ?? "",
+  )?.[1];
+  const tonic = Note.chroma((key ?? "").replace("♭", "b").replace("♯", "#"));
+  expect(tonic).toBeDefined();
+  const keys = await keyboard.locator("[data-midi]").evaluateAll((all) =>
+    all.map((g) => ({
+      midi: Number((g as SVGGElement).dataset.midi),
+      marked: g.querySelector(".mark") !== null,
+    })),
+  );
+  const dos = keys.filter(({ midi }) => midi % 12 === tonic).map((k) => k.midi);
+  expect(dos).toHaveLength(2);
+  expect(keys.filter((k) => k.marked).map((k) => k.midi)).toEqual(dos);
 
   // The right answer plays the path again.
   await answers(page).getByText(asked, { exact: true }).click();
@@ -165,17 +182,16 @@ for (const width of [360, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/#/degrees");
     const keyboard = find.keyboard(page);
-    const before = await keyboard.boundingBox();
 
     await page.getByRole("button", { name: "Play question" }).click();
     await answers(page).first().click();
+    // Shown once answered (#29), and the same size as its keys light.
+    const before = await keyboard.boundingBox();
     // Its path to do.
     await answers(page).first().click();
     await expect(find.keyboard(page).locator(".lit")).toHaveCount(1);
     const after = await keyboard.boundingBox();
-    // Following the key after an answer, it keeps its size.
-    expect(after?.width).toBe(before?.width);
-    expect(after?.height).toBe(before?.height);
+    expect(after).toEqual(before);
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -417,6 +433,8 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await expect(answers(page).first()).toBeDisabled();
   await page.getByRole("button", { name: "Play question" }).click();
   await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
+  // The question has no keyboard until it's answered (#29).
+  await expect(find.keyboard(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -526,26 +544,27 @@ test("keeps the buttons and the answers in place through a question, on a phone 
   const keyboard = find.keyboard(page);
   const before = {
     answers: await onPage(group),
-    keyboard: await onPage(keyboard),
     bar: await onScreen(find.actionBar(page)),
     compare: await onScreen(button("Compare")),
   };
   expect(before.answers).not.toBeNull();
-  expect(before.keyboard).not.toBeNull();
   expect(before.bar).not.toBeNull();
   expect(before.compare).not.toBeNull();
+  // No keyboard before an answer (#29).
+  await expect(keyboard).toHaveCount(0);
 
   // A wrong answer: the result takes the place kept for it, and neither
-  // the answers, the keyboard nor the buttons move.
+  // the answers nor the buttons move. The keyboard joins the bar, above
+  // its buttons, in view (#29).
   const wrong = asked === "1 do" ? "3 mi" : "1 do";
   await answers(page).getByText(wrong, { exact: true }).click();
   await expect(find.wrongResult(find.resultSlot(page))).toBeVisible();
   expect(await onPage(group)).toEqual(before.answers);
-  expect(await onPage(keyboard)).toEqual(before.keyboard);
-  // The bar is still at the bottom of the screen, its buttons where they
-  // were.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(keyboard).toBeInViewport({ ratio: 1 });
+  // The bar, taller now, is still at the bottom of the screen, its
+  // buttons where they were.
   const barAfter = await onScreen(find.actionBar(page));
-  expect(barAfter).toEqual(before.bar);
   expect(Math.round((barAfter?.y ?? 0) + (barAfter?.height ?? 0))).toBe(700);
   expect(await onScreen(button("Compare"))).toEqual(before.compare);
   await expect(button("Compare")).toBeEnabled();

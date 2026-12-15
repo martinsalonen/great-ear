@@ -1,6 +1,7 @@
 import { ChordType, Interval } from "tonal";
 import {
   DEGREE_INFO,
+  SCALE_DEGREES,
   keyNote,
   midiOf,
   placeNote,
@@ -347,4 +348,19 @@ export function introPlayback(
 /** The syllable a lit key shows: "ti". */
 export function shownName(shown: Pick<Shown, "degree">): string {
   return DEGREE_INFO[shown.degree].syllable;
+}
+
+/**
+ * Every note an answered question can play, as MIDI (#29): its own path,
+ * and every degree of its group tapped or compared on its answer (both
+ * play as `hearPlayback` does). The keyboard shows them all, so it never
+ * has to move while they play.
+ */
+export function answeredNotes(question: DegreeQuestion): number[] {
+  const scale = question.scale ?? "major";
+  const notes = resolutionPlayback(question.tonic, question.place, scale).shown;
+  for (const degree of SCALE_DEGREES[scale]) {
+    notes.push(...hearPlayback(question, degree, scale).shown);
+  }
+  return [...new Set(notes.map((note) => note.midi))].sort((a, b) => a - b);
 }
