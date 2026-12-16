@@ -26,10 +26,24 @@ export function majorScaleOf(root: string): string[] {
 }
 
 /**
+ * The black keys' usual names in a key with no sharps or flats, such as C
+ * major or A minor, by pitch class: what most musicians expect there, G♯
+ * as A minor's leading note among them, rather than all flats.
+ */
+const PLAIN_KEY_BLACKS: Record<number, string> = {
+  1: "C#",
+  3: "Eb",
+  6: "F#",
+  8: "G#",
+  10: "Bb",
+};
+
+/**
  * A key's note with its octave, spelled for the key being practised: as
- * the scale spells it, E♯ included, or else on the scale's side, with
- * sharps in a key with sharps and flats otherwise, as Tonal and the app's
- * keys do. "F#4" for MIDI 66 in D major, "Gb4" in C major. Never a double
+ * the scale spells it, E♯ included. A note outside the scale takes the
+ * key's side: sharps in a key with sharps, flats in a key with flats, and
+ * in a key with neither, the usual names (PLAIN_KEY_BLACKS). "F#4" for
+ * MIDI 66 in D major and in C major, "Gb4" in B♭ major. Never a double
  * sharp or flat, which is hard to read on a key: chromatic A♭, spelled
  * from G♯, has F𝄪 for G, which takes the key's side instead.
  */
@@ -42,6 +56,10 @@ export function spellKey(midi: number, scale: readonly string[]): string {
   if (inScale !== undefined) {
     return Note.enharmonic(Midi.midiToNoteName(midi), inScale);
   }
-  const sharps = scale.some((note) => Note.accidentals(note).includes("#"));
-  return Midi.midiToNoteName(midi, { sharps });
+  const marks = scale.map((note) => Note.accidentals(note)).join("");
+  const plain = PLAIN_KEY_BLACKS[chroma];
+  if (marks === "" && plain !== undefined) {
+    return Note.enharmonic(Midi.midiToNoteName(midi), plain);
+  }
+  return Midi.midiToNoteName(midi, { sharps: marks.includes("#") });
 }

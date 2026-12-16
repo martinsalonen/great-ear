@@ -52,10 +52,32 @@ describe("spellKey (#31)", () => {
     expect(spellKey(72, majorScaleOf("C#4"))).toBe("B#4");
   });
 
-  it("spells other notes on the key's side, flats when it has none", () => {
+  it("spells other notes on the key's side", () => {
     expect(spellKey(68, majorScaleOf("D4"))).toBe("G#4");
-    expect(spellKey(66, majorScaleOf("C4"))).toBe("Gb4");
     expect(spellKey(66, majorScaleOf("Bb3"))).toBe("Gb4");
+  });
+
+  it("names black keys C♯ E♭ F♯ G♯ B♭ in a key with no sharps or flats", () => {
+    const names = (scale: string[]) =>
+      [61, 63, 66, 68, 70].map((midi) => spellKey(midi, scale));
+    expect(names(majorScaleOf("C4"))).toEqual([
+      "C#4",
+      "Eb4",
+      "F#4",
+      "G#4",
+      "Bb4",
+    ]);
+    // A minor: G♯, its leading note.
+    expect(names(keyScale("A", "minor"))).toEqual([
+      "C#4",
+      "Eb4",
+      "F#4",
+      "G#4",
+      "Bb4",
+    ]);
+    // In the octave of their pitch.
+    expect(spellKey(49, majorScaleOf("C4"))).toBe("C#3");
+    expect(spellKey(82, majorScaleOf("C4"))).toBe("Bb5");
   });
 
   it("never names a key with a double, taking the key's side instead", () => {
