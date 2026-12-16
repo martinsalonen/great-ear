@@ -157,7 +157,7 @@ jobs:
   # job takes as long as the slower one rather than both in turn (#34). Not a
   # required check itself: the e2e job below is.
   e2e-project:
-    name: e2e (${{ matrix.project }})
+    name: e2e (${{ matrix.project }}, ${{ matrix.setup }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -165,6 +165,8 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, offline]
+        # TEMPORARY benchmark (#41): three ways to get Chromium, side by side.
+        setup: [cache-deps, cache, download]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,15 +183,18 @@ jobs:
       # one cache per Playwright version.
       - name: Find Playwright's version
         id: playwright
-        run: echo "version=$(node -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright's Chromium
+        if: ${{ matrix.setup != 'download' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # The headless shell is all the tests use. --with-deps installs the
       # system libraries it needs, from Ubuntu's own packages.
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install $DEPS --only-shell chromium
+        env:
+          DEPS: ${{ matrix.setup == 'cache-deps' && '--with-deps' || '' }}
       - run: npm run build
       - run: npm run e2e -- --project="$PROJECT"
         env:
@@ -198,7 +203,7 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-${{ matrix.project }}-${{ matrix.setup }}
           path: playwright-report/
           retention-days: 7
 
