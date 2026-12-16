@@ -320,16 +320,11 @@ export function otherRoot(
 
 /** "E♭" for "Eb", with 𝄪 and 𝄫 for doubles. */
 export function displayNote(name: string): string {
-  return (
-    name.charAt(0) +
-    name
-      .slice(1)
-      .replace(/-?\d+$/, "")
-      .replace(/##/g, "𝄪")
-      .replace(/bb/g, "𝄫")
-      .replace(/#/g, "♯")
-      .replace(/b/g, "♭")
-  );
+  return Note.pitchClass(name)
+    .replace(/##/g, "𝄪")
+    .replace(/bb/g, "𝄫")
+    .replace(/#/g, "♯")
+    .replace(/b/g, "♭");
 }
 
 /** "F♯+", "C°7": a chord's symbol from its root. */

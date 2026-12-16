@@ -1,7 +1,7 @@
 import { Chord as TonalChord, Interval, Note } from "tonal";
 import { VOICINGS, displayNote, keyTonic, type Voicing } from "./degrees";
 import type { Tonic } from "./intervals";
-import { simple, type Chord } from "./voicing";
+import type { Chord } from "./voicing";
 
 /**
  * Chord progressions (#164, #167): a short progression in a major or minor
@@ -396,10 +396,10 @@ export function spelledTonic(mode: Mode, tonic: string): string {
  */
 export function keyChord(numeral: Numeral): Chord {
   const { interval, quality } = NUMERAL_INFO[numeral];
-  const third = simple(
+  const third = Interval.pitchClass(
     Interval.add(interval, quality === "major" ? "3M" : "3m") ?? "",
   );
-  const fifth = simple(
+  const fifth = Interval.pitchClass(
     Interval.add(interval, quality === "diminished" ? "5d" : "5P") ?? "",
   );
   return {
@@ -407,15 +407,9 @@ export function keyChord(numeral: Numeral): Chord {
     upper:
       quality === "diminished"
         ? [third, fifth, third]
-        : [simple(interval), third, fifth],
+        : [Interval.pitchClass(interval), third, fifth],
   };
 }
-
-const TONAL_TYPE: Record<TriadQuality, string> = {
-  major: "M",
-  minor: "m",
-  diminished: "dim",
-};
 
 /** A chord's root in the key, spelled for it: E♯ for vii° in F♯ major. */
 function rootOf(mode: Mode, tonic: string, numeral: Numeral): string {
@@ -437,7 +431,7 @@ export function triadNotes(
   numeral: Numeral,
 ): string[] {
   return TonalChord.getChord(
-    TONAL_TYPE[NUMERAL_INFO[numeral].quality],
+    NUMERAL_INFO[numeral].quality,
     rootOf(mode, tonic, numeral),
   ).notes;
 }
