@@ -56,7 +56,7 @@ CI runs these on every pull request:
 | `npm run build`        | `vite build` into `dist/`                                   |
 | `npm run e2e`          | Playwright against the built app; run `npm run build` first |
 
-It also audits the dependencies and scans the git history for secrets. In CI, the two sets of browser tests, `chromium` and `offline`, run side by side on separate runners, each split in shards on runners of their own, and the `e2e` check passes only when all of them do.
+It also audits the dependencies and scans the git history for secrets. In CI, the two sets of browser tests, `chromium` and `offline`, run side by side on separate runners, each split in shards on runners of their own. Each shard is a required check before merging.
 
 Run just the offline browser tests with `npm run e2e -- --project=offline`. The delayed update test advances Playwright’s page clock. The service worker has its own clock, so its deadline test waits in real time.
 
