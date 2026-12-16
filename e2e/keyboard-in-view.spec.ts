@@ -71,13 +71,17 @@ async function answerWrongly(
   }).toPass({ intervals: [0] });
 }
 
+/**
+ * The bar's own buttons, such as Replay, Compare and Next: not the piano's
+ * keys, which are buttons too once they can be played (#31).
+ */
+function barButtons(page: Page) {
+  return find.actionBar(page).locator("button");
+}
+
 /** The top of the bar's first row of buttons, on the screen. */
 async function buttonsTop(page: Page): Promise<number> {
-  const box = await find
-    .actionBar(page)
-    .getByRole("button")
-    .first()
-    .boundingBox();
+  const box = await barButtons(page).first().boundingBox();
   return box?.y ?? NaN;
 }
 
@@ -362,7 +366,7 @@ for (const exercise of ["intervals", "degrees"] as const) {
       .keyboard(page)
       .evaluate((element) => element.scrollIntoView({ block: "start" }));
     await expect(find.keyboard(page)).toBeInViewport({ ratio: 0.99 });
-    await expect(bar.getByRole("button").first()).toBeInViewport({ ratio: 1 });
+    await expect(barButtons(page).first()).toBeInViewport({ ratio: 1 });
     // Every answer, reached with Tab, is on the screen and clear of the
     // bar.
     const answers = page

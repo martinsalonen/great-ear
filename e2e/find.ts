@@ -113,10 +113,11 @@ export function resultSlot(page: Page): Locator {
 }
 
 /**
- * The piano keyboard that lights the keys sounding. It's hidden from
- * screen readers on purpose, as the "now playing" line says the same, so
- * it, its lit keys and its marks are found by their classes (decided on
- * #194).
+ * The piano keyboard that lights the keys sounding. As a picture it's
+ * hidden from screen readers on purpose, as the "now playing" line says
+ * the same, so it, its lit keys and its marks are found by their classes
+ * (decided on #194). Once its keys can be played, they're buttons, found
+ * by role (#31).
  */
 export function keyboard(page: Page): Locator {
   return page.locator(".keyboard");

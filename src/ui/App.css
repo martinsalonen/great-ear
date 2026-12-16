@@ -628,6 +628,42 @@ button.tonal:not(:disabled):active {
   fill: var(--on-primary);
 }
 
+/* After an answer the keys can be played (#31). The key played gets a
+   thick outline and sinks a little, so it doesn't rely on colour alone;
+   its area (.hit) stays put. */
+.keyboard [role="button"] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keyboard .pressed > rect:first-child {
+  stroke: var(--on);
+  stroke-width: 2;
+}
+
+.keyboard .pressed > :not(.hit) {
+  transform: translateY(1px);
+}
+
+/* The focus ring on the key's own shape: an outline round an SVG group
+   isn't drawn everywhere. */
+.keyboard [role="button"]:focus-visible {
+  outline: none;
+}
+
+.keyboard [role="button"]:focus-visible > rect:first-child {
+  stroke: var(--on);
+  stroke-width: 2;
+  stroke-dasharray: 3 1.5;
+}
+
+/* Both outlines in a colour the key isn't: an unlit black key is drawn in
+   --on. */
+.keyboard .black:not(.lit).pressed > rect:first-child,
+.keyboard .black:not(.lit)[role="button"]:focus-visible > rect:first-child {
+  stroke: var(--primary);
+}
+
 /* A checkbox with its label beside it, in a settings group. */
 .key-picker label.check {
   flex-direction: row;
