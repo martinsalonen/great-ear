@@ -9,7 +9,7 @@ import * as find from "./find";
  */
 const SAVES = {
   intervals: [
-    "ear-trainer:intervals",
+    "great-ear:intervals",
     {
       version: 1,
       // From E♭4 every time: a key with flats, the root a black key.
@@ -21,7 +21,7 @@ const SAVES = {
     },
   ],
   degrees: [
-    "ear-trainer:degrees",
+    "great-ear:degrees",
     {
       version: 1,
       settings: {
