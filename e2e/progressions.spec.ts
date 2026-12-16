@@ -305,7 +305,7 @@ test("keeps progress and stats from a save made before minor keys", async ({
   await page.goto("/#/progressions");
   await page.evaluate((data) => {
     localStorage.clear();
-    localStorage.setItem("ear-trainer:progressions", data);
+    localStorage.setItem("great-ear:progressions", data);
   }, save);
   await page.reload();
   // The course carries on at Major step 3, its second drill.
@@ -318,7 +318,7 @@ test("keeps progress and stats from a save made before minor keys", async ({
   );
   // Saved again as version 2.
   const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem("ear-trainer:progressions") ?? "{}"),
+    JSON.parse(localStorage.getItem("great-ear:progressions") ?? "{}"),
   );
   expect(saved.version).toBe(2);
   expect(saved.progress.major.points).toBe(9);

@@ -171,7 +171,7 @@ test("keeps settings and stats in their own save", async ({ page }) => {
   await expect(page.getByTestId("totals")).toContainText("1 answered");
   // The interval exercise's save is untouched.
   expect(
-    await page.evaluate(() => localStorage.getItem("ear-trainer:intervals")),
+    await page.evaluate(() => localStorage.getItem("great-ear:intervals")),
   ).toBeNull();
 });
 
@@ -391,7 +391,7 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   const fresh = async () => {
     await page.evaluate((data) => {
       localStorage.clear();
-      localStorage.setItem("ear-trainer:degrees", data);
+      localStorage.setItem("great-ear:degrees", data);
     }, save);
     await page.reload();
   };

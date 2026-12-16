@@ -10,7 +10,7 @@ import * as find from "./find";
  */
 const SAVES = {
   intervals: [
-    "ear-trainer:intervals",
+    "great-ear:intervals",
     {
       version: 1,
       // From E♭4 every time, so the root, which is lit, is a black key.
@@ -22,7 +22,7 @@ const SAVES = {
     },
   ],
   degrees: [
-    "ear-trainer:degrees",
+    "great-ear:degrees",
     {
       version: 1,
       settings: {
