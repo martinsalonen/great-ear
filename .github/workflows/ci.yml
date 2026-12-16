@@ -155,7 +155,7 @@ jobs:
   #
   # Each Playwright project runs on runners of its own, side by side, so the
   # job takes as long as the slowest one rather than all in turn (#34). Each
-  # is also split in shards, so no runner has more than about 35 s of tests
+  # is also split in shards, so no runner has more than about 25 s of tests
   # (#41). GitHub-hosted runners cost nothing on a public repository. Not a
   # required check itself: the e2e job below is.
   e2e-project:
@@ -167,11 +167,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: chromium, shard: 1, shards: 3 }
-          - { project: chromium, shard: 2, shards: 3 }
-          - { project: chromium, shard: 3, shards: 3 }
-          - { project: offline, shard: 1, shards: 2 }
-          - { project: offline, shard: 2, shards: 2 }
+          - { project: chromium, shard: 1, shards: 5 }
+          - { project: chromium, shard: 2, shards: 5 }
+          - { project: chromium, shard: 3, shards: 5 }
+          - { project: chromium, shard: 4, shards: 5 }
+          - { project: chromium, shard: 5, shards: 5 }
+          - { project: offline, shard: 1, shards: 4 }
+          - { project: offline, shard: 2, shards: 4 }
+          - { project: offline, shard: 3, shards: 4 }
+          - { project: offline, shard: 4, shards: 4 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,6 +196,9 @@ jobs:
           PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ matrix.shards }}
+          # The offline tests' builds (e2e/offline/builds.mjs), which only
+          # they use.
+          SKIP_OFFLINE_BUILDS: ${{ matrix.project == 'chromium' && '1' || '' }}
       - name: Upload Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
