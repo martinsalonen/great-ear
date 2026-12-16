@@ -55,6 +55,7 @@ import {
   degreeLabel,
   displayNote,
   keyName as nameKey,
+  keyScale,
   midiOf,
   placeNote,
   resolution,
@@ -74,6 +75,7 @@ import {
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import type { NoteEvent } from "../core/schedule";
 import { accuracy } from "../core/stats";
+import { keyEvent, spellKey } from "../core/keys";
 import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
@@ -249,6 +251,13 @@ export function DegreeQuiz() {
   } | null>(null);
   // An older playback's cues can't light a key once a newer one starts.
   const latestOnly = useRef(latestCues());
+  // A key played on the keyboard after an answer, while it sounds, and the
+  // keys lit before it, which come back when it ends (#31).
+  const [tapped, setTapped] = useState<number | null>(null);
+  const litBeforeTap = useRef<LitKey[] | null>(null);
+  // Counts playbacks, so one that waited for the piano can tell whether a
+  // newer one started meanwhile (#31).
+  const playbacks = useRef(0);
   // The button bar: answers scrolled into view stop above it (#29).
   const bar = useRef<HTMLDivElement>(null);
   useScrollRoomForBar(bar);
@@ -281,6 +290,9 @@ export function DegreeQuiz() {
     // Before the wait for the piano below, in which the last playback's
     // cues could still run (#169).
     const latest = latestOnly.current.latest(playbackCues);
+    playbacks.current++;
+    litBeforeTap.current = null;
+    setTapped(null);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
     setLit([]);
@@ -346,7 +358,54 @@ export function DegreeQuiz() {
     void play(events, cues, markHeard);
   }
 
+  /**
+   * After an answer: plays one key's note, lit with its name until it ends,
+   * when the keys lit before come back (#31). It stops whatever was
+   * playing, as Replay does, and doesn't touch the stats.
+   */
+  async function playKey(midi: number) {
+    latestOnly.current.latest([]);
+    const playback = ++playbacks.current;
+    if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+    // Kept from the first of several keys played one after another.
+    litBeforeTap.current ??= lit;
+    const note = keyNoteName(midi);
+    setLit([{ midi, label: displayNote(note.replace(/-?\d+$/, "")) }]);
+    setTapped(midi);
+    setPlayingText(`Playing: ${displayNote(note)}`);
+    setSounding(null);
+    setBusy(true);
+    if (status !== "ready") setStatus("loading");
+    const ended = () => {
+      setLit(litBeforeTap.current ?? []);
+      litBeforeTap.current = null;
+      setTapped(null);
+      setPlayingText("");
+      setBusy(false);
+    };
+    try {
+      const { loadPiano } = await audioModule();
+      const piano = await loadPiano();
+      if (left.current.signal.aborted || playback !== playbacks.current) {
+        return;
+      }
+      const event = keyEvent(note);
+      piano.play([event]);
+      setStatus("ready");
+      endTimer.current = window.setTimeout(ended, event.duration * 1000);
+    } catch {
+      setStatus("error");
+      ended();
+    }
+  }
+
   const { question, settings, lastResult, tally, withCadence } = quiz;
+  // A key's note, for playing it and naming it, as the key's scale spells
+  // it (#31).
+  const scaleOfKey = keyScale(question.tonic, settings.scale);
+  function keyNoteName(midi: number): string {
+    return spellKey(midi, scaleOfKey);
+  }
   const { tonic, place } = question;
   const asked = place.degree;
 
@@ -885,7 +944,22 @@ export function DegreeQuiz() {
           // The keyboard joins the bar, as the buttons after an answer do,
           // so it's in view next to Replay and Compare (#29).
           <div className="bar-keyboard">
-            <Keyboard low={low} lit={lit} marked={tonics} />
+            <Keyboard
+              low={low}
+              lit={lit}
+              marked={tonics}
+              // Played only after an answer: an introduction's keyboard is
+              // a picture.
+              playable={
+                lastResult
+                  ? {
+                      name: (midi) => displayNote(keyNoteName(midi)),
+                      play: (midi) => void playKey(midi),
+                      pressed: tapped,
+                    }
+                  : undefined
+              }
+            />
             {/* Always there with the keyboard, so the bar doesn't change
                 height as sounds start and end. */}
             <p role="status" className="now-playing">

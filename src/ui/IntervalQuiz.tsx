@@ -51,6 +51,7 @@ import {
   type Playback,
 } from "../core/schedule";
 import { accuracy } from "../core/stats";
+import { keyEvent, majorScaleOf, spellKey } from "../core/keys";
 import { fromSaved, toSaved } from "../core/saved";
 import {
   NEWEST_ANSWERS,
@@ -551,7 +552,12 @@ export function IntervalQuiz() {
   // Play, Replay, Next and the answers don't: the piano stops one playback
   // before it starts the next, so they never layer.
   const [playing, setPlaying] = useState<IntervalQuestion | null>(null);
-  const busy = playing !== null;
+  // A key played on the keyboard after an answer, while it sounds (#31).
+  const [tapped, setTapped] = useState<KeyNote | null>(null);
+  const busy = playing !== null || tapped !== null;
+  // Counts playbacks, so one that waited for the piano can tell whether a
+  // newer one started meanwhile (#31).
+  const playbacks = useRef(0);
   // When the "Playing" line changes: to the next interval of a comparison,
   // and to nothing at the end.
   const playingTimers = useRef<number[]>([]);
@@ -606,6 +612,8 @@ export function IntervalQuiz() {
   ) {
     // An earlier playback's timers mustn't change this one while it loads.
     clearTimers(playingTimers);
+    playbacks.current++;
+    setTapped(null);
     const { events, parts } = sequenceEvents(questions, undefined, playback);
     // A landing note plays under both notes, already shown at rest.
     const steps = reveal && playback === "interval" ? keySteps(parts) : [];
@@ -644,6 +652,42 @@ export function IntervalQuiz() {
     } catch {
       setStatus("error");
       setPlaying(null);
+    }
+  }
+
+  /**
+   * After an answer: plays one key's note, lit with its name until it ends,
+   * when the keys the exercise showed come back (#31). It stops whatever
+   * was playing, as Replay does, and doesn't touch the stats.
+   */
+  async function playKey(midi: number) {
+    clearTimers(playingTimers);
+    const playback = ++playbacks.current;
+    // From now on, no earlier playback's cue can light a key.
+    latestOnly.current.latest([]);
+    const key = { note: keyNoteName(midi), midi };
+    setPlaying(null);
+    setTapped(key);
+    setShown([key]);
+    if (status !== "ready") setStatus("loading");
+    const ended = () => {
+      setTapped(null);
+      setShown(null);
+    };
+    try {
+      const played = await playIntervals(
+        [keyEvent(key.note)],
+        [],
+        left.current.signal,
+      );
+      if (!played || playback !== playbacks.current) return;
+      setStatus("ready");
+      playingTimers.current = [
+        window.setTimeout(ended, keyEvent(key.note).duration * 1000),
+      ];
+    } catch {
+      setStatus("error");
+      ended();
     }
   }
 
@@ -843,6 +887,16 @@ export function IntervalQuiz() {
   const questionNotes: KeyNote[] = questionEvents(question);
   const rootKey = Math.min(...questionNotes.map(({ midi }) => midi));
   const litKeys = (shown ?? questionNotes).map(litKey);
+  // A key's note, for playing it and naming it: as the keys lit show it,
+  // or the question's notes, or else as the root's major key spells it
+  // (#31).
+  const rootScale = majorScaleOf(question.root);
+  function keyNoteName(midi: number): string {
+    const shownNote = [...(shown ?? []), ...questionNotes].find(
+      (note) => note.midi === midi,
+    );
+    return shownNote?.note ?? spellKey(midi, rootScale);
+  }
 
   // What just changed, for `News`.
   const news = [
@@ -1118,14 +1172,25 @@ export function IntervalQuiz() {
           // do, so it's in view next to Replay and Compare (#29). It starts
           // on the root, the lowest note any interval played from it has.
           <div className="bar-keyboard">
-            <Keyboard low={rootKey} lit={litKeys} marked={[rootKey]} />
+            <Keyboard
+              low={rootKey}
+              lit={litKeys}
+              marked={[rootKey]}
+              playable={{
+                name: (midi) => displayNote(keyNoteName(midi)),
+                play: (midi) => void playKey(midi),
+                pressed: tapped?.midi ?? null,
+              }}
+            />
             {/* It says in words which interval the keys show, your choice
                 or the one asked, so that doesn't rest on the keys alone.
                 Always there with the keyboard, so the bar doesn't change
                 height as sounds start and end. */}
             <p role="status" className="now-playing">
-              {playing &&
-                `Playing: ${playingText(playing, question, lastResult.chosen)}`}
+              {tapped
+                ? `Playing: ${displayNote(tapped.note)}`
+                : playing &&
+                  `Playing: ${playingText(playing, question, lastResult.chosen)}`}
             </p>
           </div>
         )}

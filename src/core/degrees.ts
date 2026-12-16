@@ -571,3 +571,12 @@ export function statDegree(degree: Degree): StatDegree {
 export function statLabel(degree: StatDegree): string {
   return degree === "b5" ? "♯4/♭5 fi/se" : degreeLabel(degree);
 }
+
+/**
+ * The notes of the key being practised, spelled as the page names the key
+ * ("D♭ major", not "C♯ major"): for naming the on-screen piano's keys
+ * (#31).
+ */
+export function keyScale(tonic: string, scale: DegreeScale): string[] {
+  return scaleNotes(keyTonic(tonic, scale), scale);
+}

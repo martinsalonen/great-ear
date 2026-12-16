@@ -428,6 +428,11 @@ test("introduces a new degree at Next, with its path home (#156)", async ({
   await expect.poll(litKeys, { timeout: 10000 }).toEqual(["la", "ti", "do"]);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await expect(find.litKeyNames(page)).toHaveText("do");
+  // Its keyboard is a picture: there's nothing to play before an answer
+  // (#31).
+  await expect(find.keyboard(page)).toBeVisible();
+  await expect(page.getByRole("group", { name: "Piano" })).toHaveCount(0);
+  await expect(find.keyboard(page).locator('[role="button"]')).toHaveCount(0);
   // It isn't the question: the answers wait for Play question.
   await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
   await expect(answers(page).first()).toBeDisabled();
