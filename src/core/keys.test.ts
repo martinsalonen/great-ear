@@ -1,26 +1,40 @@
 import { describe, expect, it } from "vitest";
 import { Note } from "tonal";
 import { keyEvent, majorScaleOf, spellKey } from "./keys";
-import { NOTE_DURATION, melodicEvents } from "./schedule";
+import { melodicEvents } from "./schedule";
+import {
+  NOTE_DURATION as DEGREE_NOTE_DURATION,
+  questionEvents,
+} from "./degreeSchedule";
+import { startDegreeQuiz } from "./degreeQuiz";
 import { TONICS, intervalQuestion } from "./intervals";
 import { DEGREE_SCALES, keyScale } from "./degrees";
 
 describe("keyEvent (#31)", () => {
-  it("plays one note at once, as long as a question's first note", () => {
+  it("plays one note at once, as long as a question's note in Intervals", () => {
+    const [first] = melodicEvents(
+      intervalQuestion("C4", "3M", "ascending", true),
+    );
     expect(keyEvent("Eb4")).toEqual({
       note: "Eb4",
       midi: 63,
       time: 0,
-      duration: NOTE_DURATION,
+      duration: first?.duration,
     });
+    expect(keyEvent("C4").velocity).toBe(first?.velocity);
   });
 
-  it("strikes it as a question's single notes are struck", () => {
-    const [first] = melodicEvents(
-      intervalQuestion("C4", "3M", "ascending", true),
-    );
-    expect(keyEvent("C4").velocity).toBe(first?.velocity);
-    expect(keyEvent("C4").duration).toBe(first?.duration);
+  it("and as long as a question's note in Scale degrees", () => {
+    const question = startDegreeQuiz(() => 0).question;
+    const [note] = questionEvents(question, false);
+    expect(note?.duration).toBe(DEGREE_NOTE_DURATION);
+    expect(keyEvent("C4", DEGREE_NOTE_DURATION)).toEqual({
+      note: "C4",
+      midi: 60,
+      time: 0,
+      duration: note?.duration,
+    });
+    expect(keyEvent("C4", DEGREE_NOTE_DURATION).velocity).toBe(note?.velocity);
   });
 
   it("refuses what isn't a note", () => {
@@ -44,7 +58,7 @@ describe("spellKey (#31)", () => {
     expect(spellKey(66, majorScaleOf("Bb3"))).toBe("Gb4");
   });
 
-  it("takes the plainer of two spellings, and never a double", () => {
+  it("never names a key with a double, taking the key's side instead", () => {
     // Chromatic in A♭, spelled from G♯, has F𝄪 for G; in E♭, B𝄫 for A.
     const fromGSharp = keyScale("Ab", "chromatic");
     expect(fromGSharp).toContain("F##");

@@ -39,6 +39,7 @@ import {
   comparisonPlayback,
   hearPlayback,
   introPlayback,
+  NOTE_DURATION,
   questionEvents,
   rightAnswerPlayback,
   shownName,
@@ -370,7 +371,7 @@ export function DegreeQuiz() {
     // Kept from the first of several keys played one after another.
     litBeforeTap.current ??= lit;
     const note = keyNoteName(midi);
-    setLit([{ midi, label: displayNote(note.replace(/-?\d+$/, "")) }]);
+    setLit([{ midi, label: noteName(note) }]);
     setTapped(midi);
     setPlayingText(`Playing: ${displayNote(note)}`);
     setSounding(null);
@@ -389,7 +390,8 @@ export function DegreeQuiz() {
       if (left.current.signal.aborted || playback !== playbacks.current) {
         return;
       }
-      const event = keyEvent(note);
+      // As long as the question's note in this exercise.
+      const event = keyEvent(note, NOTE_DURATION);
       piano.play([event]);
       setStatus("ready");
       endTimer.current = window.setTimeout(ended, event.duration * 1000);
