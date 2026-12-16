@@ -13,7 +13,7 @@ import {
   type DegreeScale,
 } from "./degrees";
 import type { NoteEvent } from "./schedule";
-import { simple, voiceLead, type Chord } from "./voicing";
+import { voiceLead, type Chord } from "./voicing";
 
 /**
  * What the scale-degree exercise plays (#153, #155): the chords that set
@@ -70,7 +70,7 @@ function chord(root: string, type: "M" | "m" | "7"): Chord {
   const { intervals } = ChordType.get(type);
   const notes = type === "7" ? intervals.filter((i) => i !== "5P") : intervals;
   const [first, second, third, ...rest] = notes.map((i) =>
-    simple(Interval.add(root, i) ?? ""),
+    Interval.pitchClass(Interval.add(root, i) ?? ""),
   );
   if (!first || !second || !third || rest.length) {
     throw new RangeError(`not three notes: ${type} on ${root}`);

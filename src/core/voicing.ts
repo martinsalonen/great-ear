@@ -1,4 +1,3 @@
-import { Interval } from "tonal";
 import { keyNote, midiOf, type Voicing } from "./degrees";
 
 /**
@@ -16,12 +15,6 @@ export interface Chord {
   root: string;
   upper: readonly [string, string, string];
   beats?: number;
-}
-
-/** An interval within the octave: "4P" for "11P", "1P" for "8P". */
-export function simple(interval: string): string {
-  const reduced = Interval.simplify(interval);
-  return reduced === "8P" ? "1P" : reduced;
 }
 
 /**

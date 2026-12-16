@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Note } from "tonal";
 import {
   CADENCE_WHEN,
   answerDegree,
@@ -114,7 +115,7 @@ function parseRotation(value: string): Rotation | undefined {
 
 /** A note without its octave: "D" for "D5", "E♭" for "Eb4". */
 function noteName(note: string): string {
-  return displayNote(note.replace(/-?\d+$/, ""));
+  return displayNote(Note.pitchClass(note));
 }
 
 function tallyText({ answered, correct }: DegreeTally): string {
