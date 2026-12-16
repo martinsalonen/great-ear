@@ -22,13 +22,11 @@ Every Dependabot PR is checked before it's merged. Nothing does this automatical
 
 - **Keep the next PR to merge up to date** with `@dependabot rebase`, and leave the others until their turn.
 - **Read** the release notes and changelog, and check peer dependencies and the release's age.
-- **Push paired changes:**
-  - the `e2e` job's Playwright image for `@playwright/test`, whose browsers must match.
 - **Decide** whether it's ready to merge, and whether it needs a prompt release. An unusual release (a new install script, an unexpected new dependency, a new publisher, an Action with write permissions) gets a closer look at the code that will actually run.
 
 The maintainer merges; merging is the approval. This check is the only review these PRs get.
 
-**Several open PRs:** `main` requires a branch to be up to date before merging, so after one merge the others fall behind. Merge one at a time, and refresh only the next one with `@dependabot rebase`. Refreshing all of them after every merge only repeats work. Commits added to a Dependabot branch (the paired changes) survive a rebase, but `@dependabot recreate` drops them.
+**Several open PRs:** `main` requires a branch to be up to date before merging, so after one merge the others fall behind. Merge one at a time, and refresh only the next one with `@dependabot rebase`. Refreshing all of them after every merge only repeats work. Commits added to a Dependabot branch survive a rebase, but `@dependabot recreate` drops them.
 
 **Release promptly** when a security fix reaches what visitors are served: a library in the app itself. The release's smoke test shows that the new version is live. A fix in a build-only tool, such as a lint package, can wait for the next release, unless the flaw could have affected a version already live. In that case, investigate and release again.
 
