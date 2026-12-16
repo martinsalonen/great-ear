@@ -156,8 +156,11 @@ jobs:
   # Each Playwright project runs on runners of its own, side by side, so the
   # job takes as long as the slowest one rather than all in turn (#34). Each
   # is also split in shards, so no runner has more than about 25 s of tests
-  # (#41). GitHub-hosted runners cost nothing on a public repository. Not a
-  # required check itself: the e2e job below is.
+  # (#41). GitHub-hosted runners cost nothing on a public repository.
+  # Each shard is a required check on main, under its job name: adding,
+  # removing or renaming a shard needs the ruleset changed with it. Never
+  # make a shard conditional: GitHub counts a skipped required check as
+  # passed.
   e2e-project:
     name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
@@ -206,17 +209,3 @@ jobs:
           name: playwright-report-${{ matrix.project }}-${{ matrix.shard }}-of-${{ matrix.shards }}
           path: playwright-report/
           retention-days: 7
-
-  # The required e2e check: passes only if every project above passed.
-  # always() makes it run even when one failed or was cancelled, because
-  # GitHub counts a skipped required check as passed.
-  e2e:
-    needs: e2e-project
-    if: ${{ always() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check that every project passed
-        run: test "$RESULT" = success
-        env:
-          RESULT: ${{ needs.e2e-project.result }}
