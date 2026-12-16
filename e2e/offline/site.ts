@@ -192,7 +192,7 @@ export const workers = (page: Page) =>
 
 /** The intervals exercise's saved stats. */
 export const stats = (page: Page) =>
-  page.evaluate(() => localStorage.getItem("ear-trainer:intervals"));
+  page.evaluate(() => localStorage.getItem("great-ear:intervals"));
 
 /** The build label in the footer. */
 export const label = (page: Page) =>

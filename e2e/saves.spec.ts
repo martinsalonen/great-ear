@@ -17,7 +17,7 @@ for (const { route, newer } of exercises) {
   test(`practising ${route} leaves a newer version's save alone`, async ({
     page,
   }) => {
-    const key = `ear-trainer:${route}`;
+    const key = `great-ear:${route}`;
     const save = JSON.stringify({ version: newer, somethingNew: [1, 2, 3] });
     const stored = () =>
       page.evaluate((name) => localStorage.getItem(name), key);
@@ -62,3 +62,27 @@ for (const { route, newer } of exercises) {
     await expect.poll(stored).toContain(`"version":${newer - 1}`);
   });
 }
+
+test("what was saved under the app's old name is kept", async ({ page }) => {
+  // A newer version's save, which the app never writes over, so what's
+  // stored afterwards is exactly what was moved.
+  const save = JSON.stringify({ version: 99, somethingNew: [1, 2, 3] });
+  const stored = (name: string) =>
+    page.evaluate((key) => localStorage.getItem(key), name);
+
+  await page.goto("/");
+  await page.evaluate((data) => {
+    localStorage.clear();
+    localStorage.setItem("ear-trainer:intervals", data);
+    localStorage.setItem("ear-trainer:settings-open", "true");
+  }, save);
+  // The move happens as the app starts, so start it again.
+  await page.reload();
+  await page.goto("/#/intervals");
+
+  await expect.poll(() => stored("great-ear:intervals")).toBe(save);
+  expect(await stored("great-ear:settings-open")).toBe("true");
+  expect(await stored("ear-trainer:intervals")).toBeNull();
+  expect(await stored("ear-trainer:settings-open")).toBeNull();
+  await expect(find.settingsPanel(page)).toHaveAttribute("open", "");
+});

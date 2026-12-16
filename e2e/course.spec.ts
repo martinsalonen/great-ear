@@ -15,7 +15,7 @@ async function openAt(
 ) {
   await page.goto("/");
   await page.evaluate(([key, save]) => localStorage.setItem(key, save), [
-    `ear-trainer:${exercise}`,
+    `great-ear:${exercise}`,
     JSON.stringify({
       version: exercise === "progressions" ? 2 : 1,
       settings: { ...settings, progressive: true },

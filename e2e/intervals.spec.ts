@@ -18,9 +18,9 @@ import * as find from "./find";
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.tags.includes("@first-visit")) return;
   await page.addInitScript(() => {
-    if (localStorage.getItem("ear-trainer:intervals") === null) {
+    if (localStorage.getItem("great-ear:intervals") === null) {
       localStorage.setItem(
-        "ear-trainer:intervals",
+        "great-ear:intervals",
         JSON.stringify({ version: 1, settings: { progressive: false } }),
       );
     }
@@ -53,7 +53,7 @@ test.describe("a first visit", () => {
       // The browser reports the change a moment after the click, so wait
       // for it to be saved before reloading.
       const remembered = () =>
-        page.evaluate(() => localStorage.getItem("ear-trainer:settings-open"));
+        page.evaluate(() => localStorage.getItem("great-ear:settings-open"));
       await expect.poll(remembered).toBe("true");
       await page.reload();
       await expect(settings).toHaveAttribute("open");
@@ -753,7 +753,7 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -830,7 +830,7 @@ test("says when the newest interval needs more answers", async ({ page }) => {
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -874,7 +874,7 @@ test("after the last step, changes the root and then the octave", async ({
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -968,7 +968,7 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
   async function loadAt(place: object): Promise<void> {
     await page.evaluate(
       (saved) => {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
       },
       JSON.stringify({
         version: 1,
@@ -1021,7 +1021,7 @@ test("after completing a group, moves on to the next", async ({ page }) => {
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -1094,7 +1094,7 @@ test("levels up from ascending to descending (#137)", async ({ page }) => {
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -1150,7 +1150,7 @@ test("› at a completed level moves on to the next (#137)", async ({ page }) =>
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -1197,7 +1197,7 @@ async function seedProgress(page: Page, progress: object): Promise<void> {
   await page.addInitScript(
     (saved) => {
       if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("ear-trainer:intervals", saved);
+        localStorage.setItem("great-ear:intervals", saved);
         sessionStorage.setItem("seeded", "1");
       }
     },
@@ -1876,7 +1876,7 @@ test("starts afresh from a broken or foreign save", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
-    localStorage.setItem("ear-trainer:intervals", "{ not json");
+    localStorage.setItem("great-ear:intervals", "{ not json");
   });
 
   await page.goto("/#/intervals");

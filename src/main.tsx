@@ -3,6 +3,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./ui/App";
 import { clearOffline, startOffline } from "./offline/offline";
 import { listenForInstall } from "./ui/install";
+import { moveOldKeys } from "./ui/storage";
+
+// Before anything reads the saves: they used to be stored under another name.
+moveOldKeys();
 
 // Before rendering: the browser may offer to install as soon as it loads.
 listenForInstall();
