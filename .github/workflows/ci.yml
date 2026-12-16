@@ -152,9 +152,19 @@ jobs:
   # alongside the other jobs: the build takes seconds, the wait took about
   # 25 s. Nothing deploys CI's dist/ (cd.yml builds its own), so testing
   # the build job's copy didn't add anything.
-  e2e:
+  #
+  # Each Playwright project runs on a runner of its own, side by side, so the
+  # job takes as long as the slower one rather than both in turn (#34). Not a
+  # required check itself: the e2e job below is.
+  e2e-project:
+    name: e2e (${{ matrix.project }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      # The other project still finishes, so one run reports every failure.
+      fail-fast: false
+      matrix:
+        project: [chromium, offline]
     # Playwright's image has Chromium and its system libraries preinstalled.
     # The tag must match @playwright/test in package-lock.json; the digest
     # pins the exact image. --user matches the hosted runner account's UID
@@ -173,11 +183,27 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: npm run e2e
+      - run: npm run e2e -- --project="$PROJECT"
+        env:
+          PROJECT: ${{ matrix.project }}
       - name: Upload Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7
+
+  # The required e2e check: passes only if every project above passed.
+  # always() makes it run even when one failed or was cancelled, because
+  # GitHub counts a skipped required check as passed.
+  e2e:
+    needs: e2e-project
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every project passed
+        run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.e2e-project.result }}
