@@ -153,18 +153,25 @@ jobs:
   # 25 s. Nothing deploys CI's dist/ (cd.yml builds its own), so testing
   # the build job's copy didn't add anything.
   #
-  # Each Playwright project runs on a runner of its own, side by side, so the
-  # job takes as long as the slower one rather than both in turn (#34). Not a
+  # Each Playwright project runs on runners of its own, side by side, so the
+  # job takes as long as the slowest one rather than all in turn (#34). Each
+  # is also split in shards, so no runner has more than about 35 s of tests
+  # (#41). GitHub-hosted runners cost nothing on a public repository. Not a
   # required check itself: the e2e job below is.
   e2e-project:
-    name: e2e (${{ matrix.project }})
+    name: e2e (${{ matrix.project }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
-      # The other project still finishes, so one run reports every failure.
+      # The other shards still finish, so one run reports every failure.
       fail-fast: false
       matrix:
-        project: [chromium, offline]
+        include:
+          - { project: chromium, shard: 1, shards: 3 }
+          - { project: chromium, shard: 2, shards: 3 }
+          - { project: chromium, shard: 3, shards: 3 }
+          - { project: offline, shard: 1, shards: 2 }
+          - { project: offline, shard: 2, shards: 2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,14 +187,16 @@ jobs:
       # Playwright's container image took 21-35 s of each job (#41).
       - run: npx playwright install --only-shell chromium
       - run: npm run build
-      - run: npm run e2e -- --project="$PROJECT"
+      - run: npm run e2e -- --project="$PROJECT" --shard="$SHARD/$SHARDS"
         env:
           PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
       - name: Upload Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-${{ matrix.project }}-${{ matrix.shard }}-of-${{ matrix.shards }}
           path: playwright-report/
           retention-days: 7
 
