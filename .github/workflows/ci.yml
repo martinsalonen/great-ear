@@ -165,13 +165,6 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, offline]
-    # Playwright's image has Chromium and its system libraries preinstalled.
-    # The tag must match @playwright/test in package-lock.json; the digest
-    # pins the exact image. --user matches the hosted runner account's UID
-    # (1001), so files written to the work directory aren't owned by root.
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,6 +175,21 @@ jobs:
           # GitHub's npm cache, as in the other jobs.
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # Chromium comes from the installed @playwright/test, so it always
+      # matches it. Starting Playwright's container image took 21-35 s of
+      # each job, mostly the download (#41); the browser is cached instead,
+      # one cache per Playwright version.
+      - name: Find Playwright's version
+        id: playwright
+        run: echo "version=$(node -p 'require("./node_modules/@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright's Chromium
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # The headless shell is all the tests use. --with-deps installs the
+      # system libraries it needs, from Ubuntu's own packages.
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run build
       - run: npm run e2e -- --project="$PROJECT"
         env:
