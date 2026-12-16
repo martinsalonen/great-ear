@@ -10,7 +10,7 @@ You may share and adapt them if you credit the author. The app credits him in it
 
 ## Roboto, for the browser tests
 
-The font files in [`e2e/fonts/`](e2e/fonts/) are Roboto by Google, under the [Apache License 2.0](e2e/fonts/LICENSE). The browser tests render in them so that text is the same width on every machine. They're not part of the app. Where they come from, and their checksums, are in [`e2e/fonts/README.md`](e2e/fonts/README.md).
+The font files in [`e2e/fonts/`](e2e/fonts/) are Roboto by Google, under the [Apache License 2.0](e2e/fonts/LICENSE). They're provided for the browser tests on Linux, so that text measures the same from one run to the next. They're not part of the app. Where they come from, and their checksums, are in [`e2e/fonts/README.md`](e2e/fonts/README.md).
 
 ## The GitHub mark
 

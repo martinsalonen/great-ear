@@ -1,6 +1,6 @@
 # Fonts for the browser tests
 
-The app uses the device's own fonts, so how wide its text is depends on the machine. Layout tests measure to half a pixel, so they need the same fonts on every run. On Linux, `playwright.config.ts` points Chromium at [`fonts.conf`](fonts.conf), which adds the Roboto files in this folder to the machine's fonts. Roboto is Android's font and is in the app's font list, so the tests see text as about as wide as on an Android phone. On macOS and Windows, Chromium doesn't use this file, and the tests render in the system's own fonts.
+The app uses the device's own fonts, so how wide its text is depends on the machine. Layout tests measure to half a pixel, so they need the same fonts on every run. On Linux, `playwright.config.ts` points Chromium at [`fonts.conf`](fonts.conf), which adds the Roboto files in this folder to the machine's fonts. Roboto is Android's font and is in the app's font list, so Chromium draws text in it unless a font earlier in the list (`-apple-system`, `BlinkMacSystemFont`, `Segoe UI`) is installed, which Linux machines don't normally have. The tests then see text about as wide as on an Android phone. On macOS and Windows, Chromium doesn't use this file, and the tests render in the system's own fonts.
 
 These files are only used by the tests. They're never part of the app.
 
