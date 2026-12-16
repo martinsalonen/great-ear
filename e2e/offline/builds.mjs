@@ -47,6 +47,8 @@ const copy = (from, to) =>
 const V1 = { GIT_SHA: "1".repeat(40), APP_RELEASE: "v1.0.0" };
 
 export default function prepare() {
+  // Only the offline tests use these builds. CI's chromium shards skip them.
+  if (process.env.SKIP_OFFLINE_BUILDS === "1") return;
   rmSync(ROOT, { recursive: true, force: true });
   vite("v1", "on");
   for (const name of ["v1-rebuilt", "v2", "staging"]) copy("v1", name);
