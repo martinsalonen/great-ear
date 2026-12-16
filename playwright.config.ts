@@ -1,5 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// On Linux, CI included, adds Roboto to the machine's fonts for the browser
+// tests: the app's font list names it, so Chromium draws text in it unless
+// a font earlier in the list is installed (e2e/fonts/README.md). Set it
+// yourself to try other fonts.
+process.env.FONTCONFIG_FILE ??= `${import.meta.dirname}/e2e/fonts/fonts.conf`;
+
 const port = 4173;
 
 const chrome = {

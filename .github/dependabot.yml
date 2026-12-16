@@ -19,8 +19,8 @@ updates:
       prefix: chore
       include: scope
     groups:
-      # Its own PR, because the e2e job's Playwright container image must be
-      # updated in the same PR. e2e fails until it is.
+      # Its own PR: a new Playwright brings a new Chromium, which can change
+      # how the browser tests behave.
       playwright:
         patterns: ["@playwright/test"]
       # Everything else that isn't a major version, in one PR.

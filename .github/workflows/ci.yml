@@ -165,13 +165,6 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, offline]
-    # Playwright's image has Chromium and its system libraries preinstalled.
-    # The tag must match @playwright/test in package-lock.json; the digest
-    # pins the exact image. --user matches the hosted runner account's UID
-    # (1001), so files written to the work directory aren't owned by root.
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,6 +175,10 @@ jobs:
           # GitHub's npm cache, as in the other jobs.
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # Chromium's headless shell, the version the installed
+      # @playwright/test expects, downloaded fresh: about 4 s. Starting
+      # Playwright's container image took 21-35 s of each job (#41).
+      - run: npx playwright install --only-shell chromium
       - run: npm run build
       - run: npm run e2e -- --project="$PROJECT"
         env:

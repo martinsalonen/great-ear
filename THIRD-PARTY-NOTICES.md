@@ -8,6 +8,10 @@ The audio files in [`src/audio/samples/piano/`](src/audio/samples/piano/) are se
 
 You may share and adapt them if you credit the author. The app credits him in its footer. Where the files come from, and their checksums, are in [`src/audio/samples/piano/README.md`](src/audio/samples/piano/README.md).
 
+## Roboto, for the browser tests
+
+The font files in [`e2e/fonts/`](e2e/fonts/) are Roboto by Google, under the [Apache License 2.0](e2e/fonts/LICENSE). They're provided for the browser tests on Linux, so that text measures the same from one run to the next. They're not part of the app. Where they come from, and their checksums, are in [`e2e/fonts/README.md`](e2e/fonts/README.md).
+
 ## The GitHub mark
 
 The GitHub mark in [`src/ui/GitHubMark.tsx`](src/ui/GitHubMark.tsx) is from [Octicons](https://github.com/primer/octicons), copied unmodified, under this licence:
