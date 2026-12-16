@@ -179,10 +179,6 @@ jobs:
       # @playwright/test expects, downloaded fresh: about 4 s. Starting
       # Playwright's container image took 21-35 s of each job (#41).
       - run: npx playwright install --only-shell chromium
-      - name: Font report (TEMPORARY, #41)
-        run: |
-          node scripts/font-report.mjs
-          for f in Roboto system-ui sans-serif "Segoe UI"; do echo "fc-match $f: $(fc-match "$f")"; done
       - run: npm run build
       - run: npm run e2e -- --project="$PROJECT"
         env:
@@ -194,27 +190,6 @@ jobs:
           name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7
-
-  # TEMPORARY (#41): the same font report inside Playwright's container.
-  fonts-container:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
-      options: --user 1001
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Font report
-        run: |
-          node scripts/font-report.mjs
-          for f in Roboto system-ui sans-serif "Segoe UI"; do echo "fc-match $f: $(fc-match "$f")"; done
 
   # The required e2e check: passes only if every project above passed.
   # always() makes it run even when one failed or was cancelled, because

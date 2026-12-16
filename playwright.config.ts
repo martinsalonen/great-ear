@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// The same fonts on every Linux machine, CI included, so layout tests
+// measure the same text widths everywhere (e2e/fonts/README.md). Set it
+// yourself to try other fonts.
+process.env.FONTCONFIG_FILE ??= `${import.meta.dirname}/e2e/fonts/fonts.conf`;
+
 const port = 4173;
 
 const chrome = {
