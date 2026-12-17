@@ -592,6 +592,8 @@ describe("the course's directions (#137)", () => {
     expect(done.courseNext).toEqual({ scale: "chromatic", track: "ascending" });
     const next = nextQuestion(done, fixed(0.5));
     expect(next.scale).toBe("chromatic");
+    // The completion belongs to Minor, not the level we've just entered.
+    expect(next.reached).toBeNull();
     expect(currentProgress(next)).toMatchObject({ step: 6, focus: "3m" });
     expect(names(next).sort()).toEqual(
       ["2M", "3M", "3m", "4P", "5P", "6M", "8P"].sort(),

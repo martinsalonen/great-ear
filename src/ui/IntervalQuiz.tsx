@@ -1064,7 +1064,13 @@ export function IntervalQuiz() {
 
       {/* What to do, then how it went, in the same place, so the answers
           under it don't move at an answer. */}
-      <div className="result-slot">
+      <div
+        className={
+          quiz.reached === "complete" || quiz.enteredLevel
+            ? "result-slot level-change"
+            : "result-slot"
+        }
+      >
         {lastResult ? (
           <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
             {lastResult.correct
