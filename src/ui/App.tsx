@@ -98,7 +98,17 @@ export function App() {
             so the page below never moves when they arrive (#8). The staging
             tag comes later, into a slot that always keeps its room. */}
         <header className="app-title">
-          <h1>Great Ear</h1>
+          <h1>
+            {route === "home" && (
+              <img
+                src={branding.appleTouchIcon}
+                width="40"
+                height="40"
+                alt=""
+              />
+            )}
+            Great Ear
+          </h1>
           <span className="tag-slot">
             {branding === STAGING_BRANDING && (
               <span className="staging-tag">Staging</span>

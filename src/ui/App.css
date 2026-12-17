@@ -26,6 +26,13 @@
   --human-container: #ffe0c2;
   --on-human-container: #2e1500;
 
+  --chords-bg: #ffe4c7;
+  --chords-ink: #ac4c17;
+  --progressions-bg: #e4e0fa;
+  --progressions-ink: #6351ac;
+  --degrees-bg: #e0edc0;
+  --degrees-ink: #486c26;
+
   --radius-s: 0.75rem;
   --radius-m: 1rem;
 
@@ -56,6 +63,12 @@
     --bad-line: #ffb4ab;
     --human-container: #5b3a12;
     --on-human-container: #ffdcbd;
+    --chords-bg: #53341c;
+    --chords-ink: #ffb975;
+    --progressions-bg: #393457;
+    --progressions-ink: #c1b6ff;
+    --degrees-bg: #304427;
+    --degrees-ink: #bdda83;
   }
 }
 
@@ -96,7 +109,15 @@ h3 {
 }
 
 .page-home h1 {
-  font-size: 2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1.85rem;
+  letter-spacing: -0.035em;
+}
+
+.page-home h1 img {
+  border-radius: 27%;
 }
 
 /* On the other pages, the header is one small line. */
@@ -1218,66 +1239,169 @@ tbody tr > * {
 }
 
 .exercise {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  padding: 1rem;
-  border-radius: var(--radius-m);
-  background: var(--container);
-  color: var(--on-var);
-  text-decoration: none;
-}
-
-a.exercise {
+  --exercise-bg: var(--primary-container);
+  --exercise-ink: var(--primary);
   position: relative;
-  padding: 1.1rem 2.75rem 1.1rem 1rem;
-  background: var(--primary-container);
-  color: var(--on-primary-container);
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  box-sizing: border-box;
+  min-height: 5.875rem;
+  padding: 0.875rem 2rem 0.875rem 0.75rem;
+  border-radius: var(--radius-m);
+  background: var(--exercise-bg);
+  color: var(--on);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-decoration: none;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
-/* A chevron on the exercise that opens. */
-a.exercise::after {
-  content: "";
-  position: absolute;
-  right: 1.25rem;
-  top: 50%;
-  width: 0.55rem;
-  height: 0.55rem;
-  border-right: 2px solid currentColor;
-  border-top: 2px solid currentColor;
-  transform: translateY(-50%) rotate(45deg);
+.exercise-chords {
+  --exercise-bg: var(--chords-bg);
+  --exercise-ink: var(--chords-ink);
 }
 
-a.exercise:hover {
-  background: color-mix(
-    in srgb,
-    var(--primary-container),
-    var(--on-primary-container) 6%
-  );
+.exercise-progressions {
+  --exercise-bg: var(--progressions-bg);
+  --exercise-ink: var(--progressions-ink);
+}
+
+.exercise-degrees {
+  --exercise-bg: var(--degrees-bg);
+  --exercise-ink: var(--degrees-ink);
+}
+
+.exercise svg {
+  flex: none;
+  width: min(16vw, 4rem);
+  color: var(--exercise-ink);
+  fill: currentColor;
+  overflow: visible;
 }
 
 .exercise-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 1.1rem;
-  font-weight: 650;
-  color: var(--on);
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
 
-a.exercise .exercise-title {
-  color: inherit;
+/* Leave room for the title on narrow phones and with larger text. */
+@media (max-width: 24rem) {
+  .exercise {
+    gap: 0.55rem;
+    padding-inline: 0.625rem 1.75rem;
+  }
+
+  .exercise-title {
+    font-size: 1rem;
+  }
 }
 
-.badge {
-  flex-shrink: 0;
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--on-var);
+.exercise::after {
+  content: "";
+  position: absolute;
+  right: 1rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--exercise-ink);
+  border-top: 2px solid var(--exercise-ink);
+  transform: rotate(45deg);
+}
+
+.exercise:is(:hover, :active) {
+  background: color-mix(in srgb, var(--exercise-bg), var(--on) 6%);
+}
+
+/* A tap opens the exercise before a full animation can play. On touch
+   screens let the notes move once as the list appears instead. */
+@media (prefers-reduced-motion: no-preference) {
+  .exercise:active {
+    transform: scale(0.98);
+  }
+
+  .exercise {
+    --start: 0ms;
+  }
+
+  .exercise .beat {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: note-bounce 370ms ease-out var(--start);
+  }
+
+  .exercise .beat + .beat {
+    animation-delay: calc(var(--start) + 100ms);
+  }
+
+  .exercise .beat + .beat + .beat {
+    animation-delay: calc(var(--start) + 200ms);
+  }
+
+  .exercise-degrees .beat {
+    animation: steps-home 950ms ease-in-out var(--start);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .exercise:not(:hover, :focus-visible) .beat {
+      animation: none;
+    }
+  }
+
+  @media not ((hover: hover) and (pointer: fine)) {
+    .exercise-chords {
+      --start: 150ms;
+    }
+
+    .exercise-progressions {
+      --start: 300ms;
+    }
+
+    .exercise-degrees {
+      --start: 450ms;
+    }
+  }
+}
+
+@keyframes note-bounce {
+  20% {
+    transform: translateY(2px) scale(1.09, 0.86);
+  }
+  52% {
+    transform: translateY(-7px) scale(0.97, 1.1) rotate(5deg);
+  }
+  80% {
+    transform: translateY(1px);
+  }
+}
+
+@keyframes steps-home {
+  16% {
+    transform: translate(-19px, -6px);
+  }
+  28% {
+    transform: translate(-26px, 15px);
+  }
+  41% {
+    transform: translate(-38px, 9px);
+  }
+  57% {
+    transform: translate(-44px, 30px);
+  }
+  63% {
+    transform: translate(-44px, 32px) scale(1.04, 0.8);
+    animation-timing-function: ease-out;
+  }
+  83% {
+    transform: translate(-13px, -9px);
+    animation-timing-function: ease-in;
+  }
+  95% {
+    transform: translateY(1px) scale(1.06, 0.9);
+  }
 }
 
 .coming-soon {
