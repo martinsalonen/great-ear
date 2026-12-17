@@ -227,7 +227,19 @@ main:not(.page-home) h1 {
   }
 }
 
-@container (max-width: 17.5rem) {
+/* Make room for Update beside the links even at 320 px with wide text. */
+@container (max-width: 20rem) {
+  .page-home .app-links,
+  .page-home .site-nav {
+    column-gap: 0.5rem;
+  }
+
+  .update button {
+    padding-inline: 0.4rem;
+  }
+}
+
+@container (width < 18rem) {
   .page-home .app-links:has(.update) {
     position: relative;
     padding-top: 2.75rem;
@@ -736,16 +748,6 @@ button.tonal:not(:disabled):active {
   font-size: 0.95rem;
   color: var(--on-var);
   text-align: center;
-}
-
-/* Narrower than 390 px, the longest step line ("Step 3 of 11 · every
-   octave · 11/12 points · Perfect 4ths: 2 of 5") would wrap to three lines
-   and push the buttons below it down. A little smaller, it fits in two from
-   360 px (#148). */
-@media (max-width: 24.3rem) {
-  .step-line p {
-    font-size: 0.875rem;
-  }
 }
 
 /* The ladder bar spans the step line's full width, under its text. */
@@ -1696,9 +1698,8 @@ footer p {
 
 /*
  * The exercise pages (#172, #174): kept short, so a whole question fits a
- * phone's screen. The settings fold into one line, the level and step
- * share two lines between their buttons, what to do and how it went share
- * one place, and every button is in a bar at the bottom of the screen.
+ * phone's screen. The settings fold into one line. The instructions and
+ * the result share one place, with the controls in a bar at the bottom.
  */
 
 /* Intervals uses the app's teal. The other exercises take their accents
@@ -1740,8 +1741,9 @@ footer p {
   white-space: nowrap;
 }
 
-/* The level and the step between the step buttons, the bar under them. */
+/* The level and step above the progress bar. */
 .quiz-page .course {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -1784,6 +1786,23 @@ footer p {
   grid-column: 3;
 }
 
+/* On narrow screens the counts need the full width to fit in two lines.
+   Keep the step buttons beside the level, above the counts (#43). */
+@container (max-width: 24rem) {
+  .quiz-page .level-line {
+    align-self: center;
+  }
+
+  .quiz-page .step-line .step-button {
+    grid-row: 1;
+  }
+
+  .quiz-page .step-line p {
+    grid-column: 1 / -1;
+    text-wrap: balance;
+  }
+}
+
 .quiz-page .ladder-bar {
   grid-column: 1 / -1;
   grid-row: 3;
@@ -1811,9 +1830,18 @@ footer p {
   margin: 0;
 }
 
-@media (max-width: 39.99rem) {
+@container (max-width: 38rem) {
   .course-next {
     min-height: 2.5rem;
+  }
+}
+
+/* With larger text, the counts and the preview of a long chord name
+   can each need a third line (#43). */
+@container (max-width: 16rem) {
+  .quiz-page .step-line p,
+  .course-next {
+    min-height: 3.75rem;
   }
 }
 
@@ -1971,7 +1999,8 @@ footer p {
   }
 
   .quiz-page :where(button, a, input, select, summary):not(.action-bar *) {
-    scroll-margin-bottom: 0;
+    /* Keep the focus outline visible even when scrolling rounds to a pixel. */
+    scroll-margin-block: 4px;
   }
 }
 
