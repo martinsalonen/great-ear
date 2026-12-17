@@ -361,17 +361,25 @@ button:disabled {
 }
 
 button.filled {
+  /* Darken on press in both themes so the change is visible and white
+     labels in light mode keep their contrast. */
+  --press-shade: var(--on);
   background: var(--primary);
   color: var(--on-primary);
 }
 
-/* Keep the label legible on every accent by increasing contrast on press. */
+@media (prefers-color-scheme: dark) {
+  button.filled {
+    --press-shade: var(--on-primary);
+  }
+}
+
 button.filled:not(:disabled):hover {
-  background: color-mix(in srgb, var(--primary), var(--on) 10%);
+  background: color-mix(in srgb, var(--primary), var(--press-shade) 10%);
 }
 
 button.filled:not(:disabled):active {
-  background: color-mix(in srgb, var(--primary), var(--on) 18%);
+  background: color-mix(in srgb, var(--primary), var(--press-shade) 18%);
 }
 
 button.tonal {
