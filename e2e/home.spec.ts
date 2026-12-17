@@ -13,7 +13,7 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
   await expect(playable.getByRole("link")).toHaveCount(4);
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
-  await expect(page).toHaveURL(/#\/intervals$/);
+  await expect(page).toHaveURL("/intervals");
   await expect(page).toHaveTitle("Intervals · Great Ear");
   await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
 
@@ -93,7 +93,7 @@ test("opens functional ear training, the scale-degree exercise", async ({
 }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /^Functional ear training/ }).click();
-  await expect(page).toHaveURL(/#\/degrees$/);
+  await expect(page).toHaveURL("/degrees");
   await expect(page).toHaveTitle("Scale degrees · Great Ear");
   await expect(
     page.getByRole("heading", { name: "Scale degrees" }),
@@ -258,7 +258,7 @@ test("explains the app, from a link on every page", async ({ page }) => {
   await page.goto("/");
   const link = page.getByRole("link", { name: "About", exact: true });
   await link.click();
-  await expect(page).toHaveURL(/#\/about$/);
+  await expect(page).toHaveURL("/about");
   await expect(page).toHaveTitle("About · Great Ear");
   await expect(
     page.getByRole("heading", { name: "About", exact: true }),
@@ -318,7 +318,7 @@ test("lists what's new, features first, everything on request", async ({
 
   await page.goto("/");
   await page.getByRole("link", { name: "What's new" }).click();
-  await expect(page).toHaveURL(/#\/changes$/);
+  await expect(page).toHaveURL("/changes");
   await expect(page).toHaveTitle("What's new · Great Ear");
   // The page doesn't link to itself.
   await expect(page.getByRole("link", { name: "What's new" })).toBeHidden();

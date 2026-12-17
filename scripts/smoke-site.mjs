@@ -17,6 +17,7 @@
 // all pass in one go, for this commit, release and environment.
 
 import { isDeepStrictEqual } from "node:util";
+import { PAGE_ADDRESSES } from "../src/ui/route.ts";
 import { offlineOn } from "../src/offline/switch.ts";
 import {
   CACHE_BY_PATH,
@@ -171,6 +172,17 @@ async function checkSite() {
   const index = await get("/");
   checkHeaders("/", index.response, DEFAULT_CACHE);
   check(index.text.includes('<div id="root">'), "/ serves the app");
+
+  for (const path of PAGE_ADDRESSES) {
+    if (path === "/") continue;
+    const { response, body } = await get(path);
+    checkHeaders(path, response, DEFAULT_CACHE);
+    check(
+      response.headers.get("Content-Type")?.startsWith("text/html"),
+      `${path} is HTML`,
+    );
+    check(body.equals(index.body), `${path} serves the app`);
+  }
 
   const asset = /\/assets\/[^"]+\.js/.exec(index.text)?.[0];
   check(asset, "/ names its script under /assets/");

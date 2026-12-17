@@ -5,7 +5,7 @@ import {
   ProgressionsIcon,
 } from "./ExerciseIcons";
 import { InstallTip } from "./InstallTip";
-import { ROUTE_HASHES } from "./route";
+import { ROUTE_PATHS } from "./route";
 
 const EXERCISES = [
   {
@@ -44,7 +44,7 @@ export function Home() {
           <li key={route}>
             <a
               className={`exercise exercise-${route}`}
-              href={ROUTE_HASHES[route]}
+              href={ROUTE_PATHS[route]}
             >
               <svg viewBox="0 0 80 80" aria-hidden="true" strokeLinecap="round">
                 <Icon />

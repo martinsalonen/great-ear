@@ -38,8 +38,10 @@ export function About() {
         <p>
           So that it opens without a connection, the app also saves itself in
           your browser: its own files and piano sounds, about 1.1 MB. It looks
-          for a new version when you open it or come back to it. Clearing the
-          site's data in your browser deletes all of this, your stats included.
+          for a new version when you open it or come back to it. When you tap
+          Update, this tab briefly remembers how long to wait before starting an
+          exercise. Clearing the site's data in your browser deletes all of
+          this, your stats included.
         </p>
       )}
       <p>
@@ -50,8 +52,9 @@ export function About() {
         iPhone it keeps its own stats, apart from Safari's, so it starts afresh.
       </p>
       <p>
-        The site's hosting providers keep ordinary access logs for security;
-        nothing is used to follow or profile you.
+        The site's hosting providers keep ordinary access logs for security.
+        These can include the page you open, such as Intervals. Nothing is used
+        to follow or profile you.
       </p>
       <p>
         If you email feedback, the site's email forwarding passes your message

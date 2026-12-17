@@ -9,6 +9,7 @@ import {
   headersFile,
   integrityOf,
   listFiles,
+  redirectsFile,
   workerFile,
 } from "./hosting-files.mjs";
 
@@ -24,6 +25,23 @@ function rules(text) {
       }),
   );
 }
+
+it("serves the app at exactly its six other paths, without redirecting", () => {
+  expect(redirectsFile().trim().split("\n").sort()).toEqual([
+    "/about / 200",
+    "/about/ / 200",
+    "/changes / 200",
+    "/changes/ / 200",
+    "/chords / 200",
+    "/chords/ / 200",
+    "/degrees / 200",
+    "/degrees/ / 200",
+    "/intervals / 200",
+    "/intervals/ / 200",
+    "/progressions / 200",
+    "/progressions/ / 200",
+  ]);
+});
 
 describe("the _headers file", () => {
   const found = rules(headersFile("production"));
@@ -123,6 +141,7 @@ describe("sw.js", () => {
       ["assets/index-1.js", "code"],
       ["version.json", "{}"],
       ["_headers", "headers"],
+      ["_redirects", "rules"],
       ["sw.js", "an older one"],
     ]) {
       writeFileSync(join(dir, name), text);

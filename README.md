@@ -43,6 +43,12 @@ npm run dev
 
 To reach the dev server by a host name of your own, list it in `.env.local`: `DEV_HOSTS=devbox.example.com`, comma-separated for several. `localhost`, IP addresses and `.local` names always work.
 
+## Page links
+
+The start page lives at `/`. Each exercise, About and What's new has a path in [src/ui/route.ts](src/ui/route.ts). Vite serves the same HTML at those paths in development and preview. For deployment, [scripts/hosting-files.mjs](scripts/hosting-files.mjs) generates matching `_redirects` rules for Cloudflare. The smoke test checks each path and verifies that unknown paths and missing files still return 404.
+
+The offline worker uses the same paths to open the saved start page. Both `/intervals/` and old bookmarks such as `/#/intervals` become `/intervals` in the same history entry. An older copy needs to update before the new addresses work offline.
+
 ## Checks
 
 CI runs these on every pull request:
@@ -59,6 +65,8 @@ CI runs these on every pull request:
 It also audits the dependencies and scans the git history for secrets. In CI, the two sets of browser tests, `chromium` and `offline`, run side by side on separate runners, each split in shards on runners of their own. Each shard is a required check before merging.
 
 Run just the offline browser tests with `npm run e2e -- --project=offline`. The delayed update test advances Playwright’s page clock. The service worker has its own clock, so its deadline test waits in real time.
+
+To check the transition from hash links against the original app, set `HASH_BUILD_DIR` to an absolute path to the old build's `dist/` (including the hosting files and `sw.js`). Run `npm run e2e -- --project=offline -g "upgrade from an old bookmark"`. Without this setting the tests use the usual two local builds.
 
 The browser tests run Chromium with audio output disabled, to save CPU. The audio clock still runs, so playback timing can still be tested.
 
@@ -86,7 +94,8 @@ The workflow releases `main`'s newest commit, if that passed on staging. It buil
 Just after a deploy, Cloudflare can still serve parts of the earlier version. So if a smoke check fails, on staging or the live site, all of them start again, for up to 90 seconds. They must all pass in the same round.
 
 - **If a step fails,** use "Re-run failed jobs", which keeps the same commit. Don't re-run an old release after a newer one is live: that would put the old version back.
-- **If the version itself is broken,** roll back in Cloudflare's dashboard, but no further than v0.23.0, then release the fix under the next number. Versions before v0.23.0 have no `/sw.js`, so devices would keep the broken offline copy.
+- **For releases with page paths (#24),** prefer a new patch release. Rolling back to a version that only understands `#/` breaks shared links, bookmarks and the Intervals shortcut that use the new paths. If an emergency rollback crosses that boundary, `/` and `/#/intervals` still work. Restore path support in the next release.
+- **If the version itself is broken and a rollback is needed,** roll back in Cloudflare's dashboard, but no further than v0.23.0, then release the fix under the next number. Versions before v0.23.0 have no `/sw.js`, so devices would keep the broken offline copy.
 - **If offline use itself goes wrong,** roll back to v0.24.0, which has it switched off, or release a version with `OFFLINE` set to `false` in `src/offline/switch.ts`. Either one cleans up what devices saved.
 
 ## Contributing

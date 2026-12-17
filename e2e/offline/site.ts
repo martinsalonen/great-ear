@@ -4,10 +4,12 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 
+import { PAGE_ADDRESSES } from "../../src/ui/route";
+
 const ROOT = "node_modules/.cache/offline-builds";
 
 /** The builds builds.mjs prepares. */
-export type Build = "v1" | "v1-rebuilt" | "v2" | "staging" | "off";
+export type Build = "v1" | "v1-rebuilt" | "v2" | "staging" | "off" | "hash";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html",
@@ -69,10 +71,13 @@ export class Site {
         return;
       }
       this.requests.push(path);
-      const file = join(ROOT, this.build, path === "/" ? "index.html" : path);
+      const page =
+        this.build === "hash" ? path === "/" : PAGE_ADDRESSES.includes(path);
+      const file = join(ROOT, this.build, page ? "index.html" : path);
       if (
         fault === "missing" ||
         path === "/_headers" ||
+        path === "/_redirects" ||
         !existsSync(file) ||
         !statSync(file).isFile()
       ) {
@@ -160,7 +165,7 @@ export async function expectNotReady(page: Page) {
 
 /** Plays a question in the Intervals exercise: the piano has to load. */
 export async function practise(page: Page) {
-  if (!page.url().endsWith("#/intervals")) {
+  if (new URL(page.url()).pathname !== "/intervals") {
     const back = page.getByRole("link", { name: "All exercises" });
     if (await back.isVisible()) await back.click(); // not on the start page
     await page.getByRole("link", { name: /^Intervals/ }).click();

@@ -30,7 +30,7 @@ test("can be installed: a manifest, with icons that load", async ({
   };
   expect(manifest).toMatchObject({
     name: "Great Ear",
-    start_url: "/#/",
+    start_url: "/",
     scope: "/",
     // Opens as an app of its own: on iPhones, that keeps Safari's 7-day
     // clearing of saved data away (WebKit's Home Screen exemption).
@@ -46,7 +46,7 @@ test("can be installed: a manifest, with icons that load", async ({
     (manifest as unknown as { shortcuts: { name: string; url: string }[] })
       .shortcuts,
   ).toEqual([
-    expect.objectContaining({ name: "Intervals", url: "/#/intervals" }),
+    expect.objectContaining({ name: "Intervals", url: "/intervals" }),
   ]);
 
   for (const icon of [

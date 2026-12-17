@@ -1,28 +1,21 @@
-/**
- * The app's pages. The part of the URL after "#" (the fragment) picks the
- * page. Browsers don't send the fragment to the server, so every page is
- * the same index.html there, and the back button still works because each
- * change of fragment is a new history entry.
- */
-export type Route =
-  | "home"
-  | "intervals"
-  | "degrees"
-  | "chords"
-  | "progressions"
-  | "about"
-  | "changes";
-
-/** The link to each page. */
-export const ROUTE_HASHES: Record<Route, string> = {
-  home: "#/",
-  intervals: "#/intervals",
-  degrees: "#/degrees",
-  chords: "#/chords",
-  progressions: "#/progressions",
-  about: "#/about",
-  changes: "#/changes",
+/** The app, hosting rules and offline worker all use these same addresses. */
+export const ROUTE_PATHS = {
+  home: "/",
+  intervals: "/intervals",
+  degrees: "/degrees",
+  chords: "/chords",
+  progressions: "/progressions",
+  about: "/about",
+  changes: "/changes",
 };
+
+export type Route = keyof typeof ROUTE_PATHS;
+export const PAGE_PATHS = Object.values(ROUTE_PATHS);
+
+/** Both spellings open the same page. Other paths still get a 404. */
+export const PAGE_ADDRESSES = PAGE_PATHS.flatMap((path) =>
+  path === "/" ? [path] : [path, path + "/"],
+);
 
 /** The browser tab's title on each page. */
 export const ROUTE_TITLES: Record<Route, string> = {
@@ -35,14 +28,11 @@ export const ROUTE_TITLES: Record<Route, string> = {
   changes: "What's new · Great Ear",
 };
 
-/**
- * Turns `location.hash` into a page. A trailing slash doesn't matter, and
- * anything unknown, or no fragment at all, shows the home page.
- */
-export function parseRoute(hash: string): Route {
-  const path = hash.replace(/\/+$/, "");
-  const found = (Object.keys(ROUTE_HASHES) as Route[]).find(
-    (route) => route !== "home" && ROUTE_HASHES[route] === path,
+/** Old bookmarks used #/page, with an optional trailing slash. */
+export function parseRoute(address: string): Route {
+  const path = address.replace(/^#/, "").replace(/\/+$/, "");
+  const found = (Object.keys(ROUTE_PATHS) as Route[]).find(
+    (route) => ROUTE_PATHS[route] === path,
   );
   return found ?? "home";
 }
