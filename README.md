@@ -62,6 +62,8 @@ Run just the offline browser tests with `npm run e2e -- --project=offline`. The 
 
 The browser tests run Chromium with audio output disabled, to save CPU. The audio clock still runs, so playback timing can still be tested.
 
+On Linux, including CI, the browser tests use [DejaVu Sans](e2e/fonts/README.md) to catch layout shifts when wide text wraps on a narrow phone. The app uses the device’s own fonts.
+
 ## Project layout
 
 | Path           | Contents                                                                      |

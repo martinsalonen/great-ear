@@ -128,8 +128,8 @@ export interface QuizState {
   introduced: IntervalName | null;
   /**
    * The octave drill the last answer moved on to (from 1; see `DRILLS`), or
-   * "complete" when it completed the level, shown until the next answer,
-   * or null.
+   * "complete" when it completed the level. Cleared on the next answer
+   * or on entering another level.
    */
   reached: number | "complete" | null;
   /**
@@ -388,6 +388,8 @@ function moveOn(
       scale,
       mode,
       progress,
+      introduced: null,
+      reached: null,
       courseNext: null,
       enteredLevel: level,
     },
@@ -504,11 +506,7 @@ export function stepBy(
   if (place > finalPlace(state.scale)) {
     const level = nextLevel(state.scale, track);
     if (!level) return state;
-    const moved = moveOn(
-      { ...state, introduced: null, reached: null },
-      level,
-      random,
-    );
+    const moved = moveOn(state, level, random);
     return withNewQuestion(moved, state.question.interval, random);
   }
   if (place < 1) {

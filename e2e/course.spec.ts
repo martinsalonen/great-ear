@@ -6,6 +6,14 @@ import * as find from "./find";
  * (#14), the same in all four exercises.
  */
 
+async function setTextSize(page: Page, size: number) {
+  await page.addInitScript((size) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.fontSize = `${size}px`;
+    });
+  }, size);
+}
+
 /** Opens an exercise with the course at a place, as if saved there. */
 async function openAt(
   page: Page,
@@ -252,11 +260,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 760 });
-    await page.addInitScript(() => {
-      document.addEventListener("DOMContentLoaded", () => {
-        document.documentElement.style.fontSize = "24px";
-      });
-    });
+    await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
     await expect(find.courseNext(page)).toHaveCount(2);
     const overflow = () =>
@@ -331,6 +335,113 @@ for (const [exercise, settings, progress, text] of news) {
   });
 }
 
+async function expectAnswersClear(page: Page) {
+  // Opening Settings may have scrolled the page.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const answers = page.getByRole("group", { name: "Answers" });
+  const bottom = await answers.evaluate(
+    (el) => el.getBoundingClientRect().bottom,
+  );
+  const top = await find
+    .actionBar(page)
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(bottom).toBeLessThanOrEqual(top);
+}
+
+// These screens just fit the first answers above the bar, even in a wide
+// font. An extra row in the course would hide part of the answers (#43).
+for (const [exercise, width, height, size] of [
+  ["degrees", 360, 660, 16],
+  ["progressions", 375, 680, 16],
+  ["degrees", 360, 760, 18],
+  ["chords", 390, 680, 18],
+  ["progressions", 390, 820, 18],
+  ["chords", 360, 760, 20],
+  ["degrees", 390, 844, 20],
+  ["progressions", 412, 915, 20],
+] as const) {
+  test(`${exercise} opens with the answers clear of the bar at ${width}×${height}, ${size} px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await setTextSize(page, size);
+    await page.goto(`/#/${exercise}`);
+    await expectAnswersClear(page);
+  });
+}
+
+// Change levels through Settings so only the level name changes length,
+// without having to finish six levels to reach Chromatic.
+for (const [width, height, size] of [
+  [360, 640, 16],
+  [375, 667, 16],
+  [360, 760, 18],
+  [360, 760, 20],
+  [390, 760, 20],
+  [412, 915, 20],
+  [360, 915, 24],
+] as const) {
+  test(`changing interval levels keeps answers still and clear of the bar at ${width}×${height}, ${size} px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await setTextSize(page, size);
+    await page.goto("/#/intervals");
+    const level = find.levelLine(page);
+    const settings = find.settingsSummary(page);
+    await expect(level).toHaveText("Level 1 of 9 · Major ascending");
+    const before = await answersTop(page);
+    await expectAnswersClear(page);
+
+    await settings.click();
+    await page
+      .getByRole("combobox", { name: "More scales" })
+      .selectOption({ label: "Chromatic" });
+    await settings.click();
+    await expect(level).toHaveText("Level 7 of 9 · Chromatic ascending");
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+    await expectAnswersClear(page);
+
+    await settings.click();
+    await page.getByRole("radio", { name: "Descending" }).check();
+    await settings.click();
+    await expect(level).toHaveText("Level 8 of 9 · Chromatic descending");
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+    await expectAnswersClear(page);
+  });
+}
+
+for (const [width, size] of [
+  [360, 16],
+  [360, 18],
+  [408, 18],
+  [360, 20],
+  [360, 24],
+] as const) {
+  test(`counting both new sevenths keeps the answers still at ${width} px, ${size} px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await setTextSize(page, size);
+    const open = (points: number) =>
+      openAt(
+        page,
+        "chords",
+        { group: "sevenths" },
+        {
+          sevenths: { ...atChord(1, 3), points },
+        },
+      );
+    await open(0);
+    const before = await answersTop(page);
+    await open(11);
+    await expect(find.stepLine(page)).toContainText(
+      "Dominant 7th: 0 of 5 · Minor 7th: 0 of 5",
+    );
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+  });
+}
+
 test("progressions introduces chords without moving the answers", async ({
   page,
 }) => {
@@ -392,11 +503,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 760 });
-    await page.addInitScript(() => {
-      document.addEventListener("DOMContentLoaded", () => {
-        document.documentElement.style.fontSize = "24px";
-      });
-    });
+    await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
     const up = page.getByRole("button", { name: "Step up" });
     await expect(find.courseNext(page)).toHaveCount(2);

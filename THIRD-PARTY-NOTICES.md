@@ -8,9 +8,9 @@ The audio files in [`src/audio/samples/piano/`](src/audio/samples/piano/) are se
 
 You may share and adapt them if you credit the author. The app credits him in its footer. Where the files come from, and their checksums, are in [`src/audio/samples/piano/README.md`](src/audio/samples/piano/README.md).
 
-## Roboto, for the browser tests
+## DejaVu Sans, for the browser tests
 
-The font files in [`e2e/fonts/`](e2e/fonts/) are Roboto by Google, under the [Apache License 2.0](e2e/fonts/LICENSE). They're provided for the browser tests on Linux, so that text measures the same from one run to the next. They're not part of the app. Where they come from, and their checksums, are in [`e2e/fonts/README.md`](e2e/fonts/README.md).
+The Linux browser tests use DejaVu Sans. The [font files and checksums](e2e/fonts/README.md) and [licence notices](e2e/fonts/LICENSE) are in the test folder. The fonts are not part of the app.
 
 ## The GitHub mark
 
