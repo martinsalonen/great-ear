@@ -5,6 +5,35 @@ function pngSize(png: Buffer): [number, number] {
   return [png.readUInt32BE(16), png.readUInt32BE(20)];
 }
 
+test.describe("shared links", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("a crawler can find the banner without running the app", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/degrees");
+    const meta = (key: string) =>
+      page.locator(`meta[property="${key}"]`).getAttribute("content");
+    expect(await meta("og:title")).toBe("Great Ear");
+    expect(await meta("og:image:alt")).toBeTruthy();
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+    const image = new URL((await meta("og:image")) ?? "");
+    expect(image.origin).toBe("https://greatear.app");
+    // Fetch the proposed build's image without contacting the live site.
+    const file = await request.get(image.pathname);
+    expect(file.ok()).toBe(true);
+    expect(file.headers()["content-type"]).toContain("image/png");
+    expect(pngSize(await file.body())).toEqual([
+      Number(await meta("og:image:width")),
+      Number(await meta("og:image:height")),
+    ]);
+  });
+});
+
 test("can be installed: a manifest, with icons that load", async ({
   page,
   request,
