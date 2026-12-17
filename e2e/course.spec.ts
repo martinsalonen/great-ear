@@ -331,6 +331,50 @@ for (const [exercise, settings, progress, text] of news) {
   });
 }
 
+// These screens just fit the first answers above the bar. Giving the step
+// buttons their own row would push the bottom of the answers behind it.
+for (const [exercise, width, height] of [
+  ["degrees", 360, 660],
+  ["progressions", 375, 680],
+] as const) {
+  test(`${exercise} opens with the answers clear of the bar at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/#/${exercise}`);
+    const answers = page.getByRole("group", { name: "Answers" });
+    const bottom = await answers.evaluate(
+      (el) => el.getBoundingClientRect().bottom,
+    );
+    const top = await find
+      .actionBar(page)
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(bottom).toBeLessThanOrEqual(top);
+  });
+}
+
+test("counting both new sevenths keeps the answers still at 360 px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  const open = (points: number) =>
+    openAt(
+      page,
+      "chords",
+      { group: "sevenths" },
+      {
+        sevenths: { ...atChord(1, 3), points },
+      },
+    );
+  await open(0);
+  const before = await answersTop(page);
+  await open(11);
+  await expect(find.stepLine(page)).toContainText(
+    "Dominant 7th: 0 of 5 · Minor 7th: 0 of 5",
+  );
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+});
+
 test("progressions introduces chords without moving the answers", async ({
   page,
 }) => {
