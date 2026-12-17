@@ -9,11 +9,11 @@ import {
 import * as find from "./find";
 
 /**
- * Most tests here are about free practice with the settings in view, as a
- * returning user on a computer sees them, so each starts with a save that
- * says so. A first visit starts in progressive practice with the settings
- * folded (#122); tests tagged @first-visit see that instead. A test's own
- * save, added after this one, replaces it.
+ * Most tests here are about free practice with the settings in view on a
+ * computer, as someone who left them open sees them, so each starts with a
+ * save and a preference that say so. A first visit starts in progressive
+ * practice with the settings folded (#122); tests tagged @first-visit see
+ * that instead. A test's own save, added after this one, replaces it.
  */
 test.beforeEach(async ({ page }, testInfo) => {
   if (testInfo.tags.includes("@first-visit")) return;
@@ -23,6 +23,12 @@ test.beforeEach(async ({ page }, testInfo) => {
         "great-ear:intervals",
         JSON.stringify({ version: 1, settings: { progressive: false } }),
       );
+    }
+    if (
+      localStorage.getItem("great-ear:settings-left-open") === null &&
+      window.matchMedia("(min-width: 40rem)").matches
+    ) {
+      localStorage.setItem("great-ear:settings-left-open", "true");
     }
   });
 });
@@ -53,7 +59,9 @@ test.describe("a first visit", () => {
       // The browser reports the change a moment after the click, so wait
       // for it to be saved before reloading.
       const remembered = () =>
-        page.evaluate(() => localStorage.getItem("great-ear:settings-open"));
+        page.evaluate(() =>
+          localStorage.getItem("great-ear:settings-left-open"),
+        );
       await expect.poll(remembered).toBe("true");
       await page.reload();
       await expect(settings).toHaveAttribute("open");

@@ -95,8 +95,12 @@ import {
   savePreference,
 } from "./storage";
 
-/** Whether the settings were last left open, as a preference. */
-const SETTINGS_OPEN = "settings-open";
+/**
+ * Whether the settings were last left open, as a preference. Not under its
+ * first name, "settings-open": earlier versions opened the settings by
+ * themselves on a wide screen and stored that there as the learner's choice.
+ */
+const SETTINGS_OPEN = "settings-left-open";
 
 /** Whether the piano's samples have loaded. */
 type PianoStatus = "idle" | "loading" | "ready" | "error";
@@ -128,11 +132,6 @@ const ROTATION_LABELS: Record<string, string> = {
 
 function parseRotation(value: string): Rotation | undefined {
   return ROTATIONS.find((rotation) => String(rotation) === value);
-}
-
-/** The settings panel starts open on a wide screen, folded on a phone. */
-function wideScreen(): boolean {
-  return window.matchMedia("(min-width: 40rem)").matches;
 }
 
 const SOUND_OPTIONS: { value: Sound; label: string; detail: string }[] = [
@@ -528,17 +527,12 @@ export function IntervalQuiz() {
   // progressive practice: two intervals, more as they're learned (#122). A
   // broken or foreign save starts afresh in free practice, as before. The
   // app picks the first root; the core's own default is middle C.
-  const [start] = useState(() => {
+  const [quiz, setQuiz] = useState<QuizState>(() => {
     const saved = fromSaved(loadSaved(), Math.random, randomKey());
-    if (saved) return { quiz: saved, firstVisit: false };
+    if (saved) return saved;
     const fresh = startQuiz(Math.random, "ascending", randomKey());
-    const firstVisit = !hasSaved();
-    return {
-      quiz: firstVisit ? setProgressive(fresh, true) : fresh,
-      firstVisit,
-    };
+    return hasSaved() ? fresh : setProgressive(fresh, true);
   });
-  const [quiz, setQuiz] = useState<QuizState>(start.quiz);
   // Remembered after every change: an answer, a setting, a reset.
   useEffect(() => save(toSaved(quiz)), [quiz]);
   // "Reset stats" asks first, so one stray tap can't lose them.
@@ -571,14 +565,11 @@ export function IntervalQuiz() {
   // The button bar: answers scrolled into view stop above it (#29).
   const bar = useRef<HTMLDivElement>(null);
   useScrollRoomForBar(bar);
-  // The settings stay open or folded as they were left. Until then they
-  // start folded on a first visit, so a beginner sees the question first,
-  // and otherwise open on a wide screen.
-  const [settingsOpen, setSettingsOpen] = useState(() => {
-    const remembered = loadPreference(SETTINGS_OPEN);
-    if (typeof remembered === "boolean") return remembered;
-    return !start.firstVisit && wideScreen();
-  });
+  // Folded until the learner opens them, so the question comes first; then
+  // as they were left.
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => loadPreference(SETTINGS_OPEN) === true,
+  );
 
   // Aborted when the quiz leaves the screen. The effect below makes a new
   // one each time the quiz appears, as React's StrictMode (in development)

@@ -37,6 +37,7 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/chords");
+  await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
   await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Triads");
   const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 3 · 0/12 points");

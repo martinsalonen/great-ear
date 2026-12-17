@@ -94,8 +94,12 @@ import {
   savePreference,
 } from "./storage";
 
-/** Whether the settings were left open, on this device. */
-const SETTINGS_OPEN = "degrees-settings-open";
+/**
+ * Whether the settings were last left open, as a preference. Not under its
+ * first name, "degrees-settings-open": earlier versions opened the settings by
+ * themselves on a wide screen and stored that there as the learner's choice.
+ */
+const SETTINGS_OPEN = "degrees-settings-left-open";
 
 type PianoStatus = "idle" | "loading" | "ready" | "error";
 
@@ -214,11 +218,6 @@ function nextUp(level: DegreeLevel, progress: DegreeStepProgress) {
 /** The groups behind "More ▾": all but major and minor, chromatic first. */
 const MORE_SCALES = DEGREE_SCALES.filter((s) => s !== "major" && s !== "minor");
 
-/** The settings start open on a wide screen, folded on a phone. */
-function wideScreen(): boolean {
-  return window.matchMedia("(min-width: 40rem)").matches;
-}
-
 /**
  * The scale-degree exercise (#153, #155): chords set a key, a note plays, and
  * you name its degree. After an answer the note settles on the tonic, and
@@ -263,10 +262,11 @@ export function DegreeQuiz() {
   // The button bar: answers scrolled into view stop above it (#29).
   const bar = useRef<HTMLDivElement>(null);
   useScrollRoomForBar(bar);
-  const [settingsOpen, setSettingsOpen] = useState(() => {
-    const remembered = loadPreference(SETTINGS_OPEN);
-    return typeof remembered === "boolean" ? remembered : wideScreen();
-  });
+  // Folded until the learner opens them, so the question comes first; then
+  // as they were left.
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => loadPreference(SETTINGS_OPEN) === true,
+  );
 
   // Aborted when the page goes, so a slow first load can't play after it.
   const left = useRef(new AbortController());
