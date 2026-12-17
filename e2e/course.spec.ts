@@ -189,6 +189,40 @@ for (const [exercise, where, settings, progress, lines] of places) {
   });
 }
 
+for (const [exercise, preference] of [
+  ["intervals", "settings"],
+  ["degrees", "degrees-settings"],
+  ["chords", "chords-settings"],
+  ["progressions", "progressions-settings"],
+] as const) {
+  test(`${exercise} keeps the settings folded until they're opened`, async ({
+    page,
+  }) => {
+    const stored = (name: string) =>
+      page.evaluate((key) => localStorage.getItem(key), `great-ear:${name}`);
+    await page.goto(`/#/${exercise}`);
+    const settings = find.settingsPanel(page);
+    await expect(settings).not.toHaveAttribute("open");
+
+    // Nor do they open on the next visit, with a save and the "open" that
+    // earlier versions stored by themselves on a computer.
+    await expect.poll(() => stored(exercise)).not.toBeNull();
+    await page.evaluate(
+      (key) => localStorage.setItem(key, "true"),
+      `great-ear:${preference}-open`,
+    );
+    await page.reload();
+    await expect(find.settingsSummary(page)).toBeVisible();
+    await expect(settings).not.toHaveAttribute("open");
+
+    // Opened by the learner, they stay open.
+    await find.settingsSummary(page).click();
+    await expect.poll(() => stored(`${preference}-left-open`)).toBe("true");
+    await page.reload();
+    await expect(settings).toHaveAttribute("open", "");
+  });
+}
+
 for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
   test(`${exercise} has a way back to the course from free practice`, async ({
     page,

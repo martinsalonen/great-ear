@@ -54,6 +54,7 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/progressions");
+  await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
   await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Major");
   const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 5 · 3 chords · 0/24 points");
@@ -256,6 +257,7 @@ test("says a wrong chord takes 2 points off, not 3 (#170)", async ({
   page,
 }) => {
   await page.goto("/#/progressions");
+  await openSettings(page);
   await expect(
     page.getByText(/1 for each chord named right, minus 2 for each wrong one/),
   ).toBeVisible();

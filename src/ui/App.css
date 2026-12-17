@@ -826,7 +826,7 @@ button.tonal:not(:disabled):active {
   font-weight: 600;
 }
 
-/* Settings: one card with a summary, folded on a phone. */
+/* Settings: one card with a summary, folded until opened. */
 .settings {
   margin: 0 0 1rem;
   padding: 0 1rem;
@@ -1977,8 +1977,8 @@ footer p {
 
 /* On a phone with the settings open, the bar rests in its place on the
    page instead: on a short screen it would cover the settings being
-   changed. Not on a wider screen, where the settings start open: there
-   the bar would rest far down the page, with Play out of sight. */
+   changed. Not on a wider screen: there the bar would rest far down the
+   page, with Play out of sight. */
 @media (max-width: 39.99rem) {
   .quiz-page:has(.settings[open]) .action-bar {
     position: static;

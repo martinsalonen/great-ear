@@ -79,8 +79,13 @@ import {
   savePreference,
 } from "./storage";
 
-/** Whether the settings were left open, on this device. */
-const SETTINGS_OPEN = "progressions-settings-open";
+/**
+ * Whether the settings were last left open, as a preference. Not under its
+ * first name, "progressions-settings-open": earlier versions opened the
+ * settings by themselves on a wide screen and stored that there as the
+ * learner's choice.
+ */
+const SETTINGS_OPEN = "progressions-settings-left-open";
 
 type PianoStatus = "idle" | "loading" | "ready" | "error";
 
@@ -125,11 +130,6 @@ const NEXT_ROUNDS = [
 function tallyText({ answered, correct }: ProgressionTally): string {
   if (!answered) return "–";
   return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
-}
-
-/** The settings start open on a wide screen, folded on a phone. */
-function wideScreen(): boolean {
-  return window.matchMedia("(min-width: 40rem)").matches;
 }
 
 /** "Step 2 of 5 · new key · 4/24 points · ii: 1 of 5". */
@@ -204,10 +204,11 @@ export function ProgressionQuiz() {
   const endTimer = useRef<number | null>(null);
   // An older playback's cues can't outline a slot once a newer one starts.
   const latestOnly = useRef(latestCues());
-  const [settingsOpen, setSettingsOpen] = useState(() => {
-    const remembered = loadPreference(SETTINGS_OPEN);
-    return typeof remembered === "boolean" ? remembered : wideScreen();
-  });
+  // Folded until the learner opens them, so the question comes first; then
+  // as they were left.
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => loadPreference(SETTINGS_OPEN) === true,
+  );
 
   // Aborted when the page goes, so a slow first load can't play after it.
   const left = useRef(new AbortController());

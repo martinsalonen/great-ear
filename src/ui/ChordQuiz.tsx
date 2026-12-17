@@ -81,8 +81,12 @@ import {
   savePreference,
 } from "./storage";
 
-/** Whether the settings were left open, on this device. */
-const SETTINGS_OPEN = "chords-settings-open";
+/**
+ * Whether the settings were last left open, as a preference. Not under its
+ * first name, "chords-settings-open": earlier versions opened the settings by
+ * themselves on a wide screen and stored that there as the learner's choice.
+ */
+const SETTINGS_OPEN = "chords-settings-left-open";
 
 type PianoStatus = "idle" | "loading" | "ready" | "error";
 
@@ -141,11 +145,6 @@ function newText(introduced: ChordQuality, firstStep: boolean): string {
 function tallyText({ answered, correct }: ChordTally): string {
   if (!answered) return "–";
   return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
-}
-
-/** The settings start open on a wide screen, folded on a phone. */
-function wideScreen(): boolean {
-  return window.matchMedia("(min-width: 40rem)").matches;
 }
 
 /**
@@ -212,10 +211,11 @@ export function ChordQuiz() {
   const [busy, setBusy] = useState(false);
   const [playingText, setPlayingText] = useState("");
   const endTimer = useRef<number | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(() => {
-    const remembered = loadPreference(SETTINGS_OPEN);
-    return typeof remembered === "boolean" ? remembered : wideScreen();
-  });
+  // Folded until the learner opens them, so the question comes first; then
+  // as they were left.
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => loadPreference(SETTINGS_OPEN) === true,
+  );
 
   // Aborted when the page goes, so a slow first load can't play after it.
   const left = useRef(new AbortController());
