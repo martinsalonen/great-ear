@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import * as find from "./find";
 
 test("lists the exercises and opens the interval quiz", async ({ page }) => {
   const errors: string[] = [];
@@ -26,6 +27,40 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
 
   expect(errors).toEqual([]);
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`each exercise keeps its start-page colours in ${colorScheme} mode`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/");
+    const links = page
+      .getByRole("region", { name: "Exercises" })
+      .getByRole("link");
+    const colours = new Set<string>();
+    for (const link of await links.all()) {
+      const ink = await link
+        .locator("svg")
+        .evaluate((icon) => getComputedStyle(icon).color);
+      const tint = await link.evaluate(
+        (card) => getComputedStyle(card).backgroundColor,
+      );
+      colours.add(ink);
+      await link.click();
+      await expect(
+        page.getByRole("button", { name: /^Play( question)?$/ }),
+      ).toHaveCSS("background-color", ink);
+      await find.settingsSummary(page).click();
+      const selected = page.locator("label").filter({
+        has: page.getByRole("radio", { name: "Progressive", checked: true }),
+      });
+      await expect(selected).toHaveCSS("background-color", tint);
+      await page.getByRole("link", { name: "← All exercises" }).click();
+    }
+    expect(colours.size).toBe(4);
+  });
+}
 
 test("keeps upcoming exercises separate and invites ideas by email", async ({
   page,
