@@ -10,7 +10,15 @@ const port = 4173;
 
 const chrome = {
   ...devices["Desktop Chrome"],
-  launchOptions: { args: ["--autoplay-policy=no-user-gesture-required"] },
+  launchOptions: {
+    args: [
+      "--autoplay-policy=no-user-gesture-required",
+      // Playwright mutes the browsers, but each still streams to the computer's
+      // audio server, which costs CPU. This gives them a stand-in device: the
+      // audio clock still runs, and the tests never check the sound itself.
+      "--disable-audio-output",
+    ],
+  },
 };
 
 export default defineConfig({
