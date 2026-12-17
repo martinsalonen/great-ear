@@ -27,7 +27,7 @@ function Note({ x, y }: { x: number; y: number }) {
   );
 }
 
-export function IntervalsIcon() {
+function IntervalsIcon() {
   return (
     <>
       <path
@@ -43,7 +43,7 @@ export function IntervalsIcon() {
   );
 }
 
-export function ChordsIcon() {
+function ChordsIcon() {
   return (
     <g className="beat">
       <path d="M51 58V8" stroke="currentColor" strokeWidth="4" />
@@ -82,7 +82,7 @@ function Triad({ x, y }: { x: number; y: number }) {
   );
 }
 
-export function ProgressionsIcon() {
+function ProgressionsIcon() {
   return (
     <>
       <Triad x={14} y={43} />
@@ -92,7 +92,7 @@ export function ProgressionsIcon() {
   );
 }
 
-export function DegreesIcon() {
+function DegreesIcon() {
   return (
     <>
       <path
@@ -107,5 +107,26 @@ export function DegreesIcon() {
         <Eyes x={57} y={20} />
       </g>
     </>
+  );
+}
+
+const ICONS = {
+  intervals: IntervalsIcon,
+  chords: ChordsIcon,
+  progressions: ProgressionsIcon,
+  degrees: DegreesIcon,
+};
+
+export function ExerciseIcon({ exercise }: { exercise: keyof typeof ICONS }) {
+  const Icon = ICONS[exercise];
+  return (
+    <svg
+      className="exercise-icon"
+      viewBox="0 0 80 80"
+      aria-hidden="true"
+      strokeLinecap="round"
+    >
+      <Icon />
+    </svg>
   );
 }

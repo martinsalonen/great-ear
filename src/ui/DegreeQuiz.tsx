@@ -82,6 +82,7 @@ import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { ExerciseIcon } from "./ExerciseIcons";
 import { DegreeTiles } from "./DegreeTiles";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
 import { useScrollRoomForBar } from "./barRoom";
@@ -634,7 +635,10 @@ export function DegreeQuiz() {
       aria-labelledby="degrees-heading"
       className="quiz-page degree-page"
     >
-      <h2 id="degrees-heading">Scale degrees</h2>
+      <h2 id="degrees-heading">
+        <ExerciseIcon exercise="degrees" />
+        Scale degrees
+      </h2>
 
       <details
         className="settings"

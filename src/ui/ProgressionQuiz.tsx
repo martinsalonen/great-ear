@@ -69,6 +69,7 @@ import { answerColumns } from "./answerLayout";
 import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { ExerciseIcon } from "./ExerciseIcons";
 import { PlayIcon } from "./PlayIcon";
 import { progressionShortcutFor } from "./shortcuts";
 import {
@@ -489,7 +490,10 @@ export function ProgressionQuiz() {
       aria-labelledby="progressions-heading"
       className="quiz-page progression-page"
     >
-      <h2 id="progressions-heading">Chord progressions</h2>
+      <h2 id="progressions-heading">
+        <ExerciseIcon exercise="progressions" />
+        Chord progressions
+      </h2>
 
       <details
         className="settings"

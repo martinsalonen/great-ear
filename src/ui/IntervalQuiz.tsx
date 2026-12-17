@@ -84,6 +84,7 @@ import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { ExerciseIcon } from "./ExerciseIcons";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
 import { useScrollRoomForBar } from "./barRoom";
 import { keyLabel, shortcutFor } from "./shortcuts";
@@ -904,7 +905,10 @@ export function IntervalQuiz() {
 
   return (
     <section aria-labelledby="quiz-heading" className="quiz-page">
-      <h2 id="quiz-heading">Intervals</h2>
+      <h2 id="quiz-heading">
+        <ExerciseIcon exercise="intervals" />
+        Intervals
+      </h2>
 
       <details
         className="settings"

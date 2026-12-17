@@ -71,6 +71,7 @@ import type { NoteEvent } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { ExerciseIcon } from "./ExerciseIcons";
 import { PlayIcon } from "./PlayIcon";
 import { chordShortcutFor } from "./shortcuts";
 import {
@@ -419,7 +420,10 @@ export function ChordQuiz() {
 
   return (
     <section aria-labelledby="chords-heading" className="quiz-page chord-page">
-      <h2 id="chords-heading">Chords</h2>
+      <h2 id="chords-heading">
+        <ExerciseIcon exercise="chords" />
+        Chords
+      </h2>
 
       <details
         className="settings"
