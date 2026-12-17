@@ -361,16 +361,25 @@ button:disabled {
 }
 
 button.filled {
+  /* Darken on press in both themes so the change is visible and white
+     labels in light mode keep their contrast. */
+  --press-shade: var(--on);
   background: var(--primary);
   color: var(--on-primary);
 }
 
+@media (prefers-color-scheme: dark) {
+  button.filled {
+    --press-shade: var(--on-primary);
+  }
+}
+
 button.filled:not(:disabled):hover {
-  background: color-mix(in srgb, var(--primary), var(--on-primary) 10%);
+  background: color-mix(in srgb, var(--primary), var(--press-shade) 10%);
 }
 
 button.filled:not(:disabled):active {
-  background: color-mix(in srgb, var(--primary), var(--on-primary) 18%);
+  background: color-mix(in srgb, var(--primary), var(--press-shade) 18%);
 }
 
 button.tonal {
@@ -463,9 +472,12 @@ button.tonal:not(:disabled):active {
   background: color-mix(in srgb, var(--bad-container), var(--on) 8%);
 }
 
-/* The interval sounding after an answer, outlined in the accent colour. */
-.answer.sounding {
-  box-shadow: 0 0 0 3px var(--primary);
+/* Leave a gap between the playback outline and a wrong answer's border. */
+.answer.sounding,
+.slot.sounding {
+  box-shadow:
+    0 0 0 1px var(--bg),
+    0 0 0 3px var(--primary);
 }
 
 .answer.sounding .play-icon {
@@ -849,8 +861,8 @@ button.tonal:not(:disabled):active {
   top: 50%;
   width: 0.5rem;
   height: 0.5rem;
-  border-right: 2px solid var(--on);
-  border-bottom: 2px solid var(--on);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
   transform: translateY(-75%) rotate(45deg);
 }
 
@@ -1258,17 +1270,20 @@ tbody tr > * {
   overflow-wrap: anywhere;
 }
 
-.exercise-chords {
+.exercise-chords,
+.chord-page {
   --exercise-bg: var(--chords-bg);
   --exercise-ink: var(--chords-ink);
 }
 
-.exercise-progressions {
+.exercise-progressions,
+.progression-page {
   --exercise-bg: var(--progressions-bg);
   --exercise-ink: var(--progressions-ink);
 }
 
-.exercise-degrees {
+.exercise-degrees,
+.degree-page {
   --exercise-bg: var(--degrees-bg);
   --exercise-ink: var(--degrees-ink);
 }
@@ -1633,10 +1648,6 @@ footer p {
   }
 }
 
-.slot.sounding {
-  box-shadow: 0 0 0 3px var(--primary);
-}
-
 /* In the corner, so even ♭VII with six chords on a phone stays clear. */
 .slot .mark {
   top: 0.1rem;
@@ -1690,6 +1701,18 @@ footer p {
  * one place, and every button is in a bar at the bottom of the screen.
  */
 
+/* Intervals uses the app's teal. The other exercises take their accents
+   from their start-page cards. Answer feedback keeps its own colours. */
+.chord-page,
+.progression-page,
+.degree-page {
+  --primary: var(--exercise-ink);
+  --primary-container: var(--exercise-bg);
+  --on-primary: var(--surface);
+  --on-primary-container: var(--on);
+  accent-color: var(--primary);
+}
+
 /* The settings, folded: one line, cut short if it's too long. */
 .quiz-page .settings {
   margin-bottom: 0.75rem;
@@ -1704,7 +1727,7 @@ footer p {
   padding-top: 0;
   padding-bottom: 0;
   font-size: 0.875rem;
-  color: var(--on);
+  color: var(--primary);
 }
 
 .quiz-page .settings-summary {
@@ -1750,6 +1773,7 @@ footer p {
 .quiz-page .step-line .step-button {
   grid-row: 1 / span 2;
   min-height: 2.75rem;
+  color: var(--primary);
 }
 
 .quiz-page .step-line .step-button:first-child {
