@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
-import { loadEnv, type Plugin } from "vite";
+import { loadEnv, type Connect, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { offlineOn } from "./src/offline/switch.ts";
+import { PAGE_ADDRESSES } from "./src/ui/route.ts";
 import { SECURITY_HEADERS } from "./src/securityHeaders.ts";
 
 // The dev server and `vite preview` answer only to the names listed here (and
@@ -47,6 +48,16 @@ function licenceNotices(): Plugin {
   };
 }
 
+// Match the deployed _redirects rules in development and preview. Vite's
+// default single-page fallback also serves index.html for missing files.
+function servePages({ middlewares }: { middlewares: Connect.Server }) {
+  middlewares.use((request, _response, next) => {
+    const path = request.url?.split("?")[0];
+    if (path && PAGE_ADDRESSES.includes(path)) request.url = "/index.html";
+    next();
+  });
+}
+
 export default defineConfig(({ mode, command }) => ({
   define: {
     __OFFLINE__: JSON.stringify(command === "build" && offlineOn()),
@@ -54,7 +65,16 @@ export default defineConfig(({ mode, command }) => ({
   // Vite lists the licence of every library in the bundle, so the list can't
   // fall behind the dependencies.
   build: { license: { fileName: "THIRD-PARTY-LIBRARIES.txt" } },
-  plugins: [react(), licenceNotices()],
+  appType: "mpa",
+  plugins: [
+    react(),
+    licenceNotices(),
+    {
+      name: "page-paths",
+      configureServer: servePages,
+      configurePreviewServer: servePages,
+    },
+  ],
   server: { allowedHosts: allowedHosts(mode) },
   // The e2e tests run against the preview, under the same security headers
   // as production. The dev server doesn't send them: its hot reloading needs

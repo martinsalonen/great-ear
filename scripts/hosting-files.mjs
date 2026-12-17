@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Adds the files Cloudflare needs to a finished build in dist/:
 //
+// - _redirects: the page paths which serve the same HTML as /.
 // - _headers: which HTTP headers to send. Cloudflare reads it and doesn't
 //   serve it. Made from src/securityHeaders.ts, so there's no copy to keep in
 //   step.
@@ -26,12 +27,20 @@ import {
 } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { PAGE_ADDRESSES } from "../src/ui/route.ts";
 import { offlineOn } from "../src/offline/switch.ts";
 import {
   HOSTING_HEADERS,
   SECURITY_HEADERS,
   STAGING_HEADERS,
 } from "../src/securityHeaders.ts";
+
+/** Serve the app at each page address without redirecting or hiding 404s. */
+export function redirectsFile() {
+  return PAGE_ADDRESSES.filter((path) => path !== "/")
+    .map((path) => `${path} / 200\n`)
+    .join("");
+}
 
 /** The headers on every response of an environment, apart from Cache-Control. */
 export function headersFor(environment) {
@@ -109,14 +118,15 @@ export function integrityOf(content) {
 /**
  * Every file of the build that browsers can fetch, by its public address,
  * with its fingerprint. index.html is "/": Cloudflare redirects its own name
- * there. _headers isn't served, and browsers look after sw.js themselves.
+ * there. _headers and _redirects aren't served.
+ * Browsers look after sw.js themselves.
  */
 export function listFiles(dir) {
   return readdirSync(dir, { recursive: true })
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isFile())
     .map((path) => ({ path, name: relative(dir, path).split(sep).join("/") }))
-    .filter(({ name }) => name !== "_headers" && name !== "sw.js")
+    .filter(({ name }) => !["_headers", "_redirects", "sw.js"].includes(name))
     .map(({ path, name }) => ({
       url: name === "index.html" ? "/" : encodeURI(`/${name}`),
       integrity: integrityOf(readFileSync(path)),
@@ -132,11 +142,12 @@ export function listFiles(dir) {
 export function workerFile(files, on = offlineOn()) {
   if (!on) return source("removal-worker.js");
   const worker = source("worker.js");
+  const pages = PAGE_ADDRESSES;
   const digest = createHash("sha256")
     .update(worker)
-    .update(JSON.stringify(files))
+    .update(JSON.stringify({ files, pages }))
     .digest("hex");
-  const build = { store: `great-ear-${digest.slice(0, 32)}`, files };
+  const build = { store: `great-ear-${digest.slice(0, 32)}`, files, pages };
   // A function, so a "$" in the list isn't taken for a replacement pattern.
   return worker.replace(
     "const BUILD = __BUILD__;",
@@ -163,10 +174,11 @@ function main(dir) {
   const write = (name, text) => writeFileSync(join(dir, name), text);
   write("version.json", JSON.stringify(files.version) + "\n");
   write("release.json", JSON.stringify(files.release) + "\n");
+  write("_redirects", redirectsFile());
   write("_headers", headersFile(files.release.environment));
   write("sw.js", workerFile(listFiles(dir)));
   console.log(
-    `Wrote version.json, release.json, _headers and sw.js (offline use ${offlineOn() ? "on" : "off"}) to ${dir}/`,
+    `Wrote version.json, release.json, _redirects, _headers and sw.js (offline use ${offlineOn() ? "on" : "off"}) to ${dir}/`,
   );
 }
 

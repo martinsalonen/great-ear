@@ -19,24 +19,9 @@ import { IntervalQuiz } from "./IntervalQuiz";
 import { FEEDBACK_EMAIL, LICENSE_URL, NEW_ISSUE_URL, REPO_URL } from "./links";
 import { OfflineNote } from "./OfflineNote";
 import { ProgressionQuiz } from "./ProgressionQuiz";
-import { ROUTE_HASHES, ROUTE_TITLES, parseRoute, type Route } from "./route";
+import { ROUTE_PATHS, ROUTE_TITLES } from "./route";
 import { UpdateButton } from "./UpdateButton";
-
-/**
- * The current page, following the URL fragment as it changes. While `held`, it
- * stays the same, and catches up afterwards.
- */
-function useRoute(held: boolean): Route {
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
-  useEffect(() => {
-    if (held) return;
-    const update = () => setRoute(parseRoute(window.location.hash));
-    update();
-    window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
-  }, [held]);
-  return route;
-}
+import { useRoute } from "./useRoute";
 
 export function App() {
   // An update loads the page again. Until then, the browser's Back and Forward
@@ -121,9 +106,9 @@ export function App() {
             <nav aria-label="Site" className="site-nav">
               {/* Each page's link, except on that page itself. */}
               {route !== "changes" && (
-                <a href={ROUTE_HASHES.changes}>What's new</a>
+                <a href={ROUTE_PATHS.changes}>What's new</a>
               )}
-              {route !== "about" && <a href={ROUTE_HASHES.about}>About</a>}
+              {route !== "about" && <a href={ROUTE_PATHS.about}>About</a>}
               <a
                 className="github-link"
                 href={REPO_URL}
@@ -142,7 +127,7 @@ export function App() {
         ) : (
           <>
             <nav aria-label="Back">
-              <a href={ROUTE_HASHES.home}>← All exercises</a>
+              <a href={ROUTE_PATHS.home}>← All exercises</a>
             </nav>
             {route === "intervals" ? (
               <IntervalQuiz />

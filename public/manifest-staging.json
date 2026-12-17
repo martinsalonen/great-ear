@@ -2,7 +2,7 @@
   "name": "Great Ear (staging)",
   "short_name": "GE Staging",
   "description": "The staging copy of Great Ear, for trying changes before they're released.",
-  "start_url": "/#/",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f5faf8",
@@ -12,7 +12,7 @@
       "name": "Intervals",
       "short_name": "Intervals",
       "description": "Name the interval between two notes",
-      "url": "/#/intervals",
+      "url": "/intervals",
       "icons": [
         {
           "src": "/icon-staging-192.png",

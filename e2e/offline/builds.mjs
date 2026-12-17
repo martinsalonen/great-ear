@@ -50,6 +50,10 @@ export default function prepare() {
   // Only the offline tests use these builds. CI's chromium shards skip them.
   if (process.env.SKIP_OFFLINE_BUILDS === "1") return;
   rmSync(ROOT, { recursive: true, force: true });
+  // For a local upgrade check, start with a real build from before #24.
+  if (process.env.HASH_BUILD_DIR) {
+    cpSync(process.env.HASH_BUILD_DIR, join(ROOT, "hash"), { recursive: true });
+  }
   vite("v1", "on");
   for (const name of ["v1-rebuilt", "v2", "staging"]) copy("v1", name);
 

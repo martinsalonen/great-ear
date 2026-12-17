@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./ui/App";
-import { clearOffline, startOffline } from "./offline/offline";
+import { clearOffline, finishingUpdate, startOffline } from "./offline/offline";
 import { listenForInstall } from "./ui/install";
 import { moveOldKeys } from "./ui/storage";
 
@@ -18,6 +18,10 @@ if (!root) throw new Error("Missing #root element");
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {__OFFLINE__ && finishingUpdate() ? (
+      <p role="status">Updating Great Ear</p>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );

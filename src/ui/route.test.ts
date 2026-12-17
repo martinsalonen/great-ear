@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROUTE_HASHES, parseRoute } from "./route";
+import { ROUTE_PATHS, parseRoute } from "./route";
 
 describe("parseRoute", () => {
   it("shows the home page without a fragment", () => {
@@ -33,8 +33,9 @@ describe("parseRoute", () => {
   });
 
   it("reads back every link it hands out", () => {
-    for (const [route, hash] of Object.entries(ROUTE_HASHES)) {
-      expect(parseRoute(hash)).toBe(route);
+    for (const [route, path] of Object.entries(ROUTE_PATHS)) {
+      expect(parseRoute(path)).toBe(route);
+      expect(parseRoute(`#${path}`)).toBe(route);
     }
   });
 });

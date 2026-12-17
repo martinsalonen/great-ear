@@ -11,8 +11,8 @@
   "send_metrics": false,
   "assets": {
     "directory": "../dist",
-    // A missing file is a real 404. The app's pages are picked by the URL
-    // fragment (#/about), so the server only ever sees "/" for them.
+    // _redirects serves / at the app's page paths. Other missing paths
+    // and files still get a real 404.
     "not_found_handling": "none",
   },
   // Set here because a deploy overrides what the dashboard says about both.

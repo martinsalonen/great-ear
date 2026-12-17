@@ -16,6 +16,7 @@
 
 /**
  * - store: the name of this build's store, from its files' fingerprints.
+ * - pages: addresses that all open the same saved HTML.
  * - files: every file's address and fingerprint (SHA-256).
  */
 const BUILD = __BUILD__;
@@ -275,8 +276,9 @@ self.addEventListener("fetch", (event) => {
   if (origin !== self.location.origin) return;
   const opening = request.mode === "navigate";
   if (opening) complete = null; // check again whenever the app opens
-  // The app is one page; a link to it may carry a query, such as ?source=….
-  const url = opening && pathname === "/" ? "/" : pathname + search;
+  // Only known pages share the saved HTML, even with a query like ?source=….
+  const url =
+    opening && BUILD.pages.includes(pathname) ? "/" : pathname + search;
   if (listed.has(url)) event.respondWith(answer(event, url));
   else if (isAsset(url)) {
     event.respondWith(olderCopy(request));

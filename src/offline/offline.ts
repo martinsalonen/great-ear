@@ -119,6 +119,46 @@ function askReady(worker: ServiceWorker): Promise<boolean> {
   return answer;
 }
 
+// Going Back to a separately loaded page leaves React's update state
+// behind. Keep just the deadline in this tab, never in the practice saves.
+const UPDATING = "great-ear:updating-until";
+
+function markUpdate(until: number | null) {
+  try {
+    if (until === null) sessionStorage.removeItem(UPDATING);
+    else sessionStorage.setItem(UPDATING, String(until));
+  } catch {
+    // Storage can be disabled. Navigation within the page still waits.
+  }
+}
+
+function reloadAfterUpdate() {
+  markUpdate(null);
+  location.reload();
+}
+
+/** A previous page in this tab asked the worker to take over. Let it
+ * finish before starting a new exercise. If the request failed or the
+ * worker already changed before we loaded, the deadline ends the wait. */
+export function finishingUpdate(): boolean {
+  if (!("serviceWorker" in navigator)) return false;
+  let remaining: number;
+  try {
+    remaining = Number(sessionStorage.getItem(UPDATING)) - Date.now();
+  } catch {
+    return false;
+  }
+  if (!(remaining > 0 && remaining <= DECIDE_WITHIN_MS)) return false;
+  const finish = () => {
+    clearTimeout(timer);
+    navigator.serviceWorker.removeEventListener("controllerchange", finish);
+    reloadAfterUpdate();
+  };
+  const timer = setTimeout(finish, remaining);
+  navigator.serviceWorker.addEventListener("controllerchange", finish);
+  return true;
+}
+
 /**
  * Changes to the waiting version at once, because the learner asked for it:
  * its worker takes over and the page loads again. Resolves only if that
@@ -135,13 +175,19 @@ export async function updateNow(): Promise<void> {
   // Not before the new worker is in charge: the old one would answer with its
   // own page. And whenever it is, even long after this gave up: the page
   // mustn't go on with another version's worker.
-  workers.addEventListener("controllerchange", () => location.reload());
-  const answer = waiting && (await ask(waiting, { type: "take over", until }));
-  if (answer === "yes") {
-    await new Promise((resolve) => setTimeout(resolve, 10000));
+  workers.addEventListener("controllerchange", reloadAfterUpdate);
+  markUpdate(until);
+  try {
+    const answer =
+      waiting && (await ask(waiting, { type: "take over", until }));
+    if (answer === "yes") {
+      await new Promise((resolve) => setTimeout(resolve, 10000));
+    }
+    declined = answer !== "open elsewhere";
+    setAlone(false);
+  } finally {
+    markUpdate(null);
   }
-  declined = answer !== "open elsewhere";
-  setAlone(false);
 }
 
 /**

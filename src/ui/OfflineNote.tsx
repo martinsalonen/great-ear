@@ -1,4 +1,4 @@
-import { ROUTE_HASHES } from "./route";
+import { ROUTE_PATHS } from "./route";
 import { useOfflineStatus } from "./useOfflineStatus";
 
 /**
@@ -16,11 +16,11 @@ export function OfflineNote() {
   return (
     <li className="offline-note" aria-hidden={!ready && !update}>
       {ready ? (
-        <a href={ROUTE_HASHES.about}>
+        <a href={ROUTE_PATHS.about}>
           <span aria-hidden="true">✓ </span>Ready to use offline
         </a>
       ) : update ? (
-        <a href={ROUTE_HASHES.about}>Update available</a>
+        <a href={ROUTE_PATHS.about}>Update available</a>
       ) : null}
     </li>
   );

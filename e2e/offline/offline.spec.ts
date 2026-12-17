@@ -372,8 +372,13 @@ test("an update that decides too late doesn't take over", async ({
   await practise(page);
 });
 
-for (const works of [true, false]) {
-  test(`the browser's Forward button waits for an update that ${works ? "works" : "fails"}`, async ({
+for (const [direction, works] of [
+  ["Forward", true],
+  ["Forward", false],
+  ["Back", true],
+  ["Back", false],
+] as const) {
+  test(`the browser's ${direction} button waits for an update that ${works ? "works" : "fails"}`, async ({
     page,
     site,
   }) => {
@@ -382,13 +387,16 @@ for (const works of [true, false]) {
       works ? [CHECK, `${wait} ${CHECK}`] : ['"take over"', '"unknown"'],
     ]);
     await page.getByRole("link", { name: /^Intervals/ }).click();
-    await page.goBack();
+    if (direction === "Forward") await page.goBack();
+    else await page.getByRole("link", { name: "All exercises" }).click();
+    if (direction === "Back") site.goOffline();
     await updateButton(page).click();
-    await page.goForward();
+    if (direction === "Forward") await page.goForward();
+    else await page.goBack();
 
     // An exercise started now would be interrupted by the update.
     await page.waitForTimeout(1000);
-    await expect(page).toHaveURL(/#\/intervals$/);
+    await expect(page).toHaveURL("/intervals");
     await expect(page.getByText("Updating…")).toBeVisible();
     await expect(page.locator(".exercise").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
@@ -398,6 +406,30 @@ for (const works of [true, false]) {
       timeout: 10000,
     });
     await expect(label(page)).toContainText(works ? "v2.0.0" : "v1.0.0");
+    await practise(page);
+  });
+}
+
+for (const works of [true, false]) {
+  test(`Back to a separately loaded exercise waits for an update that ${works ? "works" : "fails"}`, async ({
+    page,
+    site,
+  }) => {
+    await page.goto("/intervals");
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+    const wait = "await new Promise((resolve) => setTimeout(resolve, 3000));";
+    await openWithUpdate(page, site, [
+      works ? [CHECK, `${wait} ${CHECK}`] : ['"take over"', '"unknown"'],
+    ]);
+    site.goOffline();
+    await updateButton(page).click();
+    await page.goBack();
+    await expect(page).toHaveURL("/intervals");
+    await expect(page.getByRole("status")).toHaveText("Updating Great Ear");
+    await expect(page.getByRole("button", { name: "Play" })).toHaveCount(0);
+    await expect(label(page)).toContainText(works ? "v2.0.0" : "v1.0.0", {
+      timeout: 10000,
+    });
     await practise(page);
   });
 }

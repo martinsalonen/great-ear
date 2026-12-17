@@ -1,3 +1,4 @@
+import { PAGE_ADDRESSES } from "../src/ui/route.ts";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -31,6 +32,7 @@ function site(digit) {
     url,
     integrity: integrityOf(content),
   }));
+  for (const path of PAGE_ADDRESSES) files[path] = files["/"];
   return { ...files, "/sw.js": workerFile(list, true) };
 }
 
@@ -51,7 +53,11 @@ beforeEach(async () => {
       "Cache-Control":
         CACHE_BY_PATH[path.startsWith("/assets/") ? "/assets/*" : path] ??
         DEFAULT_CACHE,
-      "Content-Type": path === "/sw.js" ? "text/javascript" : "text/plain",
+      "Content-Type": PAGE_ADDRESSES.includes(path)
+        ? "text/html"
+        : path === "/sw.js"
+          ? "text/javascript"
+          : "text/plain",
     });
     response.end(content);
   });
@@ -83,6 +89,10 @@ it("passes at once when the deployed version is there", async () => {
   answer = () => deployed;
   const { code, retries, output } = await smokeTest();
   expect(output).toContain("All smoke checks passed.");
+  for (const path of PAGE_ADDRESSES)
+    expect(output).toContain(`ok: ${path} serves the app`);
+  expect(output).toContain("ok: /no-such-page answers 404");
+  expect(output).toContain("ok: /assets/no-such-file.js answers 404");
   expect(retries).toEqual([]);
   expect(code).toBe(0);
 });
