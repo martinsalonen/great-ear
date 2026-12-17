@@ -335,6 +335,19 @@ for (const [exercise, settings, progress, text] of news) {
   });
 }
 
+async function expectAnswersClear(page: Page) {
+  // Opening Settings may have scrolled the page.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const answers = page.getByRole("group", { name: "Answers" });
+  const bottom = await answers.evaluate(
+    (el) => el.getBoundingClientRect().bottom,
+  );
+  const top = await find
+    .actionBar(page)
+    .evaluate((el) => el.getBoundingClientRect().top);
+  expect(bottom).toBeLessThanOrEqual(top);
+}
+
 // These screens just fit the first answers above the bar, even in a wide
 // font. An extra row in the course would hide part of the answers (#43).
 for (const [exercise, width, height, size] of [
@@ -343,7 +356,6 @@ for (const [exercise, width, height, size] of [
   ["degrees", 360, 760, 18],
   ["chords", 390, 680, 18],
   ["progressions", 390, 820, 18],
-  ["intervals", 360, 760, 20],
   ["chords", 360, 760, 20],
   ["degrees", 390, 844, 20],
   ["progressions", 412, 915, 20],
@@ -354,14 +366,48 @@ for (const [exercise, width, height, size] of [
     await page.setViewportSize({ width, height });
     await setTextSize(page, size);
     await page.goto(`/#/${exercise}`);
-    const answers = page.getByRole("group", { name: "Answers" });
-    const bottom = await answers.evaluate(
-      (el) => el.getBoundingClientRect().bottom,
-    );
-    const top = await find
-      .actionBar(page)
-      .evaluate((el) => el.getBoundingClientRect().top);
-    expect(bottom).toBeLessThanOrEqual(top);
+    await expectAnswersClear(page);
+  });
+}
+
+// Change levels through Settings so only the level name changes length,
+// without having to finish six levels to reach Chromatic.
+for (const [width, height, size] of [
+  [360, 640, 16],
+  [375, 667, 16],
+  [360, 760, 18],
+  [360, 760, 20],
+  [390, 760, 20],
+  [412, 915, 20],
+  [360, 915, 24],
+] as const) {
+  test(`changing interval levels keeps answers still and clear of the bar at ${width}×${height}, ${size} px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await setTextSize(page, size);
+    await page.goto("/#/intervals");
+    const level = find.levelLine(page);
+    const settings = find.settingsSummary(page);
+    await expect(level).toHaveText("Level 1 of 9 · Major ascending");
+    const before = await answersTop(page);
+    await expectAnswersClear(page);
+
+    await settings.click();
+    await page
+      .getByRole("combobox", { name: "More scales" })
+      .selectOption({ label: "Chromatic" });
+    await settings.click();
+    await expect(level).toHaveText("Level 7 of 9 · Chromatic ascending");
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+    await expectAnswersClear(page);
+
+    await settings.click();
+    await page.getByRole("radio", { name: "Descending" }).check();
+    await settings.click();
+    await expect(level).toHaveText("Level 8 of 9 · Chromatic descending");
+    expect(await answersTop(page)).toBeCloseTo(before, 0);
+    await expectAnswersClear(page);
   });
 }
 

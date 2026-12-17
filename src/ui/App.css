@@ -1827,16 +1827,17 @@ footer p {
     min-height: 44px;
   }
 
+  /* Even "Level 8 of 9 · Chromatic descending" fits on one line
+     while the buttons flank both the level and the counts. */
+  .page-intervals .level-line,
   .quiz-page .step-line p {
     font-size: 0.8125rem;
     letter-spacing: -0.03em;
     text-wrap: balance;
   }
-}
 
-/* Borrow more space from the page margins than from the gaps beside
-   the text, keeping the labels clear of the buttons. */
-@container (20.5rem <= width <= 26rem) {
+  /* Borrow more space from the page margins than from the gaps beside
+     the text, keeping the labels clear of the buttons. */
   .quiz-page .step-line .step-button:first-child {
     margin-inline: -0.625rem -0.375rem;
   }
@@ -1861,11 +1862,19 @@ footer p {
     grid-column: 1 / -1;
   }
 
+  /* At larger text sizes the longest interval level needs two lines.
+     Centre shorter names in the same space between the arrows. */
+  .page-intervals .level-line {
+    display: grid;
+    align-content: center;
+  }
+
   .course-next {
     font-size: 0.8125rem;
     letter-spacing: -0.03em;
   }
 
+  .page-intervals .level-line,
   .quiz-page .step-line p,
   .course-next {
     line-height: 1.25;
@@ -1982,6 +1991,28 @@ footer p {
 .result-slot p:has(.announcement):not(.intro) {
   padding-top: 0.4rem;
   padding-bottom: 0.4rem;
+}
+
+/* Completing an interval level adds news to the result, then the new
+   level and instructions replace it. Fit both in the same four lines. */
+.result-slot.level-change {
+  container-type: inline-size;
+}
+
+@container (max-width: 24rem) {
+  .result-slot.level-change p {
+    font-size: 0.85rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .result-slot.level-change p.correct {
+    padding: 0.25rem 0.5rem;
+  }
+
+  .level-change .correct .announcement {
+    line-height: inherit;
+  }
 }
 
 /* The keyboard and its "Playing" line, in the button bar after an answer

@@ -1090,6 +1090,59 @@ test("after completing a group, moves on to the next", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+for (const size of [16, 20, 24]) {
+  test(`entering Chromatic keeps the answers still at 360 px, ${size} px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 915 });
+    // One right answer from finishing Minor both ways.
+    const done = { step: 7, drill: 0, points: 0, newest: 0 };
+    const finished = { ascending: done, descending: done, both: done };
+    await page.addInitScript(
+      ({ size, saved }) => {
+        localStorage.setItem("great-ear:intervals", saved);
+        document.addEventListener("DOMContentLoaded", () => {
+          document.documentElement.style.fontSize = `${size}px`;
+        });
+      },
+      {
+        size,
+        saved: JSON.stringify({
+          version: 1,
+          settings: { progressive: true, scale: "minor", mode: "both" },
+          progress: {
+            major: finished,
+            minor: {
+              ...finished,
+              both: { step: 6, drill: 3, points: 11, newest: 5 },
+            },
+          },
+        }),
+      },
+    );
+    await fixRandom(page);
+    await page.goto("/#/intervals");
+    await expect(find.levelLine(page)).toHaveText(
+      "Level 6 of 9 · Minor both ways",
+    );
+    const before = (await tidyLayout(page)).answersBelowHeading;
+    await answerFirstRight(page);
+    await expect(find.announcements(page)).toHaveText([
+      "Level up! Minor both ways complete. Next: Chromatic ascending.",
+    ]);
+    expect((await tidyLayout(page)).answersBelowHeading).toBe(before);
+
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(find.levelLine(page)).toHaveText(
+      "Level 7 of 9 · Chromatic ascending",
+    );
+    await expect(find.announcements(page)).toHaveText([
+      "Level 7 of 9: Chromatic ascending (adds m2, TT)",
+    ]);
+    expect((await tidyLayout(page)).answersBelowHeading).toBe(before);
+  });
+}
+
 test("levels up from ascending to descending (#137)", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
