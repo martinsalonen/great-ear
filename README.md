@@ -5,7 +5,7 @@ An ear-training web app. It plays intervals, chords, notes in a key and chord pr
 It's an installable PWA that also works offline, once its start page says "Ready to use offline". There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
 
 <p align="center">
-  <img src="docs/screenshot.png" width="300" alt="The scale-degrees exercise on a phone: a correct answer, 1 do, highlighted above a piano keyboard, with buttons to hear the note, its path home, and the next question.">
+  <img src="docs/screenshot.png" width="300" alt="Scale degrees on a phone. The correct answer, 3 mi, is highlighted. The exercise shows the path from mi through re to do, with do lit on the piano keyboard.">
 </p>
 
 ## What it trains
@@ -48,6 +48,8 @@ To reach the dev server by a host name of your own, list it in `.env.local`: `DE
 The start page lives at `/`. Each exercise, About and What's new has a path in [src/ui/route.ts](src/ui/route.ts). Vite serves the same HTML at those paths in development and preview. For deployment, [scripts/hosting-files.mjs](scripts/hosting-files.mjs) generates matching `_redirects` rules for Cloudflare. The smoke test checks each path and verifies that unknown paths and missing files still return 404.
 
 The offline worker uses the same paths to open the saved start page. Both `/intervals/` and old bookmarks such as `/#/intervals` become `/intervals` in the same history entry. An older copy needs to update before the new addresses work offline.
+
+Shared links use [the social preview](public/social-preview.png) named in `index.html`. The app skips this image when saving files for offline practice. To refresh GitHub’s repository preview, upload the same PNG under Settings → Social preview.
 
 ## Checks
 

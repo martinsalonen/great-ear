@@ -139,6 +139,7 @@ describe("sw.js", () => {
     for (const [name, text] of [
       ["index.html", "page"],
       ["assets/index-1.js", "code"],
+      ["social-preview.png", "banner"],
       ["version.json", "{}"],
       ["_headers", "headers"],
       ["_redirects", "rules"],
@@ -149,7 +150,7 @@ describe("sw.js", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true }));
 
-  it("lists every file browsers can fetch, by its public address", () => {
+  it("lists the app files by public address, leaving out the social preview", () => {
     expect(listFiles(dir)).toEqual([
       { url: "/", integrity: integrityOf("page") },
       { url: "/assets/index-1.js", integrity: integrityOf("code") },

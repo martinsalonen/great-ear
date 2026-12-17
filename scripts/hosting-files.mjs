@@ -7,8 +7,8 @@
 //   step.
 // - version.json: the commit and the build time.
 // - release.json: the version (or sha-<commit>) and the environment.
-// - sw.js: the service worker for offline use, with the list of every file in
-//   the build, or the removal worker while that's switched off
+// - sw.js: the service worker for offline use, with the list of app files,
+//   or the removal worker while that's switched off
 //   (src/offline/switch.ts). Last, so the list has the files above too.
 //
 // Usage, after `npm run build`:
@@ -116,17 +116,22 @@ export function integrityOf(content) {
 }
 
 /**
- * Every file of the build that browsers can fetch, by its public address,
+ * Every file to save for offline use, by its public address,
  * with its fingerprint. index.html is "/": Cloudflare redirects its own name
  * there. _headers and _redirects aren't served.
- * Browsers look after sw.js themselves.
+ * Browsers look after sw.js themselves. Only link previews use the banner.
  */
 export function listFiles(dir) {
   return readdirSync(dir, { recursive: true })
     .map((name) => join(dir, name))
     .filter((path) => statSync(path).isFile())
     .map((path) => ({ path, name: relative(dir, path).split(sep).join("/") }))
-    .filter(({ name }) => !["_headers", "_redirects", "sw.js"].includes(name))
+    .filter(
+      ({ name }) =>
+        !["_headers", "_redirects", "sw.js", "social-preview.png"].includes(
+          name,
+        ),
+    )
     .map(({ path, name }) => ({
       url: name === "index.html" ? "/" : encodeURI(`/${name}`),
       integrity: integrityOf(readFileSync(path)),
