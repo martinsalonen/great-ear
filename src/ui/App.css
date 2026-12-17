@@ -1345,13 +1345,13 @@ tbody tr > * {
     animation: steps-home 950ms ease-in-out var(--start);
   }
 
-  @media (hover: hover) {
+  @media (hover: hover) and (pointer: fine) {
     .exercise:not(:hover, :focus-visible) .beat {
       animation: none;
     }
   }
 
-  @media (hover: none) {
+  @media not ((hover: hover) and (pointer: fine)) {
     .exercise-chords {
       --start: 150ms;
     }
@@ -1380,19 +1380,19 @@ tbody tr > * {
 
 @keyframes steps-home {
   16% {
-    transform: translate(-9px, -4px);
+    transform: translate(-19px, -6px);
   }
   28% {
-    transform: translate(-23px, 15px);
+    transform: translate(-26px, 15px);
   }
   41% {
-    transform: translate(-28px, 11px);
+    transform: translate(-38px, 9px);
   }
   57% {
-    transform: translate(-43px, 30px);
+    transform: translate(-44px, 30px);
   }
   63% {
-    transform: translate(-43px, 32px) scale(1.04, 0.8);
+    transform: translate(-44px, 32px) scale(1.04, 0.8);
     animation-timing-function: ease-out;
   }
   83% {
