@@ -1290,12 +1290,15 @@ tbody tr > * {
   --exercise-ink: var(--degrees-ink);
 }
 
-.exercise svg {
-  flex: none;
-  width: min(16vw, 4rem);
+.exercise-icon {
   color: var(--exercise-ink);
   fill: currentColor;
   overflow: visible;
+}
+
+.exercise .exercise-icon {
+  flex: none;
+  width: min(16vw, 4rem);
 }
 
 .exercise-title {
@@ -1712,6 +1715,29 @@ footer p {
   --on-primary: var(--surface);
   --on-primary-container: var(--on);
   accent-color: var(--primary);
+}
+
+.quiz-page h2 {
+  /* The notes use the exercise colour and their eyes use the card tint. */
+  --exercise-ink: var(--primary);
+  --exercise-bg: var(--primary-container);
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.quiz-page h2 .exercise-icon {
+  width: 1.2em;
+  min-width: 0.85em;
+}
+
+/* Leave room for the icon without adding a line above the answers. */
+main .degree-page h2 {
+  font-size: clamp(1.45rem, 9vw, 1.85rem);
+}
+
+main .progression-page h2 {
+  font-size: clamp(1.35rem, 7vw, 1.85rem);
 }
 
 /* The settings, folded: one line, cut short if it's too long. */

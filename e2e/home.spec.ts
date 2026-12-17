@@ -29,7 +29,7 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`each exercise keeps its start-page colours in ${colorScheme} mode`, async ({
+  test(`each exercise keeps its start-page icon and colours in ${colorScheme} mode`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -40,14 +40,28 @@ for (const colorScheme of ["light", "dark"] as const) {
       .getByRole("link");
     const colours = new Set<string>();
     for (const link of await links.all()) {
-      const ink = await link
-        .locator("svg")
-        .evaluate((icon) => getComputedStyle(icon).color);
+      const cardIcon = link.locator("svg");
+      const ink = await cardIcon.evaluate(
+        (icon) => getComputedStyle(icon).color,
+      );
+      const drawing = await cardIcon.innerHTML();
       const tint = await link.evaluate(
         (card) => getComputedStyle(card).backgroundColor,
       );
       colours.add(ink);
       await link.click();
+      const icon = page.getByRole("heading", { level: 2 }).locator("svg");
+      await expect(icon).toBeVisible();
+      await expect(icon).toHaveAttribute("aria-hidden", "true");
+      await expect(icon).toHaveCSS("fill", ink);
+      expect(await icon.innerHTML()).toBe(drawing);
+      // The eyes would disappear if they inherited the notes' colour.
+      const fills = await icon
+        .locator("ellipse")
+        .evaluateAll((shapes) =>
+          shapes.map((shape) => getComputedStyle(shape).fill),
+        );
+      expect(fills).toContain(tint);
       await expect(
         page.getByRole("button", { name: /^Play( question)?$/ }),
       ).toHaveCSS("background-color", ink);
@@ -59,6 +73,53 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("link", { name: "← All exercises" }).click();
     }
     expect(colours.size).toBe(4);
+  });
+}
+
+for (const [width, size] of [
+  [360, 16],
+  [360, 20],
+  [360, 24],
+  [320, 24],
+] as const) {
+  test(`exercise icons fit without pushing answers down at ${width} px, ${size} px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const answersTop = () =>
+      page
+        .getByRole("group", { name: "Answers" })
+        .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    for (const [path, title] of [
+      ["/intervals", "Intervals"],
+      ["/chords", "Chords"],
+      ["/progressions", "Chord progressions"],
+      ["/degrees", "Scale degrees"],
+    ] as const) {
+      await page.goto(path);
+      const heading = page.getByRole("heading", { name: title, exact: true });
+      await expect(heading).toBeVisible();
+      const { lines, overflow } = await heading.evaluate((el, size) => {
+        document.documentElement.style.fontSize = `${size}px`;
+        return {
+          lines:
+            el.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(el).lineHeight),
+          overflow: el.scrollWidth - el.clientWidth,
+        };
+      }, size);
+      expect(overflow, title).toBe(0);
+      expect(lines, title).toBeLessThanOrEqual(size === 16 ? 1.01 : 2.01);
+
+      // Compare with the original text-only heading at the same text size.
+      const withIcon = await answersTop();
+      await heading.evaluate((el) => {
+        el.querySelector("svg")?.remove();
+        el.style.display = "block";
+        el.style.fontSize = "1.85rem";
+      });
+      expect(withIcon, title).toBeLessThanOrEqual((await answersTop()) + 0.5);
+    }
   });
 }
 
