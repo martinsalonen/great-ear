@@ -84,5 +84,7 @@ test("what was saved under the app's old name is kept", async ({ page }) => {
   expect(await stored("great-ear:settings-open")).toBe("true");
   expect(await stored("ear-trainer:intervals")).toBeNull();
   expect(await stored("ear-trainer:settings-open")).toBeNull();
-  await expect(find.settingsPanel(page)).toHaveAttribute("open", "");
+  // The old name's "open" is kept but not followed: the app used to store it
+  // without the learner opening the settings.
+  await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
 });

@@ -348,46 +348,60 @@ for (const exercise of ["intervals", "degrees"] as const) {
     }).toPass({ timeout: 2_000 });
   });
 
-  test(`${exercise}: on a phone on its side, the bar stays in the page (#29)`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 760, height: 360 });
-    await answerWrongly(page, exercise, 20);
-    const bar = find.actionBar(page);
-    // Not at the bottom of the screen, where it would cover almost all of
-    // it.
-    expect(
-      await bar.evaluate((element) => getComputedStyle(element).position),
-    ).toBe("static");
-    // The keyboard and its buttons fit on the screen together: all of
-    // them, but for a fraction of a pixel, as the page scrolls by whole
-    // ones.
-    await find
-      .keyboard(page)
-      .evaluate((element) => element.scrollIntoView({ block: "start" }));
-    await expect(find.keyboard(page)).toBeInViewport({ ratio: 0.99 });
-    await expect(barButtons(page).first()).toBeInViewport({ ratio: 1 });
-    // Every answer, reached with Tab, is on the screen and clear of the
-    // bar.
-    const answers = page
-      .getByRole("group", { name: "Answers" })
-      .getByRole("button");
-    await page.evaluate(() => {
-      (document.activeElement as HTMLElement | null)?.blur();
-      window.scrollTo(0, 0);
-    });
-    await answers.first().focus();
-    for (let i = 0; i < (await answers.count()); i++) {
-      if (i > 0) await page.keyboard.press("Tab");
-      const focused = page.locator(":focus");
-      await expect(focused).toBeInViewport({ ratio: 1 });
-      const box = await focused.boundingBox();
-      const barTop = (await bar.boundingBox())?.y ?? NaN;
-      expect((box?.y ?? NaN) + (box?.height ?? NaN)).toBeLessThanOrEqual(
-        barTop + 1,
+  for (const settings of ["open", "folded"] as const) {
+    test(`${exercise}: on a phone on its side with the settings ${settings}, the bar stays in the page (#29)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 760, height: 360 });
+      await page.addInitScript(
+        ([key, open]) => localStorage.setItem(key, open),
+        [
+          exercise === "intervals"
+            ? "great-ear:settings-left-open"
+            : `great-ear:${exercise}-settings-left-open`,
+          String(settings === "open"),
+        ] as const,
       );
-    }
-  });
+      await answerWrongly(page, exercise, 20);
+      const bar = find.actionBar(page);
+      // Not at the bottom of the screen, where it would cover almost all of
+      // it.
+      expect(
+        await bar.evaluate((element) => getComputedStyle(element).position),
+      ).toBe("static");
+      // The keyboard and its buttons fit on the screen together: all of
+      // them, but for a fraction of a pixel, as the page scrolls by whole
+      // ones.
+      await find
+        .keyboard(page)
+        .evaluate((element) => element.scrollIntoView({ block: "start" }));
+      await expect(find.keyboard(page)).toBeInViewport({ ratio: 0.99 });
+      await expect(barButtons(page).first()).toBeInViewport({ ratio: 1 });
+      // Every answer, reached with Tab, is on the screen and clear of the
+      // bar. With the settings folded, the page's height can leave a
+      // fraction of a pixel of one off the screen, as with the keyboard.
+      const answers = page
+        .getByRole("group", { name: "Answers" })
+        .getByRole("button");
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        window.scrollTo(0, 0);
+      });
+      await answers.first().focus();
+      for (let i = 0; i < (await answers.count()); i++) {
+        if (i > 0) await page.keyboard.press("Tab");
+        const focused = page.locator(":focus");
+        await expect(focused).toBeInViewport({
+          ratio: settings === "open" ? 1 : 0.99,
+        });
+        const box = await focused.boundingBox();
+        const barTop = (await bar.boundingBox())?.y ?? NaN;
+        expect((box?.y ?? NaN) + (box?.height ?? NaN)).toBeLessThanOrEqual(
+          barTop + 1,
+        );
+      }
+    });
+  }
 }
 
 for (const exercise of ["chords", "progressions"]) {

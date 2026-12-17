@@ -77,9 +77,9 @@ export function loadSaved(key = KEY): unknown {
  * Whether anything is stored under the save's key, usable or not: false
  * only on a first visit (or with storage switched off).
  */
-export function hasSaved(key = KEY): boolean {
+export function hasSaved(): boolean {
   try {
-    return read(key) !== null;
+    return read(KEY) !== null;
   } catch {
     return false;
   }
