@@ -60,6 +60,8 @@ It also audits the dependencies and scans the git history for secrets. In CI, th
 
 Run just the offline browser tests with `npm run e2e -- --project=offline`. The delayed update test advances Playwright’s page clock. The service worker has its own clock, so its deadline test waits in real time.
 
+The browser tests run Chromium with audio output disabled, to save CPU. The audio clock still runs, so playback timing can still be tested.
+
 ## Project layout
 
 | Path           | Contents                                                                      |
