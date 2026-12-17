@@ -56,7 +56,7 @@ CI runs these on every pull request:
 | `npm run build`        | `vite build` into `dist/`                                   |
 | `npm run e2e`          | Playwright against the built app; run `npm run build` first |
 
-It also audits the dependencies and scans the git history for secrets. In CI, the two sets of browser tests, `chromium` and `offline`, run side by side on separate runners, and the `e2e` check passes only when both do.
+It also audits the dependencies and scans the git history for secrets. In CI, the two sets of browser tests, `chromium` and `offline`, run side by side on separate runners, each split in shards on runners of their own. Each shard is a required check before merging.
 
 Run just the offline browser tests with `npm run e2e -- --project=offline`. The delayed update test advances Playwright’s page clock. The service worker has its own clock, so its deadline test waits in real time.
 
@@ -81,7 +81,7 @@ Every merge to `main` deploys to the public test copy, [staging.greatear.app](ht
 
 The workflow releases `main`'s newest commit, if that passed on staging. It builds, tags, deploys and smoke-tests it, then publishes the GitHub Release, so the newest release is always a version that passed.
 
-Just after a deploy, Cloudflare can still serve parts of the earlier version. So if a smoke check fails, on staging or the live site, all of them start again, for up to 30 seconds. They must all pass in the same round.
+Just after a deploy, Cloudflare can still serve parts of the earlier version. So if a smoke check fails, on staging or the live site, all of them start again, for up to 90 seconds. They must all pass in the same round.
 
 - **If a step fails,** use "Re-run failed jobs", which keeps the same commit. Don't re-run an old release after a newer one is live: that would put the old version back.
 - **If the version itself is broken,** roll back in Cloudflare's dashboard, but no further than v0.23.0, then release the fix under the next number. Versions before v0.23.0 have no `/sw.js`, so devices would keep the broken offline copy.

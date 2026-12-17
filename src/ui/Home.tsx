@@ -1,62 +1,59 @@
+import {
+  ChordsIcon,
+  DegreesIcon,
+  IntervalsIcon,
+  ProgressionsIcon,
+} from "./ExerciseIcons";
 import { InstallTip } from "./InstallTip";
 import { ROUTE_HASHES } from "./route";
 
-interface Exercise {
-  title: string;
-  description: string;
-  /** The page's link; exercises without one are still to come. */
-  href?: string;
-}
-
-const EXERCISES: Exercise[] = [
+const EXERCISES = [
   {
+    route: "intervals",
     title: "Intervals",
-    description:
-      "Hear two notes, one after the other, and name the interval between them.",
-    href: ROUTE_HASHES.intervals,
+    description: "How far apart are the two notes?",
+    Icon: IntervalsIcon,
   },
   {
+    route: "chords",
     title: "Chords",
-    description:
-      "Hear a chord and name its quality: major, minor, diminished and more.",
-    href: ROUTE_HASHES.chords,
+    description: "Major, minor or something else?",
+    Icon: ChordsIcon,
   },
   {
+    route: "progressions",
     title: "Chord progressions",
-    description:
-      "Hear a short progression in a key and name its chords, such as I–IV–V–I.",
-    href: ROUTE_HASHES.progressions,
+    description: "Which chords did you hear, and in what order?",
+    Icon: ProgressionsIcon,
   },
   {
+    route: "degrees",
     title: "Functional ear training",
-    description:
-      "Hear a cadence that sets the key, then a note, and name its scale degree.",
-    href: ROUTE_HASHES.degrees,
+    description: "Which scale degree do you hear?",
+    Icon: DegreesIcon,
   },
-];
+] as const;
 
-/** The start page: every exercise, with the ones still to come marked. */
 export function Home() {
   return (
     <section aria-labelledby="exercises-heading">
       <InstallTip />
       <h2 id="exercises-heading">Exercises</h2>
-      <ul className="exercises">
-        {EXERCISES.map(({ title, description, href }) => (
-          <li key={title}>
-            {href ? (
-              <a className="exercise" href={href}>
-                <span className="exercise-title">{title}</span>
-                <span>{description}</span>
-              </a>
-            ) : (
-              <div className="exercise soon">
-                <span className="exercise-title">
-                  {title} <span className="badge">Coming soon</span>
-                </span>
-                <span>{description}</span>
-              </div>
-            )}
+      <ul className="exercises" role="list">
+        {EXERCISES.map(({ route, title, description, Icon }) => (
+          <li key={route}>
+            <a
+              className={`exercise exercise-${route}`}
+              href={ROUTE_HASHES[route]}
+            >
+              <svg viewBox="0 0 80 80" aria-hidden="true" strokeLinecap="round">
+                <Icon />
+              </svg>
+              <span>
+                <strong className="exercise-title">{title}</strong>
+                {description}
+              </span>
+            </a>
           </li>
         ))}
       </ul>
