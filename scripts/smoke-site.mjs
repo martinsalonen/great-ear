@@ -28,7 +28,7 @@ import {
 } from "./hosting-files.mjs";
 
 const WAIT_SECONDS = 120;
-const RETRY_SECONDS = 30;
+const RETRY_SECONDS = 90;
 
 const [base, commit, release, environment] = process.argv.slice(2);
 if (!environment) {
