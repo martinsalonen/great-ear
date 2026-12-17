@@ -148,7 +148,6 @@ test("compares a wrong answer with the right one", async ({ page }) => {
 
 test("keeps settings and stats in their own save", async ({ page }) => {
   await page.goto("/#/degrees");
-  // Open on a wide screen already; folded on a phone.
   const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
     await find.settingsSummary(page).click();
@@ -200,7 +199,6 @@ for (const width of [360, 320]) {
   });
 }
 
-/** Opens the settings, if a narrow screen folded them. */
 async function openSettings(page: Page) {
   const settings = find.settingsPanel(page);
   if ((await settings.getAttribute("open")) === null) {
@@ -266,6 +264,7 @@ test("a first visit opens the course at Major's first step (#156)", async ({
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/degrees");
+  await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
   await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
   const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 5 · 0/12 points");

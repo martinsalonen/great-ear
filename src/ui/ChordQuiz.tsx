@@ -75,6 +75,7 @@ import { PlayIcon } from "./PlayIcon";
 import { chordShortcutFor } from "./shortcuts";
 import {
   CHORDS_KEY,
+  hasSaved,
   loadPreference,
   loadSaved,
   save,
@@ -143,7 +144,7 @@ function tallyText({ answered, correct }: ChordTally): string {
   return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
 }
 
-/** The settings start open on a wide screen, folded on a phone. */
+/** On return visits, settings default to open on wide screens. */
 function wideScreen(): boolean {
   return window.matchMedia("(min-width: 40rem)").matches;
 }
@@ -214,7 +215,8 @@ export function ChordQuiz() {
   const endTimer = useRef<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(() => {
     const remembered = loadPreference(SETTINGS_OPEN);
-    return typeof remembered === "boolean" ? remembered : wideScreen();
+    if (typeof remembered === "boolean") return remembered;
+    return hasSaved(CHORDS_KEY) && wideScreen();
   });
 
   // Aborted when the page goes, so a slow first load can't play after it.
