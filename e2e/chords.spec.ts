@@ -47,13 +47,13 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   // The first Play introduces both chords, named; the answers still wait.
   await expect(page.getByText("New: Major and Minor")).toBeVisible();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  const introduction = page
-    .getByRole("status")
-    .filter({ hasText: "Major, then Minor: the 3rd falls a semitone" });
-  await expect(introduction).toBeVisible();
+  // The line under the answers, not the keyboard's, which comes only
+  // with an answer (#23).
+  const line = find.nowPlaying(page).and(page.getByRole("status"));
+  await expect(line).toHaveText("Major, then Minor: the 3rd falls a semitone");
   await expect(answers(page).first()).toBeDisabled();
   // Then the question.
-  await expect(introduction).toBeHidden({ timeout: 15000 });
+  await expect(line).toHaveText("", { timeout: 15000 });
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(answers(page).first()).toBeEnabled();
   await answers(page).first().click();
@@ -318,33 +318,49 @@ test.describe("the keyboard (#23)", () => {
       );
   }
 
+  interface Snapshot {
+    /** The lit keys, as MIDI numbers, lowest first. */
+    keys: number[];
+    /** What the "Playing" line says. */
+    line: string;
+  }
+
   /**
-   * Records which keys are lit each time the page changes, as MIDI
-   * numbers, lowest first; `litLog` reads the record. It watches the page,
-   * not the keyboard, as the keyboard comes and goes with the answer.
+   * Records which keys are lit, and what the "Playing" line says, each time
+   * the page changes; `litLog` and `snapshots` read the record. It watches
+   * the page, not the keyboard, as the keyboard comes and goes with the
+   * answer.
    */
   async function watchLit(page: Page): Promise<void> {
     await page.evaluate(() => {
-      const log: number[][] = [];
-      (window as unknown as { litLog: number[][] }).litLog = log;
+      const log: { keys: number[]; line: string }[] = [];
+      (window as unknown as { litLog: typeof log }).litLog = log;
       new MutationObserver(() => {
-        log.push(
-          [...document.querySelectorAll<SVGGElement>(".keyboard .lit")]
+        log.push({
+          keys: [...document.querySelectorAll<SVGGElement>(".keyboard .lit")]
             .map((key) => Number(key.dataset.midi))
             .sort((a, b) => a - b),
-        );
+          line:
+            document.querySelector(".bar-keyboard [role=status]")
+              ?.textContent ?? "",
+        });
       }).observe(document.body, {
         subtree: true,
         childList: true,
         attributes: true,
+        characterData: true,
       });
     });
   }
 
-  function litLog(page: Page): Promise<number[][]> {
+  function snapshots(page: Page): Promise<Snapshot[]> {
     return page.evaluate(
-      () => (window as unknown as { litLog: number[][] }).litLog,
+      () => (window as unknown as { litLog: Snapshot[] }).litLog,
     );
+  }
+
+  async function litLog(page: Page): Promise<number[][]> {
+    return (await snapshots(page)).map((snapshot) => snapshot.keys);
   }
 
   /** Answers with the first chord, then the next, until one is wrong. */
@@ -415,6 +431,10 @@ test.describe("the keyboard (#23)", () => {
       ?.split(" ")
       .map(midiOf);
     expect(await litKeys(page)).toEqual(played);
+    // And by sight, under the keyboard.
+    await expect(page.getByText(/ · 3rd inversion$/)).toHaveText(
+      `${/^On the piano: (.+), /.exec(await words.innerText())?.[1]} · 3rd inversion`,
+    );
     const marks = keyboard.locator("g:has(> .mark)");
     await expect(marks).toHaveCount(1);
     // The root is the second note up, above the 7th.
@@ -442,22 +462,36 @@ test.describe("the keyboard (#23)", () => {
     expect(log.find((keys) => keys.length === 2)).toEqual(chord.slice(0, 2));
     expect(await litKeys(page)).toEqual(chord);
 
-    // Together, from the next question: an answer tapped lights all of
-    // its keys at once, never fewer.
+    // Together, from the next question: an answer that wasn't the one
+    // asked, tapped, lights all of its own keys at once, never fewer, and
+    // never the chord asked.
     await openSettings(page);
     await page.getByRole("radio", { name: /^Together/ }).check();
     await page.getByRole("button", { name: "Next" }).click();
     await expect(answers(page).first()).toBeEnabled();
     await answers(page).first().click();
-    await expect(find.result(page)).toBeVisible();
+    const result = await find.result(page).innerText();
     await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    const other = (await answers(page).allInnerTexts())
+      .map((text) => text.replace(/[^A-Za-z ]/g, "").trim())
+      .find((name) => !new RegExp(`(Correct: |it was )${name},`).test(result));
     await watchLit(page);
-    await answers(page).nth(1).click();
-    await expect(playing(page)).toBeVisible();
+    await answers(page)
+      .filter({ hasText: other ?? "" })
+      .click();
+    await expect(playing(page)).toHaveText(
+      new RegExp(`^Playing: ${other} \\(`),
+    );
+    const heard = /\(([^)]+)\)/
+      .exec(await playing(page).innerText())?.[1]
+      ?.split(" ")
+      .map(midiOf);
     await expect(playing(page)).toBeHidden({ timeout: 10000 });
     const together = (await litLog(page)).filter((keys) => keys.length > 0);
-    expect(together.length).toBeGreaterThan(0);
-    for (const keys of together) expect(keys).toHaveLength(3);
+    expect(together).toContainEqual(heard);
+    // Then the chord asked again, at rest.
+    expect(together.at(-1)).toEqual(chord.length ? await litKeys(page) : []);
+    for (const keys of together.slice(0, -1)) expect(keys).toEqual(heard);
   });
 
   test("Compare shows your choice, then the one asked", async ({ page }) => {
@@ -466,12 +500,21 @@ test.describe("the keyboard (#23)", () => {
     const asked = [...(await resultNotes(page))].sort();
     await expect.poll(() => litNames(page)).toEqual(asked);
 
+    const askedKeys = await litKeys(page);
+    await watchLit(page);
     await page.getByRole("button", { name: "Compare" }).click();
     await expect(playing(page)).toHaveText(/, your choice$/);
     const chosen = /\(([^)]+)\)/.exec(await playing(page).innerText())?.[1];
+    const chosenKeys = (chosen ?? "").split(" ").map(midiOf);
+    // Named in their octaves on the line, without them on the keys.
     await expect
       .poll(() => litNames(page))
-      .toEqual((chosen ?? "").split(" ").sort());
+      .toEqual(
+        (chosen ?? "")
+          .split(" ")
+          .map((note) => note.replace(/\d+$/, ""))
+          .sort(),
+      );
     await expect(playing(page)).toHaveText(/, the one asked$/, {
       timeout: 10000,
     });
@@ -479,6 +522,19 @@ test.describe("the keyboard (#23)", () => {
     await expect(playing(page)).toBeHidden({ timeout: 10000 });
     expect(await litNames(page)).toEqual(asked);
     await expect(find.keyboard(page).locator(".mark")).toHaveCount(1);
+
+    // The line and the keys always show the same chord: while one is
+    // named, only its keys are lit, if any.
+    for (const { keys, line } of await snapshots(page)) {
+      const own = line.endsWith(", your choice")
+        ? chosenKeys
+        : line.endsWith(", the one asked")
+          ? askedKeys
+          : null;
+      if (own) {
+        for (const key of keys) expect(own, line).toContain(key);
+      }
+    }
   });
 
   test("Next clears the keys, and none of Compare's come back", async ({
@@ -508,10 +564,45 @@ test.describe("the keyboard (#23)", () => {
     const notes = [...(await resultNotes(page))].sort();
     await expect.poll(() => litNames(page)).toEqual(notes);
     const shown = await litKeys(page);
+    // Longer than the rest of the comparison would have taken. Every key
+    // lit meanwhile, a broken chord's first key or two included, is the
+    // new question's.
     await page.waitForTimeout(6000);
     for (const keys of await litLog(page)) {
-      if (keys.length === 3) expect(keys).toEqual(shown);
+      if (keys.length > 0) expect(keys).toEqual(shown);
     }
+  });
+
+  test("Compare shows your whole choice, even once it's switched off", async ({
+    page,
+  }) => {
+    // The 3rd inversion of sevenths, where qualities' lowest notes differ
+    // most.
+    await openWith(page, {
+      group: "sevenths",
+      sound: "together",
+      inversions: [3],
+    });
+    await answerWrongly(page);
+    const result = await find.result(page).innerText();
+    const choice = / You chose ([^.]+)\./.exec(result)?.[1] ?? "";
+    await openSettings(page);
+    await page
+      .getByRole("group", { name: "Practise" })
+      .getByRole("checkbox", { name: choice, exact: true })
+      .uncheck();
+    await expect(
+      answers(page).filter({ hasText: new RegExp(`^${choice}$`) }),
+    ).toHaveCount(0);
+    await watchLit(page);
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect(playing(page)).toHaveText(/, your choice$/);
+    const heard = /\(([^)]+)\)/
+      .exec(await playing(page).innerText())?.[1]
+      ?.split(" ")
+      .map(midiOf);
+    expect(heard).toHaveLength(4);
+    await expect.poll(() => litKeys(page)).toEqual(heard);
   });
 
   test("fits a 360 px screen with larger text, names inside their keys", async ({

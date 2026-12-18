@@ -2054,6 +2054,13 @@ main .progression-page h2 {
   text-align: center;
 }
 
+/* At rest, under the chords' keyboard: the notes' octaves and the
+   inversion (#23), quieter than what's playing. */
+.now-playing .at-rest {
+  font-weight: 400;
+  color: var(--on-var);
+}
+
 /* What the browser scrolls into view on the page, such as an answer
    reached with Tab, stops above the button bar, not under it (#29,
    barRoom.ts). Not the bar's own buttons: they're always in view, and room

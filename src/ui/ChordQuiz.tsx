@@ -209,8 +209,9 @@ function nextUp(level: ChordLevel, progress: ChordStepProgress) {
 
 /**
  * What the "Playing" line under the keyboard says (#23): the chord and its
- * notes, or for the chord asked just "the one asked", as the result
- * already names its notes. A wrong answer is marked as your choice.
+ * notes in their octaves, or for the chord asked just "the one asked", as
+ * the result and the line at rest already name its notes. A wrong answer
+ * is marked as your choice.
  */
 function playingText(
   part: ChordPart,
@@ -220,8 +221,14 @@ function playingText(
   const label = QUALITY_INFO[part.quality].label;
   if (part.quality === asked) return `${label}, the one asked`;
   const yours = part.quality === chosen ? ", your choice" : "";
-  return `${label} (${notesText(part.notes)})${yours}`;
+  return `${label} (${part.notes.map(displayNoteInOctave).join(" ")})${yours}`;
 }
+
+/**
+ * How long after a playback's end its last cue may still run: Tone.js runs
+ * one up to 0.25 s late, after the piano's own lead time.
+ */
+const CUE_GRACE = 0.4;
 
 /** Cancels the timers and empties the list. */
 function clearTimers(timers: { current: number[] }) {
@@ -302,19 +309,38 @@ export function ChordQuiz() {
     // An earlier playback's timers mustn't change this one while it loads.
     clearTimers(timers);
     const events = eventsOf(parts);
-    // Now, not after the wait for the piano: from here on, every earlier
-    // playback's cues do nothing.
-    const cues = latestOnly.current.latest(
-      (reveal ? keySteps(parts) : []).map(({ time, notes }) => ({
-        time,
-        run: () => setShown(notes),
-      })),
-    );
-    setShown(null);
+    const end = endOf(events);
+    const finished = () => {
+      setBusy(false);
+      setIntroText("");
+      setSounding(null);
+      setShown(null);
+    };
+    // On the audio clock, as the notes sound: the line under the keyboard
+    // names each chord as it starts and the keys light with it, so the two
+    // never show different chords (#23). Made now, not after the wait for
+    // the piano: from here on, every earlier playback's cues do nothing.
+    const cues = latestOnly.current.latest([
+      ...(reveal
+        ? [
+            ...parts.map((part) => ({
+              time: part.start,
+              run: () => setSounding(part),
+            })),
+            ...keySteps(parts).map(({ time, notes }) => ({
+              time,
+              run: () => setShown(notes),
+            })),
+          ]
+        : []),
+      { time: end, run: finished },
+    ]);
+    // Dark until the first chord sounds, with nothing named.
+    setShown(reveal ? [] : null);
+    setSounding(null);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
     setIntroText(say);
-    setSounding(reveal ? (parts[0] ?? null) : null);
     try {
       const { loadPiano } = await audioModule();
       const piano = await loadPiano();
@@ -325,33 +351,14 @@ export function ChordQuiz() {
         setHeard(true);
         setStarted(true);
       }
+      // The end again, a little after the last cue's moment, in case it
+      // never ran: Tone.js drops one that comes over 0.25 s late, as in a
+      // background tab.
       clearTimers(timers);
-      const later = reveal
-        ? parts
-            .slice(1)
-            .map((part) =>
-              window.setTimeout(() => setSounding(part), part.start * 1000),
-            )
-        : [];
-      timers.current = [
-        ...later,
-        window.setTimeout(
-          () => {
-            setBusy(false);
-            setIntroText("");
-            setSounding(null);
-            // Back to the chord asked, also if the last cue never ran:
-            // Tone.js drops one that comes over 0.25 s late, as in a
-            // background tab.
-            setShown(null);
-          },
-          endOf(events) * 1000,
-        ),
-      ];
+      timers.current = [window.setTimeout(finished, (end + CUE_GRACE) * 1000)];
     } catch {
       setStatus("error");
-      setBusy(false);
-      setSounding(null);
+      finished();
     }
   }
 
@@ -494,9 +501,13 @@ export function ChordQuiz() {
   const rootKey = restingKeys.find(
     ({ note }) => Note.chroma(note) === Note.chroma(question.root),
   )?.midi;
-  // The same in words, for screen readers, as the keyboard is a picture.
+  // The notes in their octaves and the inversion, which the keys alone
+  // can't tell (#23): under the keyboard at rest, and for screen readers in
+  // the result, as the keyboard is a picture.
   const inversion = INVERSIONS[playedInversion(asked, question.inversion)];
-  const keysText = `On the piano: ${askedNotes.map(displayNoteInOctave).join(" ")}, ${INVERSION_LABELS[inversion ?? 0].toLowerCase()}.`;
+  const inOctaves = askedNotes.map(displayNoteInOctave).join(" ");
+  const inversionText = INVERSION_LABELS[inversion ?? 0];
+  const keysText = `On the piano: ${inOctaves}, ${inversionText.toLowerCase()}.`;
   const total = chordTotals(tally);
   const summary = [
     GROUP_LABELS[settings.group],
@@ -771,6 +782,9 @@ export function ChordQuiz() {
             {lastResult.correct
               ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
               : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
+            {/* What the line under the keyboard shows at rest (#23), said
+                with the result, as it's announced as the answer is given. */}{" "}
+            <span className="visually-hidden">{keysText}</span>
             <News news={news} inResult />
           </p>
         ) : (
@@ -849,18 +863,26 @@ export function ChordQuiz() {
           // do, so it's in view next to Replay and Compare (#23, #29).
           <div className="bar-keyboard">
             <Keyboard
-              low={lowestNote(question, settings.chosen)}
+              low={lowestNote(question, GROUP_QUALITIES[settings.group])}
               lit={(shown ?? restingKeys).map(litKey)}
               marked={rootKey === undefined ? [] : [rootKey]}
             />
-            <p className="visually-hidden">{keysText}</p>
             {/* It says in words which chord the keys show, your choice or
-                the one asked, so that doesn't rest on the keys alone.
-                Always there with the keyboard, so the bar doesn't change
-                height as sounds start and end. */}
-            <p role="status" className="now-playing">
-              {sounding &&
-                `Playing: ${playingText(sounding, asked, lastResult.chosen)}`}
+                the one asked, so that doesn't rest on the keys alone, and
+                at rest the notes' octaves and the inversion. Always there
+                with the keyboard, so the bar doesn't change height as
+                sounds start and end. The result says the same at rest for
+                screen readers. */}
+            <p className="now-playing">
+              <span role="status">
+                {sounding &&
+                  `Playing: ${playingText(sounding, asked, lastResult.chosen)}`}
+              </span>
+              {!sounding && shown === null && (
+                <span className="at-rest" aria-hidden="true">
+                  {inOctaves} · {inversionText}
+                </span>
+              )}
             </p>
           </div>
         )}

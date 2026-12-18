@@ -267,9 +267,10 @@ export function questionNotes(
 
 /**
  * Where the keyboard starts after an answer (#23): the lowest note that any
- * of the qualities has in the question's root, inversion and octave. Every
- * chord heard until the next question, the one asked, a choice compared
- * and an answer tapped, then fits on it, and it doesn't move between them.
+ * of the qualities has in the question's root, inversion and octave. Given
+ * the question's whole group, every chord heard until the next question,
+ * the one asked, a choice compared and an answer tapped, then fits on it,
+ * even one switched off since, and it doesn't move between them.
  */
 export function lowestNote(
   question: ChordQuestion,
