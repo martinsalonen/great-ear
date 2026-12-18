@@ -201,3 +201,16 @@ export function keySteps(parts: readonly ChordPart[]): KeyStep[] {
   });
   return steps;
 }
+
+/**
+ * The chord sounding at a moment, if any: none in the pause between two
+ * chords or once it's all over. Each change of the keys names its chord
+ * again with it (#23's review), so if Tone.js drops one change, coming
+ * over 0.25 s late, the next puts the keys and the name right together.
+ */
+export function partAt(
+  parts: readonly ChordPart[],
+  time: number,
+): ChordPart | null {
+  return parts.find((part) => part.start <= time && time < part.end) ?? null;
+}

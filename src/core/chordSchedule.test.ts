@@ -9,6 +9,7 @@ import {
   eventsOf,
   introParts,
   keySteps,
+  partAt,
   qualityParts,
   questionParts,
   rightAnswerParts,
@@ -187,5 +188,37 @@ describe("keySteps (#23)", () => {
       "C4",
     ]);
     expect(steps.at(-1)).toEqual({ time: second?.end, notes: null });
+  });
+});
+
+describe("partAt (#23's review)", () => {
+  const parts = comparisonParts({ ...question, sound: "broken" }, "maj7");
+
+  it("names the chord each change of the keys belongs to", () => {
+    const [chosen, asked] = parts;
+    expect(
+      keySteps(parts).map(({ time, notes }) => [
+        partAt(parts, time)?.quality ?? null,
+        notes?.length ?? null,
+      ]),
+    ).toEqual([
+      [chosen?.quality, 1],
+      [chosen?.quality, 2],
+      [chosen?.quality, 3],
+      [chosen?.quality, 4],
+      // The pause between them, then the end: nothing.
+      [null, 0],
+      [asked?.quality, 1],
+      [asked?.quality, 2],
+      [asked?.quality, 3],
+      [asked?.quality, 4],
+      [null, null],
+    ]);
+    expect(chosen?.quality).toBe("maj7");
+    expect(asked?.quality).toBe("7");
+  });
+
+  it("names nothing before the first chord", () => {
+    expect(partAt(parts, -0.1)).toBeNull();
   });
 });

@@ -381,6 +381,13 @@ test.describe("the keyboard (#23)", () => {
 
   const playing = (page: Page) => page.getByText(/^Playing: /);
 
+  /**
+   * The line under the keyboard at rest: shown only once a playback is
+   * over, or before one starts. A right answer's reply hides it in the same
+   * render as the answer, so waiting for it never ends before that reply.
+   */
+  const atRest = (page: Page) => page.locator(".bar-keyboard .at-rest");
+
   /** A note as the page names it, "B𝄫3", as a MIDI number. */
   function midiOf(name: string): number | null {
     return Note.midi(
@@ -448,9 +455,9 @@ test.describe("the keyboard (#23)", () => {
     await openWith(page, { group: "triads", sound: "broken" });
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await answers(page).first().click();
-    await expect.poll(() => litKeys(page)).toHaveLength(3);
+    await expect(atRest(page)).toBeVisible({ timeout: 10000 });
     const chord = await litKeys(page);
-    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    expect(chord).toHaveLength(3);
 
     // Replay, broken: the lowest key first, then two, then all three.
     await watchLit(page);
@@ -471,7 +478,9 @@ test.describe("the keyboard (#23)", () => {
     await expect(answers(page).first()).toBeEnabled();
     await answers(page).first().click();
     const result = await find.result(page).innerText();
-    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    await expect(atRest(page)).toBeVisible({ timeout: 10000 });
+    const asked = await litKeys(page);
+    expect(asked).toHaveLength(3);
     const other = (await answers(page).allInnerTexts())
       .map((text) => text.replace(/[^A-Za-z ]/g, "").trim())
       .find((name) => !new RegExp(`(Correct: |it was )${name},`).test(result));
@@ -486,12 +495,16 @@ test.describe("the keyboard (#23)", () => {
       .exec(await playing(page).innerText())?.[1]
       ?.split(" ")
       .map(midiOf);
-    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    await expect(atRest(page)).toBeVisible({ timeout: 10000 });
+    // Then this question's chord asked again, at rest.
+    expect(await litKeys(page)).toEqual(asked);
     const together = (await litLog(page)).filter((keys) => keys.length > 0);
-    expect(together).toContainEqual(heard);
-    // Then the chord asked again, at rest.
-    expect(together.at(-1)).toEqual(chord.length ? await litKeys(page) : []);
-    for (const keys of together.slice(0, -1)) expect(keys).toEqual(heard);
+    const rest = together.findIndex(
+      (keys) => JSON.stringify(keys) === JSON.stringify(asked),
+    );
+    expect(rest).toBeGreaterThan(0);
+    for (const keys of together.slice(0, rest)) expect(keys).toEqual(heard);
+    for (const keys of together.slice(rest)) expect(keys).toEqual(asked);
   });
 
   test("Compare shows your choice, then the one asked", async ({ page }) => {
@@ -577,31 +590,52 @@ test.describe("the keyboard (#23)", () => {
     page,
   }) => {
     // The 3rd inversion of sevenths, where qualities' lowest notes differ
-    // most.
+    // most: Diminished 7th's 7th, lowest, is a step under the others'.
     await openWith(page, {
       group: "sevenths",
       sound: "together",
       inversions: [3],
     });
-    await answerWrongly(page);
-    const result = await find.result(page).innerText();
-    const choice = / You chose ([^.]+)\./.exec(result)?.[1] ?? "";
+    const dim7 = answers(page).filter({ hasText: /^Diminished 7th/ });
+    const others = (key: number) => key - 2;
+    const white = (midi: number) => ![1, 3, 6, 8, 10].includes(midi % 12);
+    // Chosen wrongly, in a question whose other qualities' lowest note is a
+    // white key: the keyboard, if it started there, would leave out the
+    // chosen chord's lowest note, a semitone under it.
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    for (let tries = 0; ; tries++) {
+      expect(tries).toBeLessThan(30);
+      await expect(dim7).toBeEnabled({ timeout: 10000 });
+      await dim7.click();
+      await expect(find.result(page)).toBeVisible();
+      if (await find.wrongResult(page).isVisible()) {
+        // The chord asked, 7th lowest, then its root.
+        await expect.poll(() => litKeys(page)).toHaveLength(4);
+        const root = (await litKeys(page))[1] ?? NaN;
+        if (white(others(root))) break;
+      }
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(find.result(page)).toBeHidden();
+    }
+    const root = (await litKeys(page))[1] ?? NaN;
+
     await openSettings(page);
     await page
       .getByRole("group", { name: "Practise" })
-      .getByRole("checkbox", { name: choice, exact: true })
+      .getByRole("checkbox", { name: "Diminished 7th", exact: true })
       .uncheck();
-    await expect(
-      answers(page).filter({ hasText: new RegExp(`^${choice}$`) }),
-    ).toHaveCount(0);
+    await expect(dim7).toHaveCount(0);
     await watchLit(page);
     await page.getByRole("button", { name: "Compare" }).click();
-    await expect(playing(page)).toHaveText(/, your choice$/);
+    await expect(playing(page)).toHaveText(
+      /^Playing: Diminished 7th .*, your choice$/,
+    );
     const heard = /\(([^)]+)\)/
       .exec(await playing(page).innerText())?.[1]
       ?.split(" ")
       .map(midiOf);
     expect(heard).toHaveLength(4);
+    expect(heard?.[0]).toBe(root - 3);
     await expect.poll(() => litKeys(page)).toEqual(heard);
   });
 

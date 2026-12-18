@@ -42,6 +42,7 @@ import {
   eventsOf,
   introParts,
   keySteps,
+  partAt,
   qualityParts,
   questionParts,
   rightAnswerParts,
@@ -316,22 +317,20 @@ export function ChordQuiz() {
       setSounding(null);
       setShown(null);
     };
-    // On the audio clock, as the notes sound: the line under the keyboard
-    // names each chord as it starts and the keys light with it, so the two
-    // never show different chords (#23). Made now, not after the wait for
-    // the piano: from here on, every earlier playback's cues do nothing.
+    // On the audio clock, as the notes sound: each change of the keys names
+    // its chord on the line under the keyboard as well, so the two never
+    // show different chords (#23), not even after Tone.js drops a cue that
+    // comes late. Made now, not after the wait for the piano: from here on,
+    // every earlier playback's cues do nothing.
     const cues = latestOnly.current.latest([
       ...(reveal
-        ? [
-            ...parts.map((part) => ({
-              time: part.start,
-              run: () => setSounding(part),
-            })),
-            ...keySteps(parts).map(({ time, notes }) => ({
-              time,
-              run: () => setShown(notes),
-            })),
-          ]
+        ? keySteps(parts).map(({ time, notes }) => ({
+            time,
+            run: () => {
+              setSounding(partAt(parts, time));
+              setShown(notes);
+            },
+          }))
         : []),
       { time: end, run: finished },
     ]);
