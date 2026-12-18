@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Note } from "tonal";
 import {
   CHORD_DRILLS,
   CHORD_LEVELS,
@@ -36,12 +37,16 @@ import {
   type ChordTally,
 } from "../core/chordQuiz";
 import {
-  comparisonEvents,
+  comparisonParts,
   endOf,
-  introEvents,
-  qualityEvents,
-  questionEvents,
-  rightAnswerEvents,
+  eventsOf,
+  introParts,
+  keySteps,
+  partAt,
+  qualityParts,
+  questionParts,
+  rightAnswerParts,
+  type ChordPart,
 } from "../core/chordSchedule";
 import {
   CHORD_GROUPS,
@@ -55,7 +60,12 @@ import {
   qualityIntervals,
   chordSymbol,
   differenceText,
+  displayNote,
+  displayNoteInOctave,
+  lowestNote,
+  midiOf,
   notesText,
+  playedInversion,
   questionNotes,
   type ChordQuality,
   type ChordSound,
@@ -67,11 +77,14 @@ import {
   WRONG_POINTS,
 } from "../core/progress";
 import { ROTATIONS, type Rotation } from "../core/quiz";
-import type { NoteEvent } from "../core/schedule";
+import type { KeyNote } from "../core/schedule";
 import { accuracy } from "../core/stats";
+import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
+import { useScrollRoomForBar } from "./barRoom";
 import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
 import { ExerciseIcon } from "./ExerciseIcons";
+import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
 import { PlayIcon } from "./PlayIcon";
 import { chordShortcutFor } from "./shortcuts";
 import {
@@ -196,6 +209,40 @@ function nextUp(level: ChordLevel, progress: ChordStepProgress) {
 }
 
 /**
+ * What the "Playing" line under the keyboard says (#23): the chord and its
+ * notes in their octaves, or for the chord asked just "the one asked", as
+ * the result and the line at rest already name its notes. A wrong answer
+ * is marked as your choice.
+ */
+function playingText(
+  part: ChordPart,
+  asked: ChordQuality,
+  chosen: ChordQuality,
+): string {
+  const label = QUALITY_INFO[part.quality].label;
+  if (part.quality === asked) return `${label}, the one asked`;
+  const yours = part.quality === chosen ? ", your choice" : "";
+  return `${label} (${part.notes.map(displayNoteInOctave).join(" ")})${yours}`;
+}
+
+/**
+ * How long after a playback's end its last cue may still run: Tone.js runs
+ * one up to 0.25 s late, after the piano's own lead time.
+ */
+const CUE_GRACE = 0.4;
+
+/** Cancels the timers and empties the list. */
+function clearTimers(timers: { current: number[] }) {
+  for (const timer of timers.current) window.clearTimeout(timer);
+  timers.current = [];
+}
+
+/** A key lit with its note's name, without the octave: "E♭". */
+function litKey({ note, midi }: KeyNote): LitKey {
+  return { midi, label: displayNote(note) };
+}
+
+/**
  * The chords exercise (#161): a chord plays, from a root the app picks,
  * and you name its quality.
  */
@@ -210,8 +257,23 @@ export function ChordQuiz() {
   const [started, setStarted] = useState(false);
   const [status, setStatus] = useState<PianoStatus>("idle");
   const [busy, setBusy] = useState(false);
-  const [playingText, setPlayingText] = useState("");
-  const endTimer = useRef<number | null>(null);
+  // What the line under the answers says, as a new chord is introduced.
+  const [introText, setIntroText] = useState("");
+  // After an answer, the chord sounding, for the line under the keyboard,
+  // or null (#23).
+  const [sounding, setSounding] = useState<ChordPart | null>(null);
+  // The keys lit while chords play after an answer, or null for the keys
+  // shown at rest: the chord asked (#23).
+  const [shown, setShown] = useState<KeyNote[] | null>(null);
+  // An older playback's cues can't light a key once a newer one starts,
+  // even while the newer one waits for the piano (#169).
+  const latestOnly = useRef(latestCues());
+  // When the line under the keyboard moves on to the next chord, and when
+  // everything has ended.
+  const timers = useRef<number[]>([]);
+  // The button bar: answers scrolled into view stop above it (#29).
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollRoomForBar(bar);
   // Folded until the learner opens them, so the question comes first; then
   // as they were left.
   const [settingsOpen, setSettingsOpen] = useState(
@@ -225,7 +287,7 @@ export function ChordQuiz() {
     left.current = controller;
     return () => {
       controller.abort();
-      if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+      clearTimers(timers);
       void audioModule().then(
         ({ stopPiano }) => stopPiano(),
         () => undefined,
@@ -233,33 +295,69 @@ export function ChordQuiz() {
     };
   }, []);
 
-  /** Plays the events; `markHeard` lets the answers in. */
-  async function play(events: NoteEvent[], markHeard = true, say = "") {
+  /**
+   * Plays the chords. `markHeard` lets the answers in; `say` is what the
+   * line under the answers says meanwhile, for an introduction. `reveal`
+   * says whether the keyboard may light the keys and the line under it
+   * name each chord: only once the question is answered (#23). The caller
+   * says so, as it knows: `answer` and `next` change the quiz just before
+   * playing, and this render's `lastResult` is the old one.
+   */
+  async function play(
+    parts: readonly ChordPart[],
+    { markHeard = true, say = "", reveal = false } = {},
+  ) {
+    // An earlier playback's timers mustn't change this one while it loads.
+    clearTimers(timers);
+    const events = eventsOf(parts);
+    const end = endOf(events);
+    const finished = () => {
+      setBusy(false);
+      setIntroText("");
+      setSounding(null);
+      setShown(null);
+    };
+    // On the audio clock, as the notes sound: each change of the keys names
+    // its chord on the line under the keyboard as well, so the two never
+    // show different chords (#23), not even after Tone.js drops a cue that
+    // comes late. Made now, not after the wait for the piano: from here on,
+    // every earlier playback's cues do nothing.
+    const cues = latestOnly.current.latest([
+      ...(reveal
+        ? keySteps(parts).map(({ time, notes }) => ({
+            time,
+            run: () => {
+              setSounding(partAt(parts, time));
+              setShown(notes);
+            },
+          }))
+        : []),
+      { time: end, run: finished },
+    ]);
+    // Dark until the first chord sounds, with nothing named.
+    setShown(reveal ? [] : null);
+    setSounding(null);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
-    setPlayingText(say);
-    if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+    setIntroText(say);
     try {
       const { loadPiano } = await audioModule();
       const piano = await loadPiano();
       if (left.current.signal.aborted) return;
-      piano.play(events);
+      piano.play(events, cues);
       setStatus("ready");
       if (markHeard) {
         setHeard(true);
         setStarted(true);
       }
-      if (endTimer.current !== null) window.clearTimeout(endTimer.current);
-      endTimer.current = window.setTimeout(
-        () => {
-          setBusy(false);
-          setPlayingText("");
-        },
-        endOf(events) * 1000,
-      );
+      // The end again, a little after the last cue's moment, in case it
+      // never ran: Tone.js drops one that comes over 0.25 s late, as in a
+      // background tab.
+      clearTimers(timers);
+      timers.current = [window.setTimeout(finished, (end + CUE_GRACE) * 1000)];
     } catch {
       setStatus("error");
-      setBusy(false);
+      finished();
     }
   }
 
@@ -279,20 +377,18 @@ export function ChordQuiz() {
       introduce(quiz, waiting);
       return;
     }
-    void play(questionEvents(question));
+    // Replay lights the keys only once the question is answered.
+    void play(questionParts(question), { reveal: lastResult !== null });
   }
 
   /** After an answer: a quality in the question's place and sound. */
   function hear(quality: ChordQuality) {
-    void play(qualityEvents(question, quality));
+    void play(qualityParts(question, quality), { reveal: true });
   }
 
+  /** Your choice, then the chord asked, each named under the keyboard. */
   function compare(chosen: ChordQuality) {
-    void play(
-      comparisonEvents(question, chosen),
-      true,
-      `Your choice: ${QUALITY_INFO[chosen].label}, then ${QUALITY_INFO[asked].label}`,
-    );
+    void play(comparisonParts(question, chosen), { reveal: true });
   }
 
   /**
@@ -301,18 +397,19 @@ export function ChordQuiz() {
    */
   function answer(quality: ChordQuality) {
     setQuiz(answerChord(quiz, quality));
-    if (quality === asked) void play(rightAnswerEvents(question));
+    if (quality === asked) {
+      void play(rightAnswerParts(question), { reveal: true });
+    }
   }
 
   /** A new quality's introduction: the one it's closest to, then it. */
   function introduce(state: ChordQuizState, added: ChordQuality) {
     const from = INTRODUCED_AFTER[added];
     if (!from) return;
-    void play(
-      introEvents(state.question, from, added),
-      false,
-      `${QUALITY_INFO[from].label}, then ${QUALITY_INFO[added].label}: ${differenceText(from, added)}`,
-    );
+    void play(introParts(state.question, from, added), {
+      markHeard: false,
+      say: `${QUALITY_INFO[from].label}, then ${QUALITY_INFO[added].label}: ${differenceText(from, added)}`,
+    });
   }
 
   function next() {
@@ -324,7 +421,7 @@ export function ChordQuiz() {
       introduce(state, state.introduced);
       return;
     }
-    void play(questionEvents(state.question));
+    void play(questionParts(state.question));
   }
 
   function update(state: ChordQuizState) {
@@ -388,8 +485,28 @@ export function ChordQuiz() {
     ...settings.chosen.map((q) => qualityIntervals(q).length),
   );
   const rootedOnly = settings.group === "sus";
-  const notes = notesText(questionNotes(question));
+  const askedNotes = questionNotes(question);
+  const notes = notesText(askedNotes);
   const symbol = chordSymbol(question.root, asked);
+  // The keyboard (#23), there only once answered: the chord asked by name,
+  // in the inversion and octave played, with a dot on its root, which every
+  // chord heard from it shares. As chords play, the notes sounding instead.
+  // It starts on the lowest note of any chord that can be heard until Next,
+  // so it never moves meanwhile.
+  const restingKeys: KeyNote[] = askedNotes.map((note) => ({
+    note,
+    midi: midiOf(note),
+  }));
+  const rootKey = restingKeys.find(
+    ({ note }) => Note.chroma(note) === Note.chroma(question.root),
+  )?.midi;
+  // The notes in their octaves and the inversion, which the keys alone
+  // can't tell (#23): under the keyboard at rest, and for screen readers in
+  // the result, as the keyboard is a picture.
+  const inversion = INVERSIONS[playedInversion(asked, question.inversion)];
+  const inOctaves = askedNotes.map(displayNoteInOctave).join(" ");
+  const inversionText = INVERSION_LABELS[inversion ?? 0];
+  const keysText = `On the piano: ${inOctaves}, ${inversionText.toLowerCase()}.`;
   const total = chordTotals(tally);
   const summary = [
     GROUP_LABELS[settings.group],
@@ -664,6 +781,9 @@ export function ChordQuiz() {
             {lastResult.correct
               ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
               : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
+            {/* What the line under the keyboard shows at rest (#23), said
+                with the result, as it's announced as the answer is given. */}{" "}
+            <span className="visually-hidden">{keysText}</span>
             <News news={news} inResult />
           </p>
         ) : (
@@ -722,7 +842,7 @@ export function ChordQuiz() {
       )}
 
       <p role="status" className="now-playing">
-        {playingText}
+        {introText}
       </p>
       {lastResult && (
         // Only for screen readers, which don't get the play icons that show
@@ -735,7 +855,36 @@ export function ChordQuiz() {
       {/* The buttons in a bar that stays at the bottom of the screen while
           the exercise is in view. Compare and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
-      <div className="action-bar">
+      {!lastResult && <KeyboardRoom />}
+      <div className="action-bar keyboard-bar" ref={bar}>
+        {lastResult && (
+          // After an answer the keyboard joins the bar, as Compare and Next
+          // do, so it's in view next to Replay and Compare (#23, #29).
+          <div className="bar-keyboard">
+            <Keyboard
+              low={lowestNote(question, GROUP_QUALITIES[settings.group])}
+              lit={(shown ?? restingKeys).map(litKey)}
+              marked={rootKey === undefined ? [] : [rootKey]}
+            />
+            {/* It says in words which chord the keys show, your choice or
+                the one asked, so that doesn't rest on the keys alone, and
+                at rest the notes' octaves and the inversion. Always there
+                with the keyboard, so the bar doesn't change height as
+                sounds start and end. The result says the same at rest for
+                screen readers. */}
+            <p className="now-playing">
+              <span role="status">
+                {sounding &&
+                  `Playing: ${playingText(sounding, asked, lastResult.chosen)}`}
+              </span>
+              {!sounding && shown === null && (
+                <span className="at-rest" aria-hidden="true">
+                  {inOctaves} · {inversionText}
+                </span>
+              )}
+            </p>
+          </div>
+        )}
         <div className="controls action-row">
           <button
             type="button"
