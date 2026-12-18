@@ -2054,6 +2054,29 @@ main .progression-page h2 {
   text-align: center;
 }
 
+/* A chord's line is longer, "Playing: Half-diminished 7th (C3 E♭3 G♭3
+   B♭3), your choice" (#23's review): on a bar narrow for its text, such as
+   a 360 px phone with text at 150 %, it takes three lines, and four on the
+   narrowest. Measured in the bar's own text size, it's kept the room for
+   them, before an answer too, so the keys don't move as it changes. */
+.chord-page .keyboard-room {
+  container-type: inline-size;
+}
+
+@container (width < 16em) {
+  .chord-page .bar-keyboard .now-playing,
+  .chord-page .keyboard-room .now-playing {
+    min-height: 3.9em;
+  }
+}
+
+@container (width < 11.6em) {
+  .chord-page .bar-keyboard .now-playing,
+  .chord-page .keyboard-room .now-playing {
+    min-height: 5.2em;
+  }
+}
+
 /* At rest, under the chords' keyboard: the notes' octaves and the
    inversion (#23), quieter than what's playing. */
 .now-playing .at-rest {

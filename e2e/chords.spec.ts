@@ -323,6 +323,8 @@ test.describe("the keyboard (#23)", () => {
     keys: number[];
     /** What the "Playing" line says. */
     line: string;
+    /** Where the keyboard's top is on the screen, if it's there. */
+    top: number | null;
   }
 
   /**
@@ -333,7 +335,7 @@ test.describe("the keyboard (#23)", () => {
    */
   async function watchLit(page: Page): Promise<void> {
     await page.evaluate(() => {
-      const log: { keys: number[]; line: string }[] = [];
+      const log: { keys: number[]; line: string; top: number | null }[] = [];
       (window as unknown as { litLog: typeof log }).litLog = log;
       new MutationObserver(() => {
         log.push({
@@ -343,6 +345,9 @@ test.describe("the keyboard (#23)", () => {
           line:
             document.querySelector(".bar-keyboard [role=status]")
               ?.textContent ?? "",
+          top:
+            document.querySelector(".keyboard")?.getBoundingClientRect().top ??
+            null,
         });
       }).observe(document.body, {
         subtree: true,
@@ -637,6 +642,60 @@ test.describe("the keyboard (#23)", () => {
     expect(heard).toHaveLength(4);
     expect(heard?.[0]).toBe(root - 3);
     await expect.poll(() => litKeys(page)).toEqual(heard);
+  });
+
+  test("keeps the keys still through Compare on a narrow phone with larger text", async ({
+    page,
+  }) => {
+    // 360 px with text at 150 %, where "Playing: Half-diminished 7th (…),
+    // your choice" takes three lines (#23's review).
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "24px";
+      });
+    });
+    await openWith(page, {
+      group: "sevenths",
+      sound: "together",
+      inversions: [3],
+    });
+    // Half-diminished 7th chosen, the longest name, when it's wrong.
+    const halfDiminished = answers(page).filter({
+      hasText: /^Half-diminished 7th/,
+    });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    for (let tries = 0; ; tries++) {
+      expect(tries).toBeLessThan(30);
+      await expect(halfDiminished).toBeEnabled({ timeout: 10000 });
+      await halfDiminished.click();
+      await expect(find.result(page)).toBeVisible();
+      if (await find.wrongResult(page).isVisible()) break;
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(find.result(page)).toBeHidden();
+    }
+    await expect(atRest(page)).toBeVisible({ timeout: 10000 });
+    const top = (await find.keyboard(page).boundingBox())?.y;
+    await watchLit(page);
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect(playing(page)).toHaveText(
+      /^Playing: Half-diminished 7th .*, your choice$/,
+    );
+    // Three lines of it, at least.
+    expect(
+      await playing(page).evaluate(
+        (line) =>
+          line.getBoundingClientRect().height /
+          parseFloat(getComputedStyle(line).lineHeight),
+      ),
+    ).toBeGreaterThan(2.5);
+    await expect(playing(page)).toHaveText(/, the one asked$/, {
+      timeout: 10000,
+    });
+    await expect(atRest(page)).toBeVisible({ timeout: 10000 });
+    const log = await snapshots(page);
+    expect(log.some(({ line }) => line.endsWith(", your choice"))).toBe(true);
+    for (const snapshot of log) expect(snapshot.top, snapshot.line).toBe(top);
   });
 
   test("fits a 360 px screen with larger text, names inside their keys", async ({
