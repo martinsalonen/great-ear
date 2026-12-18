@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { Note } from "tonal";
 import * as find from "./find";
 
 /**
@@ -46,14 +47,13 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   // The first Play introduces both chords, named; the answers still wait.
   await expect(page.getByText("New: Major and Minor")).toBeVisible();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await expect(find.nowPlaying(page)).toHaveText(
-    "Major, then Minor: the 3rd falls a semitone",
-  );
+  const introduction = page
+    .getByRole("status")
+    .filter({ hasText: "Major, then Minor: the 3rd falls a semitone" });
+  await expect(introduction).toBeVisible();
   await expect(answers(page).first()).toBeDisabled();
   // Then the question.
-  await expect(find.nowPlaying(page)).toHaveText("", {
-    timeout: 15000,
-  });
+  await expect(introduction).toBeHidden({ timeout: 15000 });
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await expect(answers(page).first()).toBeEnabled();
   await answers(page).first().click();
@@ -97,7 +97,7 @@ test("asks sevenths in free practice, and compares a wrong answer", async ({
     await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
   }
   await page.getByRole("button", { name: "Compare" }).click();
-  await expect(find.nowPlaying(page)).toContainText("Your choice:");
+  await expect(page.getByText(/^Playing: .*, your choice$/)).toBeVisible();
   // Saved with the group.
   await page.reload();
   await expect(answers(page)).toHaveCount(5);
@@ -275,4 +275,285 @@ test("shows that the chords can be played after an answer", async ({
   await expect(find.result(page)).toBeVisible();
   await expect(icons).toHaveCount(await answers(page).count());
   for (const icon of await icons.all()) await expect(icon).toBeVisible();
+});
+
+test.describe("the keyboard (#23)", () => {
+  /** Free practice with these settings, the settings folded. */
+  async function openWith(
+    page: Page,
+    settings: Record<string, unknown>,
+  ): Promise<void> {
+    await page.addInitScript((settings) => {
+      if (localStorage.getItem("great-ear:chords") === null) {
+        localStorage.setItem(
+          "great-ear:chords",
+          JSON.stringify({ version: 1, settings, progressive: false }),
+        );
+      }
+    }, settings);
+    await page.goto("/#/chords");
+  }
+
+  /** The notes in the result, "(E G C)", lowest first. */
+  async function resultNotes(page: Page): Promise<string[]> {
+    const text = await find.result(page).innerText();
+    const notes = /\(([^)]+)\)\./.exec(text)?.[1];
+    if (!notes) throw new Error(`no notes in the result: ${text}`);
+    return notes.split(" ");
+  }
+
+  async function litNames(page: Page): Promise<string[]> {
+    return (await find.litKeyNames(page).allTextContents()).sort();
+  }
+
+  /** The lit keys, as MIDI numbers, lowest first. */
+  function litKeys(page: Page): Promise<number[]> {
+    return find
+      .keyboard(page)
+      .locator(".lit")
+      .evaluateAll((keys) =>
+        keys
+          .map((key) => Number((key as SVGGElement).dataset.midi))
+          .sort((a, b) => a - b),
+      );
+  }
+
+  /**
+   * Records which keys are lit each time the page changes, as MIDI
+   * numbers, lowest first; `litLog` reads the record. It watches the page,
+   * not the keyboard, as the keyboard comes and goes with the answer.
+   */
+  async function watchLit(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const log: number[][] = [];
+      (window as unknown as { litLog: number[][] }).litLog = log;
+      new MutationObserver(() => {
+        log.push(
+          [...document.querySelectorAll<SVGGElement>(".keyboard .lit")]
+            .map((key) => Number(key.dataset.midi))
+            .sort((a, b) => a - b),
+        );
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+    });
+  }
+
+  function litLog(page: Page): Promise<number[][]> {
+    return page.evaluate(
+      () => (window as unknown as { litLog: number[][] }).litLog,
+    );
+  }
+
+  /** Answers with the first chord, then the next, until one is wrong. */
+  async function answerWrongly(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    for (let tries = 0; ; tries++) {
+      expect(tries).toBeLessThan(30);
+      await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
+      await answers(page)
+        .nth(tries % 2)
+        .click();
+      await expect(find.result(page)).toBeVisible();
+      if (await find.wrongResult(page).isVisible()) return;
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(find.result(page)).toBeHidden();
+    }
+  }
+
+  const playing = (page: Page) => page.getByText(/^Playing: /);
+
+  /** A note as the page names it, "B𝄫3", as a MIDI number. */
+  function midiOf(name: string): number | null {
+    return Note.midi(
+      name
+        .replaceAll("𝄪", "##")
+        .replaceAll("𝄫", "bb")
+        .replaceAll("♯", "#")
+        .replaceAll("♭", "b"),
+    );
+  }
+
+  test("stays away until an answer, then names the chord asked, as played", async ({
+    page,
+  }) => {
+    // The 3rd inversion of sevenths: the 7th lowest, the root above it.
+    await openWith(page, {
+      group: "sevenths",
+      sound: "together",
+      inversions: [3],
+    });
+    await openSettings(page);
+    const keyboard = find.keyboard(page);
+    await expect(keyboard).toHaveCount(0);
+
+    // Play and Replay light nothing before an answer.
+    await watchLit(page);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(answers(page).first()).toBeEnabled();
+    await page.getByRole("button", { name: "Replay" }).click();
+    // The settings come back once the sound is over.
+    await expect(page.getByRole("radio", { name: "Sevenths" })).toBeEnabled({
+      timeout: 5000,
+    });
+    expect((await litLog(page)).flat()).toEqual([]);
+    await expect(keyboard).toHaveCount(0);
+
+    // After an answer: every note of the chord asked by name, in the octave
+    // and inversion played, which screen readers get in words, and a dot
+    // on its root.
+    await answers(page).first().click();
+    const notes = await resultNotes(page);
+    expect(notes).toHaveLength(4);
+    await expect.poll(() => litNames(page)).toEqual([...notes].sort());
+    const words = page.getByText(/^On the piano: /);
+    await expect(words).toHaveText(/, 3rd inversion\.$/);
+    const played = /^On the piano: (.+), /
+      .exec(await words.innerText())?.[1]
+      ?.split(" ")
+      .map(midiOf);
+    expect(await litKeys(page)).toEqual(played);
+    const marks = keyboard.locator("g:has(> .mark)");
+    await expect(marks).toHaveCount(1);
+    // The root is the second note up, above the 7th.
+    expect(Number(await marks.getAttribute("data-midi"))).toBe(played?.[1]);
+    await expect(marks.locator("text")).toHaveText(notes[1] ?? "");
+  });
+
+  test("lights a broken chord's keys in the order heard, and one together at once", async ({
+    page,
+  }) => {
+    await openWith(page, { group: "triads", sound: "broken" });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await answers(page).first().click();
+    await expect.poll(() => litKeys(page)).toHaveLength(3);
+    const chord = await litKeys(page);
+    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+
+    // Replay, broken: the lowest key first, then two, then all three.
+    await watchLit(page);
+    await page.getByRole("button", { name: "Replay" }).click();
+    await expect(playing(page)).toHaveText(/, the one asked$/);
+    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    const log = await litLog(page);
+    expect(log.find((keys) => keys.length === 1)).toEqual([chord[0]]);
+    expect(log.find((keys) => keys.length === 2)).toEqual(chord.slice(0, 2));
+    expect(await litKeys(page)).toEqual(chord);
+
+    // Together, from the next question: an answer tapped lights all of
+    // its keys at once, never fewer.
+    await openSettings(page);
+    await page.getByRole("radio", { name: /^Together/ }).check();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(answers(page).first()).toBeEnabled();
+    await answers(page).first().click();
+    await expect(find.result(page)).toBeVisible();
+    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    await watchLit(page);
+    await answers(page).nth(1).click();
+    await expect(playing(page)).toBeVisible();
+    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    const together = (await litLog(page)).filter((keys) => keys.length > 0);
+    expect(together.length).toBeGreaterThan(0);
+    for (const keys of together) expect(keys).toHaveLength(3);
+  });
+
+  test("Compare shows your choice, then the one asked", async ({ page }) => {
+    await openWith(page, { group: "triads", sound: "broken" });
+    await answerWrongly(page);
+    const asked = [...(await resultNotes(page))].sort();
+    await expect.poll(() => litNames(page)).toEqual(asked);
+
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect(playing(page)).toHaveText(/, your choice$/);
+    const chosen = /\(([^)]+)\)/.exec(await playing(page).innerText())?.[1];
+    await expect
+      .poll(() => litNames(page))
+      .toEqual((chosen ?? "").split(" ").sort());
+    await expect(playing(page)).toHaveText(/, the one asked$/, {
+      timeout: 10000,
+    });
+    await expect.poll(() => litNames(page)).toEqual(asked);
+    await expect(playing(page)).toBeHidden({ timeout: 10000 });
+    expect(await litNames(page)).toEqual(asked);
+    await expect(find.keyboard(page).locator(".mark")).toHaveCount(1);
+  });
+
+  test("Next clears the keys, and none of Compare's come back", async ({
+    page,
+  }) => {
+    await openWith(page, { group: "triads", sound: "broken" });
+    await answerWrongly(page);
+    const playButton = find.actionBar(page).getByRole("button").first();
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect(playing(page)).toHaveText(/, your choice$/);
+    // Where they are: Play grows to the bar's width when Compare and Next
+    // go, but stays at the same height.
+    const where = async () => [
+      await answers(page).first().boundingBox(),
+      (await playButton.boundingBox())?.y,
+    ];
+    const before = await where();
+    await page.getByRole("button", { name: "Next" }).click();
+    await watchLit(page);
+    await expect(find.keyboard(page)).toHaveCount(0);
+    // The answers and Play stay where they were.
+    expect(await where()).toEqual(before);
+
+    // Answered at once, while the comparison would still be playing: only
+    // the new question's notes ever show.
+    await answers(page).first().click();
+    const notes = [...(await resultNotes(page))].sort();
+    await expect.poll(() => litNames(page)).toEqual(notes);
+    const shown = await litKeys(page);
+    await page.waitForTimeout(6000);
+    for (const keys of await litLog(page)) {
+      if (keys.length === 3) expect(keys).toEqual(shown);
+    }
+  });
+
+  test("fits a 360 px screen with larger text, names inside their keys", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "20px";
+      });
+    });
+    await openWith(page, { group: "sevenths", inversions: [0, 1, 2, 3] });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await answers(page).first().click();
+    await expect(find.litKeyNames(page)).toHaveCount(4);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const keys = await find
+      .keyboard(page)
+      .locator(".lit")
+      .evaluateAll((all) =>
+        all.map((key) => ({
+          key: key.querySelector("rect")?.getBoundingClientRect(),
+          name: key.querySelector("text")?.getBoundingClientRect(),
+        })),
+      );
+    for (const { key, name } of keys) {
+      expect(name?.left).toBeGreaterThanOrEqual(key?.left ?? NaN);
+      expect(name?.right).toBeLessThanOrEqual(key?.right ?? NaN);
+    }
+    // No two names overlap.
+    for (const [i, { name: a }] of keys.entries()) {
+      for (const { name: b } of keys.slice(i + 1)) {
+        const apart =
+          (a?.right ?? NaN) <= (b?.left ?? NaN) ||
+          (b?.right ?? NaN) <= (a?.left ?? NaN) ||
+          (a?.bottom ?? NaN) <= (b?.top ?? NaN) ||
+          (b?.bottom ?? NaN) <= (a?.top ?? NaN);
+        expect(apart).toBe(true);
+      }
+    }
+  });
 });

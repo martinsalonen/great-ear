@@ -9,12 +9,13 @@ export function isWhite(midi: number): boolean {
 
 /**
  * How many white keys the keyboard shows, always (#29): enough for every
- * note an answered question can play, from the lowest of them, in both
- * exercises: an interval up to a major 9th from any root, or a scale
- * degree's path and every degree tapped or compared. The same number every
- * time and in both, so it never changes size, and few enough that the keys
- * are big enough to see, and later to play, on a phone. keyboardLayout's
- * tests check every case.
+ * note an answered question can play, from the lowest of them, in every
+ * exercise with a keyboard: an interval up to a major 9th from any root, a
+ * scale degree's path and every degree tapped or compared, or every chord
+ * of a group in the question's place (#23). The same number every time and
+ * in each, so it never changes size, and few enough that the keys are big
+ * enough to see, and later to play, on a phone. keyboardLayout's tests
+ * check every case.
  */
 export const WHITE_KEYS = 10;
 

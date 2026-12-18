@@ -1,15 +1,15 @@
 /**
  * A piano keyboard that shows what's sounding (#153): the lit key carries
  * the note's degree name, so it doesn't rely on colour alone. The
- * scale-degree and interval exercises show it only after an answer, or as
- * a new degree is introduced, so it can never give the answer away, and
- * then in the button bar, next to Replay and Compare, so it's in view
- * while they play (#29).
+ * scale-degree, interval and chord (#23) exercises show it only after an
+ * answer, or as a new degree is introduced, so it can never give the
+ * answer away, and then in the button bar, next to Replay and Compare, so
+ * it's in view while they play (#29).
  *
- * After an answer its keys can be played (#31): each is a button named
- * with its note, such as "E♭4". As a picture only, during an
- * introduction, screen readers skip it, and the page says the same in
- * words.
+ * After an answer in Intervals and Scale degrees its keys can be played
+ * (#31): each is a button named with its note, such as "E♭4". As a
+ * picture only, during an introduction or in Chords, screen readers skip
+ * it, and the page says the same in words.
  */
 
 import { useState, type KeyboardEvent } from "react";

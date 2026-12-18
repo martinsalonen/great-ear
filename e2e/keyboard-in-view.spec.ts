@@ -6,7 +6,8 @@ import * as find from "./find";
  * to Replay and Compare (#29). The bar is taller then, so these check that
  * the result and every answer can still be read and reached, on small
  * phones and with larger text. Chromatic practice has the most answers, and
- * a wrong answer the most buttons and the longest result.
+ * a wrong answer the most buttons and the longest result; in Chords,
+ * sevenths have the most answers and the longest names (#23).
  */
 const SAVES = {
   intervals: [
@@ -32,7 +33,22 @@ const SAVES = {
       progressive: false,
     },
   ],
+  chords: [
+    "great-ear:chords",
+    {
+      version: 1,
+      settings: {
+        group: "sevenths",
+        sound: "broken",
+        inversions: [0, 1, 2, 3],
+      },
+      progressive: false,
+    },
+  ],
 } as const;
+
+/** How many answers each save offers. */
+const ANSWERS = { intervals: 12, degrees: 12, chords: 5 } as const;
 
 const SCREENS = [
   { width: 360, height: 640, text: 16 },
@@ -61,7 +77,7 @@ async function answerWrongly(
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
   // Every answer in the group, as chromatic practice offers them all.
-  expect(await answers.count()).toBe(12);
+  expect(await answers.count()).toBe(ANSWERS[exercise]);
   await page.getByRole("button", { name: /^Play/ }).click();
   await expect(async () => {
     const next = page.getByRole("button", { name: /^Next/ });
@@ -85,7 +101,7 @@ async function buttonsTop(page: Page): Promise<number> {
   return box?.y ?? NaN;
 }
 
-for (const exercise of ["intervals", "degrees"] as const) {
+for (const exercise of ["intervals", "degrees", "chords"] as const) {
   for (const { width, height, text } of SCREENS) {
     test(`${exercise}: the keyboard is in view after an answer, ${width}×${height}, ${text} px text (#29)`, async ({
       page,
@@ -163,31 +179,33 @@ for (const exercise of ["intervals", "degrees"] as const) {
   }
 }
 
-test("the line under the keyboard never moves the keys or buttons (#29)", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 760 });
-  await answerWrongly(page, "intervals", 20);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const where = () =>
-    page.evaluate(() =>
-      [".keyboard", ".action-bar button"].map((selector) =>
-        Math.round(
-          document.querySelector(selector)?.getBoundingClientRect().y ?? NaN,
+for (const exercise of ["intervals", "chords"] as const) {
+  test(`${exercise}: the line under the keyboard never moves the keys or buttons (#29)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await answerWrongly(page, exercise, 20);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const where = () =>
+      page.evaluate(() =>
+        [".keyboard", ".action-bar button"].map((selector) =>
+          Math.round(
+            document.querySelector(selector)?.getBoundingClientRect().y ?? NaN,
+          ),
         ),
-      ),
-    );
-  const before = await where();
-  const nowPlaying = page.getByText(/^Playing: /);
-  await page.getByRole("button", { name: "Compare" }).click();
-  // The longest it says: your choice, with its notes.
-  await expect(nowPlaying).toHaveText(/, your choice$/);
-  expect(await where()).toEqual(before);
-  await expect(nowPlaying).toHaveText(/, the one asked$/, { timeout: 5_000 });
-  expect(await where()).toEqual(before);
-  await expect(nowPlaying).toBeHidden({ timeout: 5_000 });
-  expect(await where()).toEqual(before);
-});
+      );
+    const before = await where();
+    const nowPlaying = page.getByText(/^Playing: /);
+    await page.getByRole("button", { name: "Compare" }).click();
+    // The longest it says: your choice, with its notes.
+    await expect(nowPlaying).toHaveText(/, your choice$/);
+    expect(await where()).toEqual(before);
+    await expect(nowPlaying).toHaveText(/, the one asked$/, { timeout: 5_000 });
+    expect(await where()).toEqual(before);
+    await expect(nowPlaying).toBeHidden({ timeout: 10_000 });
+    expect(await where()).toEqual(before);
+  });
+}
 
 test("each key's area is at least 24 px, and taps land on the key under them (#29)", async ({
   page,
@@ -318,7 +336,7 @@ async function playQuestion(
   ).toBeEnabled();
 }
 
-for (const exercise of ["intervals", "degrees"] as const) {
+for (const exercise of ["intervals", "degrees", "chords"] as const) {
   test(`${exercise}: an answer given with Enter stays in view as the keyboard comes (#29)`, async ({
     page,
   }) => {
@@ -404,20 +422,18 @@ for (const exercise of ["intervals", "degrees"] as const) {
   }
 }
 
-for (const exercise of ["chords", "progressions"]) {
-  test(`${exercise}: on a phone on its side, Play stays at the bottom of the screen`, async ({
-    page,
-  }) => {
-    // These have no keyboard: their bar stays at the bottom of the screen,
-    // with Play on it, however short the screen (#29's review).
-    await page.setViewportSize({ width: 760, height: 360 });
-    await page.goto(`/#/${exercise}`);
-    const bar = find.actionBar(page);
-    expect(
-      await bar.evaluate((element) => getComputedStyle(element).position),
-    ).toBe("sticky");
-    await expect(
-      bar.getByRole("button", { name: /^Play/ }).first(),
-    ).toBeInViewport({ ratio: 1 });
-  });
-}
+test("progressions: on a phone on its side, Play stays at the bottom of the screen", async ({
+  page,
+}) => {
+  // It has no keyboard: its bar stays at the bottom of the screen, with
+  // Play on it, however short the screen (#29's review).
+  await page.setViewportSize({ width: 760, height: 360 });
+  await page.goto("/#/progressions");
+  const bar = find.actionBar(page);
+  expect(
+    await bar.evaluate((element) => getComputedStyle(element).position),
+  ).toBe("sticky");
+  await expect(
+    bar.getByRole("button", { name: /^Play/ }).first(),
+  ).toBeInViewport({ ratio: 1 });
+});

@@ -9,11 +9,14 @@ import {
   chordSymbol,
   differenceText,
   displayNote,
+  displayNoteInOctave,
   groupInversions,
+  lowestNote,
   midiOf,
   notesText,
   otherRoot,
   placement,
+  playedInversion,
   qualityIntervals,
   questionNotes,
   type ChordGroup,
@@ -290,5 +293,37 @@ describe("groupInversions and placement (#162's review)", () => {
 
   it("refuses to place chords where even an octave down won't fit", () => {
     expect(() => placement("B", 6, 3, ["maj7"])).toThrow(RangeError);
+  });
+});
+
+describe("the keyboard after an answer (#23)", () => {
+  const question = {
+    root: "C",
+    octave: 3,
+    quality: "M",
+    inversion: 1,
+    shift: 0,
+    sound: "together",
+  } as const;
+
+  it("names a key's note with its octave", () => {
+    expect(displayNoteInOctave("Eb4")).toBe("E♭4");
+    expect(displayNoteInOctave("B##3")).toBe("B𝄪3");
+  });
+
+  it("starts on the lowest note of any chord that can be heard", () => {
+    // 1st inversion: major's lowest is E3, minor's E♭3.
+    expect(lowestNote(question, ["M"])).toBe(midiOf("E3"));
+    expect(lowestNote(question, ["M", "m"])).toBe(midiOf("Eb3"));
+    // The chord asked counts even if it's no longer chosen.
+    expect(lowestNote({ ...question, quality: "m" }, ["M"])).toBe(
+      midiOf("Eb3"),
+    );
+  });
+
+  it("knows the inversion a quality is really played in", () => {
+    expect(playedInversion("M", 3)).toBe(2);
+    expect(playedInversion("7", 3)).toBe(3);
+    expect(playedInversion("sus4", 2)).toBe(0);
   });
 });

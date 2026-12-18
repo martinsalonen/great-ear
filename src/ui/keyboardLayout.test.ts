@@ -9,6 +9,15 @@ import {
   questionPlace,
 } from "../core/degrees";
 import { ALL_INTERVALS, TONICS } from "../core/intervals";
+import {
+  CHORD_GROUPS,
+  CHORD_OCTAVES,
+  GROUP_QUALITIES,
+  INVERSIONS,
+  lowestNote,
+  midiOf,
+  questionNotes,
+} from "../core/chords";
 import { Interval } from "tonal";
 import { WHITE_KEYS, isWhite, keysFrom } from "./keyboardLayout";
 
@@ -64,6 +73,44 @@ describe("keysFrom", () => {
             expect(allShown(intro.map((s) => s.midi)), `intro ${at}`).toBe(
               true,
             );
+          }
+        }
+      }
+    }
+  });
+
+  it("shows every chord an answered chord question can play (#23)", () => {
+    // Every group's qualities, in every root, octave, inversion and
+    // placement: the chord asked, those compared and those tapped.
+    for (const group of CHORD_GROUPS) {
+      const qualities = GROUP_QUALITIES[group];
+      for (const root of TONICS) {
+        for (const octave of CHORD_OCTAVES) {
+          for (const inversion of INVERSIONS) {
+            for (const shift of [0, -1] as const) {
+              for (const quality of qualities) {
+                const question = {
+                  root,
+                  octave,
+                  quality,
+                  inversion,
+                  shift,
+                  sound: "together",
+                } as const;
+                const { whites, blacks } = keysFrom(
+                  lowestNote(question, qualities),
+                );
+                const shown = new Set([...whites, ...blacks]);
+                const notes = qualities.flatMap((q) =>
+                  questionNotes(question, q).map(midiOf),
+                );
+                const at = `${group} ${root}${octave} ${inversion} ${shift} ${quality}`;
+                expect(
+                  notes.every((n) => shown.has(n)),
+                  at,
+                ).toBe(true);
+              }
+            }
           }
         }
       }

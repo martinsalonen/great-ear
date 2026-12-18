@@ -610,11 +610,10 @@ button.tonal:not(:disabled):active {
   white-space: nowrap;
 }
 
-/* The keyboard of the scale-degree (#153) and interval (#22) exercises: a
-   picture of what sounds. A lit key is filled and carries a name, a degree
-   or a note, so it doesn't rely on
-   colour alone. Its height is fixed by its width, so lighting keys never
-   moves anything. */
+/* The keyboard of the scale-degree (#153), interval (#22) and chord (#23)
+   exercises: a picture of what sounds. A lit key is filled and carries a
+   name, a degree or a note, so it doesn't rely on colour alone. Its height
+   is fixed by its width, so lighting keys never moves anything. */
 .keyboard {
   display: block;
   width: 100%;
@@ -2064,9 +2063,13 @@ main .progression-page h2 {
 }
 
 /* The keyboard's room before it's shown: as tall as the keyboard and its
-   line in the bar, with the bar's gap below them. */
+   line in the bar, with the bar's gap below them, and the bar's margin
+   above them. Without that margin the bar sat 0.5rem lower after an answer
+   than the room did before it, where nothing above has a margin of its own
+   for the bar's to fold into, as under Chords' line for introductions
+   (#23): wherever the bar rests in the page, its buttons moved. */
 .keyboard-room {
-  margin-bottom: 0.5rem;
+  margin: 0.5rem 0;
 }
 
 .keyboard-shape {
@@ -2093,10 +2096,11 @@ main .progression-page h2 {
 }
 
 /* On a screen too short for it, such as a phone on its side, a bar that
-   the keyboard joins (Intervals, Scale degrees) stays in the page, below
-   the answers, rather than at the bottom of the screen, where it would
-   cover almost all of it (#29). The keyboard is then just above its
-   buttons, as before. Other bars, smaller, stay at the bottom. */
+   the keyboard joins (Intervals, Scale degrees, Chords) stays in the page,
+   below the answers, rather than at the bottom of the screen, where it
+   would cover almost all of it (#29). The keyboard is then just above its
+   buttons, as before. Chord progressions' bar, smaller, stays at the
+   bottom. */
 @media (max-height: 480px) {
   .action-bar.keyboard-bar {
     position: static;
