@@ -681,14 +681,19 @@ test.describe("the keyboard (#23)", () => {
     await expect(playing(page)).toHaveText(
       /^Playing: Half-diminished 7th .*, your choice$/,
     );
-    // Three lines of it, at least.
-    expect(
-      await playing(page).evaluate(
-        (line) =>
-          line.getBoundingClientRect().height /
-          parseFloat(getComputedStyle(line).lineHeight),
-      ),
-    ).toBeGreaterThan(2.5);
+    // Room for three lines is kept for it, and it fits in the room, in
+    // whatever font: with the tests' DejaVu Sans on Linux it takes all three.
+    const { lines, fits } = await playing(page).evaluate((text) => {
+      const line = text.closest<HTMLElement>(".now-playing");
+      const style = line ? getComputedStyle(line) : null;
+      const room = parseFloat(style?.minHeight ?? "0");
+      return {
+        lines: room / parseFloat(style?.lineHeight ?? "1"),
+        fits: text.getBoundingClientRect().height <= room + 0.5,
+      };
+    });
+    expect(lines).toBeGreaterThan(2.9);
+    expect(fits).toBe(true);
     await expect(playing(page)).toHaveText(/, the one asked$/, {
       timeout: 10000,
     });
