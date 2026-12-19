@@ -5,7 +5,7 @@ import {
   changeGroups,
   parseChanges,
   type Changes as ChangeList,
-} from "./changes";
+} from "./changesData";
 import { loadPreference, savePreference } from "./storage";
 
 /**
