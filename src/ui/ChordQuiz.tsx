@@ -231,12 +231,6 @@ function playingText(
  */
 const CUE_GRACE = 0.4;
 
-/** Cancels the timers and empties the list. */
-function clearTimers(timers: { current: number[] }) {
-  for (const timer of timers.current) window.clearTimeout(timer);
-  timers.current = [];
-}
-
 /** A key lit with its note's name, without the octave: "E♭". */
 function litKey({ note, midi }: KeyNote): LitKey {
   return { midi, label: displayNote(note) };
@@ -268,9 +262,7 @@ export function ChordQuiz() {
   // An older playback's cues can't light a key once a newer one starts,
   // even while the newer one waits for the piano (#169).
   const latestOnly = useRef(latestCues());
-  // When the line under the keyboard moves on to the next chord, and when
-  // everything has ended.
-  const timers = useRef<number[]>([]);
+  const endTimer = useRef<number | null>(null);
   // The button bar: answers scrolled into view stop above it (#29).
   const bar = useRef<HTMLDivElement>(null);
   useScrollRoomForBar(bar);
@@ -287,7 +279,7 @@ export function ChordQuiz() {
     left.current = controller;
     return () => {
       controller.abort();
-      clearTimers(timers);
+      if (endTimer.current !== null) window.clearTimeout(endTimer.current);
       void audioModule().then(
         ({ stopPiano }) => stopPiano(),
         () => undefined,
@@ -313,8 +305,8 @@ export function ChordQuiz() {
       reveal?: boolean;
     } = {},
   ) {
-    // An earlier playback's timers mustn't change this one while it loads.
-    clearTimers(timers);
+    // An earlier playback's timer mustn't end this one while it loads.
+    if (endTimer.current !== null) window.clearTimeout(endTimer.current);
     const events = eventsOf(parts);
     const end = endOf(events);
     const finished = () => {
@@ -362,8 +354,8 @@ export function ChordQuiz() {
       // The end again, a little after the last cue's moment, in case it
       // never ran: Tone.js drops one that comes over 0.25 s late, as in a
       // background tab.
-      clearTimers(timers);
-      timers.current = [window.setTimeout(finished, (end + CUE_GRACE) * 1000)];
+      if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+      endTimer.current = window.setTimeout(finished, (end + CUE_GRACE) * 1000);
     } catch {
       setStatus("error");
       finished();

@@ -539,6 +539,28 @@ test.describe("the keyboard (#23)", () => {
     for (const keys of together.slice(rest)) expect(keys).toEqual(asked);
   });
 
+  test("goes back to the chord asked if the last cue never runs", async ({
+    page,
+  }) => {
+    await openWith(page, { group: "triads", sound: "broken" });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await answers(page).first().click();
+    await expect(atRest(page)).toBeVisible({ timeout: 10000 });
+    const asked = await litKeys(page);
+    expect(asked).toHaveLength(3);
+
+    // Stop drawing after Replay lights the first key, as in a background tab.
+    await page.getByRole("button", { name: "Replay" }).click();
+    await expect(find.litKeyNames(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      window.requestAnimationFrame = () => 0;
+    });
+    await expect(playing(page)).toBeVisible();
+    await expect(playing(page)).toBeHidden({ timeout: 5000 });
+    await expect(atRest(page)).toBeVisible();
+    expect(await litKeys(page)).toEqual(asked);
+  });
+
   test("Compare shows your choice, then the one asked", async ({ page }) => {
     await openWith(page, { group: "triads", sound: "broken" });
     await answerWrongly(page);
