@@ -48,3 +48,100 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     }).toPass({ intervals: [0] });
   });
 }
+
+// Check the longest text directly, independent of the random question.
+for (const [exercise, feedback] of Object.entries({
+  intervals: [
+    "Not quite: it was Perfect 5th (D♭4 ↑ A♭4). You chose Perfect 4th.",
+  ],
+  degrees: [
+    "Not quite: it was ♭5 se (B𝄫 in E♭ major). You chose ♯4 fi. Path to do: se → fa → mi → re → do.",
+  ],
+  chords: [
+    "Not quite: it was Half-diminished 7th, Gø7 (F G B♭ D♭). You chose Diminished 7th.",
+    "Not quite: it was Diminished-major 7th, G♭°(maj7) (G♭ B𝄫 D𝄫 F). You chose Dominant 7th ♯5.",
+  ],
+})) {
+  test(`${exercise} keeps room for long results at 360px with 20px text (#62)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.goto(`/${exercise}`);
+    await page.evaluate(
+      () => (document.documentElement.style.fontSize = "20px"),
+    );
+    await find.settingsSummary(page).click();
+    await page.getByText("Free", { exact: true }).click();
+    await find.settingsSummary(page).click();
+    await page.getByRole("button", { name: /^Play/ }).click();
+    await expect(page.getByRole("button", { name: /^Replay/ })).toBeVisible();
+    const slot = find.resultSlot(page);
+    const before = (await slot.boundingBox())?.height;
+    await page.keyboard.press(exercise === "intervals" ? "5" : "1");
+    await expect(find.result(page)).toBeVisible();
+    for (const text of feedback) {
+      await find.result(page).evaluate((p, text) => {
+        p.textContent = text;
+      }, text);
+      expect((await slot.boundingBox())?.height, text).toEqual(before);
+    }
+  });
+}
+
+for (const length of [3, 4, 5, 6]) {
+  test(`progressions keeps the answers still when comparing ${length} chords (#62)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.goto("/progressions");
+    await page.evaluate(
+      () => (document.documentElement.style.fontSize = "20px"),
+    );
+    await find.settingsSummary(page).click();
+    await page.getByText("Free", { exact: true }).click();
+    await page.getByRole("radio", { name: "Minor" }).check();
+    await page.getByRole("radio", { name: length + " chords" }).check();
+    await find.settingsSummary(page).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Replay" })).toBeVisible();
+    const answers = page.getByRole("group", { name: "Answers" });
+    const top = () =>
+      answers.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const before = await top();
+    for (let i = 1; i < length; i++) await page.keyboard.press("1");
+    await expect(find.wrongResult(page)).toContainText("you named");
+    await expect(
+      page.getByRole("list", { name: "The progression" }),
+    ).toBeVisible();
+    expect(await top()).toBeCloseTo(before, 0);
+    await page.keyboard.press("Space");
+    await expect(find.result(page)).toBeHidden();
+    expect(await top()).toBeCloseTo(before, 0);
+  });
+}
+
+for (const width of [320, 360]) {
+  test(`long progressions leave no extra gap at ${width}px with default text (#62)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto("/progressions");
+    const settings = find.settingsSummary(page);
+    await settings.click();
+    await page.getByText("Free", { exact: true }).click();
+    await page.getByRole("radio", { name: "Minor" }).check();
+    await settings.click();
+
+    const height = () =>
+      find
+        .resultSlot(page)
+        .evaluate((slot) => slot.getBoundingClientRect().height);
+    const threeChords = await height();
+    for (const length of [5, 6]) {
+      await settings.click();
+      await page.getByRole("radio", { name: length + " chords" }).check();
+      await settings.click();
+      expect(await height()).toBe(threeChords);
+    }
+  });
+}
