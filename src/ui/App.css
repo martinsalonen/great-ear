@@ -2026,11 +2026,6 @@ main .progression-page h2 {
 /* With larger text, use the padding for a third interval line and a
    fourth line in the other exercises. Keep the same room before Play. */
 @container (width < 21rem) {
-  /* Two sequences of numerals plus the chord names may take six lines. */
-  .progression-page:has(.slots li:nth-child(5)) .result-slot {
-    --result-height: 8rem;
-  }
-
   .result-slot p {
     font-size: 0.95rem;
     line-height: 1.25;
@@ -2046,6 +2041,11 @@ main .progression-page h2 {
    Each row takes 3rem plus a 1.25rem label. A single row leaves room for
    the other, so the answers below stay in place (#62). */
 @container (width < 18rem) {
+  /* Only the two-row layout needs the extra room for longer questions. */
+  .progression-page:has(.slots li:nth-child(5)) .result-slot {
+    --result-height: 8rem;
+  }
+
   .progression-page .sequences {
     position: absolute;
     width: 1px;

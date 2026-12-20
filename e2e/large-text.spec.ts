@@ -119,3 +119,29 @@ for (const length of [3, 4, 5, 6]) {
     expect(await top()).toBeCloseTo(before, 0);
   });
 }
+
+for (const width of [320, 360]) {
+  test(`long progressions leave no extra gap at ${width}px with default text (#62)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await page.goto("/progressions");
+    const settings = find.settingsSummary(page);
+    await settings.click();
+    await page.getByText("Free", { exact: true }).click();
+    await page.getByRole("radio", { name: "Minor" }).check();
+    await settings.click();
+
+    const height = () =>
+      find
+        .resultSlot(page)
+        .evaluate((slot) => slot.getBoundingClientRect().height);
+    const threeChords = await height();
+    for (const length of [5, 6]) {
+      await settings.click();
+      await page.getByRole("radio", { name: length + " chords" }).check();
+      await settings.click();
+      expect(await height()).toBe(threeChords);
+    }
+  });
+}
