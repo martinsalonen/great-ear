@@ -25,6 +25,8 @@ const INTERVAL_KEYS: Record<IntervalName, { codes: string[]; label: string }> =
     "7m": { codes: ["KeyU"], label: "U" },
     "7M": { codes: ["Digit7", "Numpad7"], label: "7" },
     "8P": { codes: ["Digit8", "Numpad8"], label: "8" },
+    "9m": { codes: ["KeyO"], label: "O" },
+    "9M": { codes: ["Digit9", "Numpad9"], label: "9" },
   };
 
 /** Each interval key's code, and the interval it gives. */

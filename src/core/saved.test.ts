@@ -49,6 +49,21 @@ const throughStorage = (value: unknown) =>
   JSON.parse(JSON.stringify(value)) as unknown;
 
 describe("toSaved and fromSaved", () => {
+  it("restores melodic 9ths and their stats, but never asks them harmonically", () => {
+    const quiz = changeIntervals(startQuiz(), ["9m", "9M"], fixed(0.99));
+    const saved = toSaved(answerQuestion(quiz, "9M"));
+    const restored = fromSaved(throughStorage(saved), fixed(0));
+    expect(restored?.chosen).toEqual(["9m", "9M"]);
+    expect(restored?.question.interval).toBe("9m");
+    expect(restored?.tally.ascending["9M"]).toEqual({
+      answered: 1,
+      correct: 1,
+    });
+    expect(restored?.history.ascending?.["9M"]).toEqual(["9M"]);
+    saved.settings.sound = "harmonic";
+    expect(fromSaved(saved, fixed(0.99))?.question.interval).toBe("8P");
+  });
+
   it("keep the settings and the stats, but not the question", () => {
     const state = practised();
     const saved = toSaved(state);

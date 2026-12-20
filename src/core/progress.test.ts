@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALL_INTERVALS,
+  SIMPLE_INTERVALS,
   SCALES,
   SCALE_INTERVALS,
   type Scale,
@@ -50,9 +50,9 @@ import {
 } from "./progress";
 
 describe("ladder", () => {
-  it("orders every interval once", () => {
+  it("orders every simple interval once and leaves out 9ths", () => {
     expect([...LADDER_ORDER].sort()).toEqual(
-      ALL_INTERVALS.map(({ name }) => name).sort(),
+      SIMPLE_INTERVALS.map(({ name }) => name).sort(),
     );
   });
 

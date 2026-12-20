@@ -38,22 +38,26 @@ describe("shortcutFor", () => {
         "Digit6",
         "Digit7",
         "Digit8",
+        "Digit9",
       ].map(interval),
-    ).toEqual(["2M", "3M", "4P", "5P", "6M", "7M", "8P"]);
+    ).toEqual(["2M", "3M", "4P", "5P", "6M", "7M", "8P", "9M"]);
   });
 
   it("flattens them with the letter under the number", () => {
-    expect(["KeyW", "KeyE", "KeyT", "KeyY", "KeyU"].map(interval)).toEqual([
+    expect(
+      ["KeyW", "KeyE", "KeyT", "KeyY", "KeyU", "KeyO"].map(interval),
+    ).toEqual([
       "2m",
       "3m",
       "4A", // the tritone, a flattened 5th
       "6m",
       "7m",
+      "9m",
     ]);
   });
 
   it("gives the same intervals on the number pad", () => {
-    for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+    for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) {
       expect(interval(`Numpad${n}`)).toBe(interval(`Digit${n}`));
     }
   });
@@ -74,6 +78,8 @@ describe("shortcutFor", () => {
       "U",
       "7",
       "8",
+      "O",
+      "9",
     ]);
   });
 
@@ -86,7 +92,7 @@ describe("shortcutFor", () => {
   });
 
   it("ignores keys without a shortcut", () => {
-    for (const code of ["KeyQ", "KeyR", "KeyI", "Digit1", "Digit9", "Tab"]) {
+    for (const code of ["KeyQ", "KeyR", "KeyI", "Digit1", "Digit0", "Tab"]) {
       expect(shortcutFor(press(code))).toBeNull();
     }
   });

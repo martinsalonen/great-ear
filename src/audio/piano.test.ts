@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Midi } from "tonal";
+import { Midi, Note } from "tonal";
 import { chordEvents } from "../core/chordSchedule";
-import type { NoteEvent } from "../core/schedule";
+import {
+  ALL_INTERVALS,
+  OCTAVES,
+  TONICS,
+  intervalQuestion,
+  rootNote,
+} from "../core/intervals";
+import { questionEvents, type NoteEvent } from "../core/schedule";
 
 // A stand-in for Tone.js that records what the piano asks of it. No sound,
 // no Web Audio: the tests check the piano's own logic.
@@ -71,6 +78,28 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("keeps every interval note within 1.5 semitones of a piano sample (#4)", async () => {
+  const { SAMPLE_URLS } = await pianoModule();
+  const samples = Object.keys(SAMPLE_URLS).map(
+    (note) => Note.midi(note) ?? NaN,
+  );
+  // Descending plays the same pitches in reverse order.
+  for (const root of TONICS) {
+    for (const octave of OCTAVES) {
+      const from = rootNote({ root, octave });
+      for (const { name } of ALL_INTERVALS) {
+        const question = intervalQuestion(from, name, "ascending", true);
+        for (const { note, midi } of questionEvents(question)) {
+          const nearest = Math.min(
+            ...samples.map((sample) => Math.abs(midi - sample)),
+          );
+          expect(nearest, note).toBeLessThanOrEqual(1.5);
+        }
+      }
+    }
+  }
 });
 
 describe("loadPiano", () => {

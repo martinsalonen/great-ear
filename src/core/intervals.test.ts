@@ -10,6 +10,7 @@ import {
   ROOT,
   SCALES,
   SCALE_INTERVALS,
+  SIMPLE_INTERVALS,
   TONICS,
   createQuestion,
   intervalLabel,
@@ -322,12 +323,12 @@ describe("minor scale", () => {
     expect(SCALE_INTERVALS.minor).toEqual(MINOR_INTERVALS);
   });
 
-  it("lists every interval once, from the smallest to the octave", () => {
+  it("lists every interval once, from the minor 2nd to the major 9th", () => {
     const semitones = ALL_INTERVALS.map(
       (interval) =>
         (Note.midi(Note.transpose("C4", interval.name)) ?? NaN) - 60,
     );
-    expect(semitones).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(semitones).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     for (const scale of SCALES) {
       for (const interval of SCALE_INTERVALS[scale]) {
         expect(ALL_INTERVALS).toContain(interval);
@@ -430,7 +431,8 @@ describe("intervalQuestion", () => {
 describe("scale groups", () => {
   it("are named after their scale, with chromatic as all 12", () => {
     expect(SCALES).toHaveLength(13);
-    expect(SCALE_INTERVALS.chromatic).toEqual(ALL_INTERVALS);
+    expect(SCALE_INTERVALS.chromatic).toHaveLength(12);
+    expect(SCALE_INTERVALS.chromatic).toEqual(SIMPLE_INTERVALS);
   });
 
   it.each([
@@ -480,7 +482,7 @@ describe("scale groups", () => {
     );
     expectEven(
       chromatic.map((question) => question.interval),
-      names(ALL_INTERVALS),
+      names(SIMPLE_INTERVALS),
     );
     expect(chromatic).toContainEqual(
       expect.objectContaining({ interval: "2m", top: "Db4" }),
