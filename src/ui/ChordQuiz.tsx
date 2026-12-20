@@ -233,11 +233,15 @@ export function ChordQuiz() {
     };
   }, []);
 
-  /** Plays the events; `markHeard` lets the answers in. */
-  async function play(events: NoteEvent[], markHeard = true, say = "") {
+  /** Only a successful playback counts as hearing the introduction (#64). */
+  async function play(
+    events: NoteEvent[],
+    intro: ChordQuality | null = null,
+    say = "",
+  ) {
     if (status !== "ready") setStatus("loading");
     setBusy(true);
-    setPlayingText(say);
+    setPlayingText("");
     if (endTimer.current !== null) window.clearTimeout(endTimer.current);
     try {
       const { loadPiano } = await audioModule();
@@ -245,7 +249,10 @@ export function ChordQuiz() {
       if (left.current.signal.aborted) return;
       piano.play(events);
       setStatus("ready");
-      if (markHeard) {
+      setPlayingText(say);
+      if (intro) {
+        setIntroHeard(intro);
+      } else {
         setHeard(true);
         setStarted(true);
       }
@@ -275,7 +282,6 @@ export function ChordQuiz() {
   function playQuestion() {
     const waiting = quiz.introduced;
     if (waiting && level && !heard && !lastResult && introHeard !== waiting) {
-      setIntroHeard(waiting);
       introduce(quiz, waiting);
       return;
     }
@@ -290,7 +296,7 @@ export function ChordQuiz() {
   function compare(chosen: ChordQuality) {
     void play(
       comparisonEvents(question, chosen),
-      true,
+      null,
       `Your choice: ${QUALITY_INFO[chosen].label}, then ${QUALITY_INFO[asked].label}`,
     );
   }
@@ -310,7 +316,7 @@ export function ChordQuiz() {
     if (!from) return;
     void play(
       introEvents(state.question, from, added),
-      false,
+      added,
       `${QUALITY_INFO[from].label}, then ${QUALITY_INFO[added].label}: ${differenceText(from, added)}`,
     );
   }
@@ -320,7 +326,6 @@ export function ChordQuiz() {
     setQuiz(state);
     setHeard(false);
     if (state.introduced !== null && currentChordLevel(state)) {
-      setIntroHeard(state.introduced);
       introduce(state, state.introduced);
       return;
     }

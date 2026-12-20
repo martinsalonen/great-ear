@@ -70,6 +70,28 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   expect(errors).toEqual([]);
 });
 
+test("retries the introduction after a failed first piano load (#64)", async ({
+  page,
+}) => {
+  await page.route("**/*.mp3", (route) => route.abort());
+  await page.goto("/chords");
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const intro = find.nowPlaying(page).and(page.getByRole("status"));
+  await play.click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(intro).toBeEmpty();
+  await expect(answers(page).first()).toBeDisabled();
+
+  await page.unroute("**/*.mp3");
+  await play.click();
+  await expect(intro).toHaveText("Major, then Minor: the 3rd falls a semitone");
+  await expect(answers(page).first()).toBeDisabled();
+  await expect(intro).toBeEmpty({ timeout: 15000 });
+  await play.click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(intro).toBeEmpty();
+});
+
 test("asks sevenths in free practice, and compares a wrong answer", async ({
   page,
 }) => {
