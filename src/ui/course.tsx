@@ -95,29 +95,51 @@ export function CourseNext({
 }
 
 /**
- * What just changed, such as "New: Major 3rd": before an answer, at the start
- * of the instructions; after it, in the result. Both have room for it, so the
- * answers don't move. The result is a live region already, so there it's read
- * as part of it.
+ * Keep both live regions mounted. Before an answer only the course news
+ * is live. With an answer, announce any news as part of the same result.
+ * Clearing the result at Next lets identical answers be announced again.
  */
-export function News({
+export function ResultSlot({
+  correct,
   news,
-  inResult = false,
+  instructions,
+  levelChange = false,
+  children,
 }: {
+  correct: boolean | undefined;
   news: (string | null)[];
-  inResult?: boolean;
+  instructions: ReactNode;
+  levelChange?: boolean;
+  children: ReactNode;
 }) {
-  return news
+  const answered = correct !== undefined;
+  const announcements = news
     .filter((line) => line !== null)
     .map((line) => (
       <Fragment key={line}>
-        {inResult && " "}
-        <span role={inResult ? undefined : "status"} className="announcement">
-          {line}
-        </span>
-        {!inResult && " "}
+        {answered && " "}
+        <span className="announcement">{line}</span>
+        {!answered && " "}
       </Fragment>
     ));
+  return (
+    <div className={levelChange ? "result-slot level-change" : "result-slot"}>
+      <p className="intro">
+        <span role="status" aria-atomic="true">
+          {!answered && announcements}
+        </span>
+        {!answered && instructions}
+      </p>
+      <p
+        role="status"
+        aria-atomic="true"
+        className={!answered ? undefined : correct ? "correct" : "wrong"}
+      >
+        {answered && children}
+        {answered && announcements}
+      </p>
+    </div>
+  );
 }
 
 /**

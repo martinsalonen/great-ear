@@ -70,7 +70,7 @@ import { ROTATIONS, type Rotation } from "../core/quiz";
 import type { NoteEvent } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { audioModule } from "./audioModule";
-import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
 import { ExerciseIcon } from "./ExerciseIcons";
 import { PlayIcon } from "./PlayIcon";
 import { chordShortcutFor } from "./shortcuts";
@@ -405,7 +405,7 @@ export function ChordQuiz() {
     .filter(Boolean)
     .join(" · ");
 
-  // What just changed, for `News`.
+  // What just changed, for `ResultSlot`.
   const news =
     level && step
       ? [
@@ -661,23 +661,16 @@ export function ChordQuiz() {
         )}
       </Course>
 
-      {/* What to do, then how it went, in the same place, so the answers
-          under it don't move at an answer. */}
-      <div className="result-slot">
-        {lastResult ? (
-          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
-            {lastResult.correct
-              ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
-              : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
-            <News news={news} inResult />
-          </p>
-        ) : (
-          <p className="intro">
-            <News news={news} />
-            {!started && "Listen to the chord and name its quality."}
-          </p>
-        )}
-      </div>
+      <ResultSlot
+        correct={lastResult?.correct}
+        news={news}
+        instructions={!started && "Listen to the chord and name its quality."}
+      >
+        {lastResult &&
+          (lastResult.correct
+            ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
+            : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`)}
+      </ResultSlot>
 
       <div className="answers" role="group" aria-label="Answers">
         {settings.chosen.map((quality, index) => {
