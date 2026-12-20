@@ -5,7 +5,7 @@ import {
   type ChordQuestion,
   type ChordSound,
 } from "./chords";
-import type { NoteEvent } from "./schedule";
+import type { KeyNote, KeyStep, NoteEvent } from "./schedule";
 
 /**
  * What the chords exercise plays (#161). Times are in seconds from the
@@ -71,9 +71,53 @@ export function chordEvents(
   return sound === "broken" ? broken(notes, start) : together(notes, start);
 }
 
+/**
+ * One chord in a playback (#23): its quality, its notes lowest first, how
+ * it's played, and when it starts and has finished sounding. The page
+ * says which chord is sounding, and the keyboard lights its keys, from
+ * these.
+ */
+export interface ChordPart {
+  quality: ChordQuality;
+  notes: readonly string[];
+  sound: ChordSound;
+  start: number;
+  end: number;
+}
+
+type Chord = Pick<ChordPart, "quality" | "notes" | "sound">;
+
+/** A quality in the question's root, inversion and octave, played so. */
+function inPlace(
+  question: ChordQuestion,
+  quality: ChordQuality = question.quality,
+  sound: ChordSound = question.sound,
+): Chord {
+  return { quality, notes: questionNotes(question, quality), sound };
+}
+
+/** Chords one after another, with a pause between each. */
+function inTurn(chords: readonly Chord[]): ChordPart[] {
+  const parts: ChordPart[] = [];
+  let start = 0;
+  for (const chord of chords) {
+    const end = endOf(chordEvents(chord.notes, chord.sound, start));
+    parts.push({ ...chord, start, end });
+    start = end + COMPARE_GAP;
+  }
+  return parts;
+}
+
+/** The notes that play the chords. */
+export function eventsOf(parts: readonly ChordPart[]): NoteEvent[] {
+  return parts.flatMap((part) =>
+    chordEvents(part.notes, part.sound, part.start),
+  );
+}
+
 /** The question, as it's played. */
-export function questionEvents(question: ChordQuestion): NoteEvent[] {
-  return chordEvents(questionNotes(question), question.sound);
+export function questionParts(question: ChordQuestion): ChordPart[] {
+  return inTurn([inPlace(question)]);
 }
 
 /**
@@ -81,30 +125,16 @@ export function questionEvents(question: ChordQuestion): NoteEvent[] {
  * sound is tied to its name, as the interval page replies with the note an
  * interval lands on. Short even after a broken question.
  */
-export function rightAnswerEvents(question: ChordQuestion): NoteEvent[] {
-  return chordEvents(questionNotes(question), "together");
+export function rightAnswerParts(question: ChordQuestion): ChordPart[] {
+  return inTurn([inPlace(question, question.quality, "together")]);
 }
 
 /** Another quality in the question's place and sound: tapping an answer. */
-export function qualityEvents(
+export function qualityParts(
   question: ChordQuestion,
   quality: ChordQuality,
-): NoteEvent[] {
-  return chordEvents(questionNotes(question, quality), question.sound);
-}
-
-/**
- * Two chords one after the other, each in the given sound, a pause
- * between, starting at `start`.
- */
-function pair(
-  first: readonly string[],
-  second: readonly string[],
-  sound: ChordSound,
-  start: number,
-): NoteEvent[] {
-  const a = chordEvents(first, sound, start);
-  return [...a, ...chordEvents(second, sound, endOf(a) + COMPARE_GAP)];
+): ChordPart[] {
+  return inTurn([inPlace(question, quality)]);
 }
 
 /**
@@ -113,15 +143,17 @@ function pair(
  * that was together, both again broken, so the note that differs can be
  * picked out. It ends on the chord asked.
  */
-export function comparisonEvents(
+export function comparisonParts(
   question: ChordQuestion,
   chosen: ChordQuality,
-): NoteEvent[] {
-  const mine = questionNotes(question, chosen);
-  const asked = questionNotes(question);
-  const heard = pair(mine, asked, question.sound, 0);
-  if (question.sound === "broken") return heard;
-  return [...heard, ...pair(mine, asked, "broken", endOf(heard) + COMPARE_GAP)];
+): ChordPart[] {
+  const heard = [inPlace(question, chosen), inPlace(question)];
+  if (question.sound === "broken") return inTurn(heard);
+  return inTurn([
+    ...heard,
+    inPlace(question, chosen, "broken"),
+    inPlace(question, question.quality, "broken"),
+  ]);
 }
 
 /**
@@ -129,15 +161,56 @@ export function comparisonEvents(
  * closest to, then the new one, from the question's root, inversion and
  * octave, each broken then together. It isn't a question.
  */
-export function introEvents(
+export function introParts(
   question: ChordQuestion,
   from: ChordQuality,
   added: ChordQuality,
-): NoteEvent[] {
-  return pair(
-    questionNotes(question, from),
-    questionNotes(question, added),
-    "broken",
-    0,
-  );
+): ChordPart[] {
+  return inTurn([
+    inPlace(question, from, "broken"),
+    inPlace(question, added, "broken"),
+  ]);
+}
+
+/**
+ * When the keys change as chords play (#23): each key lights as its note
+ * first sounds and stays lit to the end of its chord, so a broken chord
+ * builds up in the order heard and one played together lights at once.
+ * The keys go dark in the pause between two chords, so a comparison shows
+ * each on its own, and once it's all over, back to whatever the page shows
+ * at rest (null).
+ */
+export function keySteps(parts: readonly ChordPart[]): KeyStep[] {
+  const steps: KeyStep[] = [];
+  parts.forEach((part, index) => {
+    const events = chordEvents(part.notes, part.sound, part.start);
+    const notes: KeyNote[] = [];
+    for (const time of new Set(events.map((e) => e.time))) {
+      const added = events.filter(
+        (e) => e.time === time && !notes.some((n) => n.midi === e.midi),
+      );
+      // A broken chord's notes struck again together light nothing new.
+      if (added.length === 0) continue;
+      notes.push(...added.map(({ note, midi }) => ({ note, midi })));
+      steps.push({ time, notes: [...notes] });
+    }
+    steps.push({
+      time: part.end,
+      notes: index < parts.length - 1 ? [] : null,
+    });
+  });
+  return steps;
+}
+
+/**
+ * The chord sounding at a moment, if any: none in the pause between two
+ * chords or once it's all over. Each change of the keys names its chord
+ * again with it (#23's review), so if Tone.js drops one change, coming
+ * over 0.25 s late, the next puts the keys and the name right together.
+ */
+export function partAt(
+  parts: readonly ChordPart[],
+  time: number,
+): ChordPart | null {
+  return parts.find((part) => part.start <= time && time < part.end) ?? null;
 }

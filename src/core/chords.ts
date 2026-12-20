@@ -156,8 +156,14 @@ export function fitInversions(
   return kept.length ? kept : [0];
 }
 
-/** The inversion a quality is really played in. */
-function playedInversion(quality: ChordQuality, inversion: number): number {
+/**
+ * The inversion a quality is really played in: triads have no 3rd
+ * inversion, and suspended chords none at all.
+ */
+export function playedInversion(
+  quality: ChordQuality,
+  inversion: number,
+): number {
   if (ROOT_POSITION_ONLY.has(quality)) return 0;
   return Math.min(inversion, qualityIntervals(quality).length - 1);
 }
@@ -254,9 +260,26 @@ export function questionNotes(
     question.root,
     question.octave,
     quality,
-    // Triads have no 3rd inversion, and suspended chords none at all.
     playedInversion(quality, question.inversion),
     question.shift,
+  );
+}
+
+/**
+ * Where the keyboard starts after an answer (#23): the lowest note that any
+ * of the qualities has in the question's root, inversion and octave. Given
+ * the question's whole group, every chord heard until the next question,
+ * the one asked, a choice compared and an answer tapped, then fits on it,
+ * even one switched off since, and it doesn't move between them.
+ */
+export function lowestNote(
+  question: ChordQuestion,
+  qualities: readonly ChordQuality[],
+): number {
+  return Math.min(
+    ...[question.quality, ...qualities].flatMap((quality) =>
+      questionNotes(question, quality).map(midiOf),
+    ),
   );
 }
 
@@ -325,6 +348,11 @@ export function displayNote(name: string): string {
     .replace(/bb/g, "𝄫")
     .replace(/#/g, "♯")
     .replace(/b/g, "♭");
+}
+
+/** "E♭4": a note with its octave, as words say which keys are lit (#23). */
+export function displayNoteInOctave(name: string): string {
+  return `${displayNote(name)}${Note.get(name).oct ?? ""}`;
 }
 
 /** "F♯+", "C°7": a chord's symbol from its root. */

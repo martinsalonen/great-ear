@@ -610,11 +610,10 @@ button.tonal:not(:disabled):active {
   white-space: nowrap;
 }
 
-/* The keyboard of the scale-degree (#153) and interval (#22) exercises: a
-   picture of what sounds. A lit key is filled and carries a name, a degree
-   or a note, so it doesn't rely on
-   colour alone. Its height is fixed by its width, so lighting keys never
-   moves anything. */
+/* The keyboard of the scale-degree (#153), interval (#22) and chord (#23)
+   exercises: a picture of what sounds. A lit key is filled and carries a
+   name, a degree or a note, so it doesn't rely on colour alone. Its height
+   is fixed by its width, so lighting keys never moves anything. */
 .keyboard {
   display: block;
   width: 100%;
@@ -2108,6 +2107,36 @@ main .progression-page h2 {
   text-align: center;
 }
 
+/* A chord's line is longer, "Playing: Half-diminished 7th (C3 E♭3 G♭3
+   B♭3), your choice" (#23's review): on a bar narrow for its text, such as
+   a 360 px phone with text at 150 %, it takes three lines, and four on the
+   narrowest. Measured in the bar's own text size, it's kept the room for
+   them, before an answer too, so the keys don't move as it changes. */
+.chord-page .keyboard-room {
+  container-type: inline-size;
+}
+
+@container (width < 16em) {
+  .chord-page .bar-keyboard .now-playing,
+  .chord-page .keyboard-room .now-playing {
+    min-height: 3.9em;
+  }
+}
+
+@container (width < 11.6em) {
+  .chord-page .bar-keyboard .now-playing,
+  .chord-page .keyboard-room .now-playing {
+    min-height: 5.2em;
+  }
+}
+
+/* At rest, under the chords' keyboard: the notes' octaves and the
+   inversion (#23), quieter than what's playing. */
+.now-playing .at-rest {
+  font-weight: 400;
+  color: var(--on-var);
+}
+
 /* What the browser scrolls into view on the page, such as an answer
    reached with Tab, stops above the button bar, not under it (#29,
    barRoom.ts). Not the bar's own buttons: they're always in view, and room
@@ -2117,9 +2146,13 @@ main .progression-page h2 {
 }
 
 /* The keyboard's room before it's shown: as tall as the keyboard and its
-   line in the bar, with the bar's gap below them. */
+   line in the bar, with the bar's gap below them, and the bar's margin
+   above them. Without that margin the bar sat 0.5rem lower after an answer
+   than the room did before it, where nothing above has a margin of its own
+   for the bar's to fold into, as under Chords' line for introductions
+   (#23): wherever the bar rests in the page, its buttons moved. */
 .keyboard-room {
-  margin-bottom: 0.5rem;
+  margin: 0.5rem 0;
 }
 
 .keyboard-shape {
@@ -2146,10 +2179,11 @@ main .progression-page h2 {
 }
 
 /* On a screen too short for it, such as a phone on its side, a bar that
-   the keyboard joins (Intervals, Scale degrees) stays in the page, below
-   the answers, rather than at the bottom of the screen, where it would
-   cover almost all of it (#29). The keyboard is then just above its
-   buttons, as before. Other bars, smaller, stay at the bottom. */
+   the keyboard joins (Intervals, Scale degrees, Chords) stays in the page,
+   below the answers, rather than at the bottom of the screen, where it
+   would cover almost all of it (#29). The keyboard is then just above its
+   buttons, as before. Chord progressions' bar, smaller, stays at the
+   bottom. */
 @media (max-height: 480px) {
   .action-bar.keyboard-bar {
     position: static;
