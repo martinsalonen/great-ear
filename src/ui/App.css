@@ -437,7 +437,7 @@ button.tonal:not(:disabled):active {
 }
 
 .answers .answer:last-child:nth-child(odd) {
-  grid-column: span 2;
+  grid-column: 1 / -1;
 }
 
 @media (min-width: 40rem) {
@@ -2334,4 +2334,58 @@ main .progression-page h2 {
   transform: none;
   font-size: 0.9rem;
   line-height: 1;
+}
+
+/* Four tiles across run out of room for the shortcut first (#77). */
+@container (width < 23rem) {
+  .tiles[data-columns="4"] .answer-label[data-key]::after {
+    content: none;
+  }
+}
+
+/* With large text, even a single word can run under the mark (#77).
+   Give the name the full width and keep room above it for the play icon,
+   shortcut and mark, even before answering. The Roman numerals fit as is. */
+@container (width < 18rem) {
+  .answers:not(.numerals) .answer {
+    justify-content: center;
+    padding: 1.35rem 0.15rem 0.15rem;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .answer-label.before-answer {
+    padding-left: 0;
+  }
+
+  .answer .play-icon {
+    position: absolute;
+    top: 0.25rem;
+    left: 0.3rem;
+  }
+
+  .answer .mark {
+    top: 0.15rem;
+    right: 0.3rem;
+    bottom: auto;
+    transform: none;
+    line-height: 1;
+  }
+
+  .answer-label[data-key]::after {
+    right: 50%;
+    transform: translateX(50%);
+  }
+
+  .tiles[data-columns="3"] .answer-label[data-key]::after {
+    content: none;
+  }
+}
+
+/* Chord names can still be wider than half a row. At most five of them
+   stack, while the fourteen possible intervals stay two across. */
+@container (width < 15rem) {
+  .chord-page .answers {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
