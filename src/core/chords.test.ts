@@ -81,6 +81,11 @@ describe("inversions", () => {
     expect(chordNotes("C", 3, "M", 2)).toEqual(["G3", "C4", "E4"]);
     expect(chordNotes("C", 3, "7", 3)).toEqual(["Bb3", "C4", "E4", "G4"]);
   });
+
+  it("put the added 6th in the bass in third inversion (#71)", () => {
+    expect(chordNotes("C", 3, "6", 3)).toEqual(["A3", "C4", "E4", "G4"]);
+    expect(chordNotes("C", 3, "m6", 3)).toEqual(["A3", "C4", "Eb4", "G4"]);
+  });
 });
 
 describe("placement (#161's review)", () => {
