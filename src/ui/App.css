@@ -1965,6 +1965,10 @@ main .progression-page h2 {
   }
 }
 
+.quiz-page {
+  container-type: inline-size;
+}
+
 /* What to do, then how it went, in one place of a steady height, so the
    answers under it don't move at an answer: room for a result of two
    lines, which is the most an interval's takes. Scale degrees, Chords and
@@ -1981,7 +1985,7 @@ main .progression-page h2 {
   .degree-page .result-slot,
   .chord-page .result-slot,
   .progression-page .result-slot {
-    min-height: 6.1rem;
+    min-height: var(--result-height, 6.1rem);
   }
 }
 
@@ -2020,12 +2024,60 @@ main .progression-page h2 {
   padding-bottom: 0.4rem;
 }
 
-/* Completing an interval level adds news to the result, then the new
-   level and instructions replace it. Fit both in the same four lines. */
-.result-slot.level-change {
-  container-type: inline-size;
+/* With larger text, use the padding for a third interval line and a
+   fourth line in the other exercises. Keep the same room before Play. */
+@container (width < 21rem) {
+  .result-slot p {
+    font-size: 0.95rem;
+    line-height: 1.25;
+  }
+
+  .result-slot :is(.correct, .wrong) {
+    padding: 0.4rem 0.5rem;
+  }
 }
 
+/* With large text the two rows after a mistake can use the space of
+   their written-out numerals. Keep the full sentence for screen readers.
+   Each row takes 3rem plus a 1.25rem label. A single row leaves room for
+   the other, so the answers below stay in place (#62). */
+@container (width < 18rem) {
+  /* Only the two-row layout needs the extra room for longer questions. */
+  .progression-page:has(.slots li:nth-child(5)) .result-slot {
+    --result-height: 8rem;
+  }
+
+  .progression-page .sequences {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .slots-label {
+    line-height: 1.25rem;
+    margin: 0;
+  }
+
+  .slots {
+    margin: 0;
+  }
+
+  .result-slot + .slots {
+    margin: 1.75rem 0;
+  }
+
+  /* The two labelled rows and their margins take 2.75rem more than
+     the single row with its margins. */
+  .progression-page .result-slot:has(.wrong) {
+    min-height: calc(var(--result-height, 6.1rem) - 2.75rem);
+  }
+}
+
+/* Completing an interval level adds news to the result, then the new
+   level and instructions replace it. Fit both in the same four lines. */
 @container (max-width: 24rem) {
   .result-slot.level-change p {
     font-size: 0.85rem;

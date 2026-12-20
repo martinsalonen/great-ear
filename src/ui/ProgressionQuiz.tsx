@@ -433,9 +433,8 @@ export function ProgressionQuiz() {
   const allRight = lastResult?.correct.every(Boolean) ?? false;
   // The result in one line (#168): your progression beside the real one,
   // which the two rows show chord by chord.
-  const progressionText = `${asked.map(numeralLabel).join(" – ")} in ${keyName} (${asked
-    .map(name)
-    .join(", ")})`;
+  const numerals = asked.map(numeralLabel).join(" – ");
+  const chords = `${keyName} (${asked.map(name).join(", ")})`;
   const yoursText = lastResult
     ? [home, ...lastResult.chosen].map(numeralLabel).join(" – ")
     : "";
@@ -680,9 +679,15 @@ export function ProgressionQuiz() {
           )
         }
       >
-        {allRight
-          ? `Correct: ${progressionText}.`
-          : `Not quite: you named ${yoursText}; it was ${progressionText}.`}
+        {allRight ? (
+          `Correct: ${numerals} in ${chords}.`
+        ) : (
+          <>
+            Not quite:{" "}
+            <span className="sequences">{`you named ${yoursText}; it was ${numerals} in `}</span>
+            {chords}.
+          </>
+        )}
       </ResultSlot>
 
       {twoRows && (

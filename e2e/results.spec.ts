@@ -6,6 +6,14 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     page,
   }) => {
     await page.goto("/#/" + exercise);
+    if (exercise === "progressions") {
+      // The comparison is shown in two rows here. Its full text should
+      // still be available in the result's live region.
+      await page.setViewportSize({ width: 360, height: 760 });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "20px";
+      });
+    }
     await find.settingsSummary(page).click();
     await page.getByText("Free", { exact: true }).click();
     await find.settingsSummary(page).click();
@@ -23,6 +31,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       await page.keyboard.press(exercise === "intervals" ? "5" : "1");
       if (exercise === "progressions") await page.keyboard.press("1");
       await expect(find.result(slot)).toBeVisible();
+      if (exercise === "progressions") {
+        expect(await status.ariaSnapshot()).toContain(
+          "Not quite: you named I – I – I; it was I –",
+        );
+      }
       await expect(slot.locator("[role=status] [role=status]")).toHaveCount(0);
       expect(
         await find
