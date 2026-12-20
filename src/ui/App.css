@@ -2202,9 +2202,21 @@ main .progression-page h2 {
   flex: 1;
 }
 
-/* Where three of them don't fit, as with larger text on a narrow phone, the
-   last goes onto a second line rather than off the screen (#26). */
-@container (max-width: 17.5rem) {
+/* Leave the full row for Replay, Compare and Next even with larger text
+   on a phone. Narrow the gaps and padding before wrapping (#61). */
+@container (width <= 19rem) {
+  .controls.action-row {
+    gap: 0.25rem;
+  }
+
+  .action-row button[data-key] {
+    padding-inline: 0.25rem;
+    font-size: 0.9rem;
+  }
+}
+
+/* Still allow wrapping when even the labels won't fit (#26). */
+@container (width < 15rem) {
   .controls.action-row {
     flex-wrap: wrap;
   }
