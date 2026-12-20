@@ -1,0 +1,39 @@
+import { expect, test } from "@playwright/test";
+import * as find from "./find";
+
+for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
+  test(`${exercise} keeps the same result status through answers and Next (#3, #63)`, async ({
+    page,
+  }) => {
+    await page.goto("/#/" + exercise);
+    await find.settingsSummary(page).click();
+    await page.getByText("Free", { exact: true }).click();
+    await find.settingsSummary(page).click();
+    const slot = find.resultSlot(page);
+    const status = slot.locator("p[role=status]");
+    await expect(status).toBeEmpty();
+    const original = await status.elementHandle();
+    await page.getByRole("button", { name: /^Play/ }).click();
+    const first = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button")
+      .first();
+    for (let i = 0; i < 2; i++) {
+      await expect(first).toBeEnabled();
+      await page.keyboard.press(exercise === "intervals" ? "5" : "1");
+      if (exercise === "progressions") await page.keyboard.press("1");
+      await expect(find.result(slot)).toBeVisible();
+      await expect(slot.locator("[role=status] [role=status]")).toHaveCount(0);
+      expect(
+        await find
+          .result(slot)
+          .evaluate((el, before) => el === before, original),
+      ).toBe(true);
+      await page.getByRole("button", { name: /^Next/ }).click();
+      await expect(status).toBeEmpty();
+      expect(
+        await status.evaluate((el, before) => el === before, original),
+      ).toBe(true);
+    }
+  });
+}

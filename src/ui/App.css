@@ -1986,6 +1986,7 @@ main .progression-page h2 {
 }
 
 .result-slot p {
+  grid-area: 1 / 1;
   margin: 0;
 }
 
