@@ -2106,6 +2106,13 @@ main .progression-page h2 {
   }
 }
 
+/* At 320px with 24px text, CI's DejaVu Sans leaves no room around ♭VII. */
+@container (width < 12rem) {
+  .slots:has(li:nth-child(6)) .slot {
+    font-size: 0.875rem;
+  }
+}
+
 /* Completing an interval level adds news to the result, then the new
    level and instructions replace it. Fit both in the same four lines. */
 @container (max-width: 24rem) {
