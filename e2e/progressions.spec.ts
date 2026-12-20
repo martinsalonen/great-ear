@@ -285,6 +285,101 @@ test("fits a 360 px screen with six chords and seven answers", async ({
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+// Measure just the numeral. The button also contains a play icon and,
+// in the first row, a mark. All three have to fit in the same slot.
+function slotProblems(buttons: Element[]) {
+  const overlaps = (a: DOMRect, b: DOMRect) =>
+    a.left < b.right &&
+    a.right > b.left &&
+    a.top < b.bottom &&
+    a.bottom > b.top;
+
+  const problems: string[] = [];
+  for (const button of buttons) {
+    const text = [...button.childNodes].find(
+      (node) => node.nodeType === Node.TEXT_NODE,
+    )!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const word = range.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const icon = button.querySelector(".play-icon")!.getBoundingClientRect();
+    const mark = button.querySelector(".mark")?.getBoundingClientRect();
+
+    // The slot has the same border on all sides.
+    const border = button.clientLeft;
+    if (
+      word.left < box.left + border ||
+      word.right > box.right - border ||
+      word.top < box.top + border ||
+      word.bottom > box.bottom - border
+    ) {
+      problems.push(`${text.textContent} crosses the border`);
+    }
+    if (overlaps(word, icon) || (mark && overlaps(word, mark))) {
+      problems.push(`${text.textContent} overlaps an icon`);
+    }
+    if (mark && overlaps(icon, mark)) {
+      problems.push(`${text.textContent} mark overlaps play icon`);
+    }
+  }
+  return problems;
+}
+
+test.describe("six-chord minor progressions on a phone (#78)", () => {
+  test.use({ isMobile: true, hasTouch: true });
+
+  for (const [width, standard] of [
+    [320, 24],
+    [360, 24],
+    [320, 20],
+  ] as const) {
+    test(`both rows fit at ${width}px with ${standard}px text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 760 });
+      await page.goto("/progressions");
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard } });
+      await expect(page.locator("html")).toHaveCSS(
+        "font-size",
+        standard + "px",
+      );
+
+      await openSettings(page);
+      for (const name of ["Free", "Minor", "6 chords"]) {
+        await page.getByRole("radio", { name, exact: true }).check();
+      }
+      await find.settingsSummary(page).click();
+      await playQuestion(page);
+
+      // Five flat sevenths can't all be right. The seeded question also
+      // puts the widest numeral in the second row.
+      const mine = page.getByRole("list", { name: "Your answer" });
+      const asked = page.getByRole("list", { name: "The progression" });
+      const positions = () =>
+        slots(page).evaluateAll((items) =>
+          items.map((item) => {
+            const { x, y, width, height } = item.getBoundingClientRect();
+            return [x, y + scrollY, width, height];
+          }),
+        );
+      const before = await positions();
+      expect(before).toHaveLength(6);
+      for (let i = 0; i < 5; i++) await page.keyboard.press("7");
+      await expect(find.wrongResult(page)).toBeVisible();
+      await expect(mine.locator(".mark")).toHaveCount(5);
+      for (const row of [mine, asked]) {
+        await expect(row).toContainText("♭VII");
+        await expect(row.locator(".play-icon")).toHaveCount(6);
+        const buttons = row.getByRole("button");
+        expect.soft(await buttons.evaluateAll(slotProblems)).toEqual([]);
+      }
+      expect(await positions()).toEqual(before);
+    });
+  }
+});
+
 test("practises minor keys, with their own chords and stats", async ({
   page,
 }) => {
