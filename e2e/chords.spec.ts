@@ -70,6 +70,31 @@ test("a first visit opens the course at Triads step 1, broken", async ({
   expect(errors).toEqual([]);
 });
 
+test("retries the introduction after a failed first piano load (#64)", async ({
+  page,
+}) => {
+  await page.route("**/*.mp3", (route) => route.abort());
+  await page.goto("/chords");
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  const intro = find.nowPlaying(page).and(page.getByRole("status"));
+  await play.click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(intro).toBeEmpty();
+  await expect(answers(page).first()).toBeDisabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+
+  await page.unroute("**/*.mp3");
+  await play.click();
+  await expect(intro).toHaveText("Major, then Minor: the 3rd falls a semitone");
+  await expect(answers(page).first()).toBeDisabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(intro).toBeEmpty({ timeout: 15000 });
+  await play.click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(intro).toBeEmpty();
+});
+
 test("asks sevenths in free practice, and compares a wrong answer", async ({
   page,
 }) => {
@@ -436,8 +461,10 @@ test.describe("the keyboard (#23)", () => {
     const notes = await resultNotes(page);
     expect(notes).toHaveLength(4);
     await expect.poll(() => litNames(page)).toEqual([...notes].sort());
-    const words = page.getByText(/^On the piano: /);
+    const result = find.result(page);
+    const words = result.getByText(/^On the piano: /);
     await expect(words).toHaveText(/, 3rd inversion\.$/);
+    expect(await result.ariaSnapshot()).toContain(await words.innerText());
     const played = /^On the piano: (.+), /
       .exec(await words.innerText())?.[1]
       ?.split(" ")
@@ -681,6 +708,7 @@ test.describe("the keyboard (#23)", () => {
     await expect(playing(page)).toHaveText(
       /^Playing: Half-diminished 7th .*, your choice$/,
     );
+    await expect(find.keyboard(page)).toBeInViewport({ ratio: 1 });
     // Room for three lines is kept for it, and it fits in the room, in
     // whatever font: with the tests' DejaVu Sans on Linux it takes all three.
     const { lines, fits } = await playing(page).evaluate((text) => {

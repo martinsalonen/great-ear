@@ -81,7 +81,7 @@ import { keyEvent, spellKey } from "../core/keys";
 import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
-import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
 import { ExerciseIcon } from "./ExerciseIcons";
 import { DegreeTiles } from "./DegreeTiles";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
@@ -615,7 +615,7 @@ export function DegreeQuiz() {
   const askedRows = settings.degrees.map(statDegree);
   const result = lastResult ? { asked, chosen: lastResult.chosen } : null;
 
-  // What just changed, for `News`.
+  // What just changed, for `ResultSlot`.
   const news =
     level && step
       ? [
@@ -903,24 +903,19 @@ export function DegreeQuiz() {
         )}
       </Course>
 
-      {/* What to do, then how it went, in the same place, so the answers
-          and the keyboard under it don't move at an answer. */}
-      <div className="result-slot">
-        {lastResult ? (
-          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
-            {lastResult.correct
-              ? `Correct: ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). ${path}`
-              : `Not quite: it was ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). You chose ${degreeLabel(lastResult.chosen)}. ${path}`}
-            <News news={news} inResult />
-          </p>
-        ) : (
-          <p className="intro">
-            <News news={news} />
-            {!started &&
-              "The chords set up a home note called do. Listen to the single note, then choose its place in the scale."}
-          </p>
-        )}
-      </div>
+      <ResultSlot
+        correct={lastResult?.correct}
+        news={news}
+        instructions={
+          !started &&
+          "The chords set up a home note called do. Listen to the single note, then choose its place in the scale."
+        }
+      >
+        {lastResult &&
+          (lastResult.correct
+            ? `Correct: ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). ${path}`
+            : `Not quite: it was ${degreeLabel(asked)} (${noteName(question.note)} in ${keyName}). You chose ${degreeLabel(lastResult.chosen)}. ${path}`)}
+      </ResultSlot>
 
       <DegreeTiles
         degrees={settings.degrees}

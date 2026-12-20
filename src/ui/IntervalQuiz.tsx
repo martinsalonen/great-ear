@@ -83,7 +83,7 @@ import {
 import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
-import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
 import { ExerciseIcon } from "./ExerciseIcons";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
 import { useScrollRoomForBar } from "./barRoom";
@@ -891,7 +891,7 @@ export function IntervalQuiz() {
     return shownNote?.note ?? spellKey(midi, rootScale);
   }
 
-  // What just changed, for `News`.
+  // What just changed, for `ResultSlot`.
   const news = [
     newRoot,
     quiz.enteredLevel && arrivalText(quiz.enteredLevel, quiz),
@@ -1066,30 +1066,19 @@ export function IntervalQuiz() {
         <CourseNext {...nextUp(scale, track, progress)} />
       </Course>
 
-      {/* What to do, then how it went, in the same place, so the answers
-          under it don't move at an answer. */}
-      <div
-        className={
-          quiz.reached === "complete" || quiz.enteredLevel
-            ? "result-slot level-change"
-            : "result-slot"
+      <ResultSlot
+        correct={lastResult?.correct}
+        news={news}
+        levelChange={quiz.reached === "complete" || !!quiz.enteredLevel}
+        instructions={
+          followed !== instructions(mode, sound) && instructions(mode, sound)
         }
       >
-        {lastResult ? (
-          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
-            {lastResult.correct
-              ? `Correct: ${asked} (${notes})`
-              : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`}
-            <News news={news} inResult />
-          </p>
-        ) : (
-          <p className="intro">
-            <News news={news} />
-            {followed !== instructions(mode, sound) &&
-              instructions(mode, sound)}
-          </p>
-        )}
-      </div>
+        {lastResult &&
+          (lastResult.correct
+            ? `Correct: ${asked} (${notes})`
+            : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`)}
+      </ResultSlot>
 
       <div className="answers" role="group" aria-label="Answers">
         {asking.map(({ name, label }) => {

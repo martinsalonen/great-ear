@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeGroups, parseChanges, type Changes } from "./changes";
+import { changeGroups, parseChanges, type Changes } from "./changesData";
 
 const list: Changes = {
   unreleased: [

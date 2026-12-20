@@ -68,7 +68,7 @@ import { accuracy } from "../core/stats";
 import { answerColumns } from "./answerLayout";
 import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
-import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
 import { ExerciseIcon } from "./ExerciseIcons";
 import { PlayIcon } from "./PlayIcon";
 import { progressionShortcutFor } from "./shortcuts";
@@ -433,9 +433,8 @@ export function ProgressionQuiz() {
   const allRight = lastResult?.correct.every(Boolean) ?? false;
   // The result in one line (#168): your progression beside the real one,
   // which the two rows show chord by chord.
-  const progressionText = `${asked.map(numeralLabel).join(" – ")} in ${keyName} (${asked
-    .map(name)
-    .join(", ")})`;
+  const numerals = asked.map(numeralLabel).join(" – ");
+  const chords = `${keyName} (${asked.map(name).join(", ")})`;
   const yoursText = lastResult
     ? [home, ...lastResult.chosen].map(numeralLabel).join(" – ")
     : "";
@@ -458,7 +457,7 @@ export function ProgressionQuiz() {
         : `new key every ${settings.keyRotation}`,
   ].join(" · ");
 
-  // What just changed, for `News`.
+  // What just changed, for `ResultSlot`.
   const news =
     level && step
       ? [
@@ -668,28 +667,28 @@ export function ProgressionQuiz() {
         )}
       </Course>
 
-      {/* What to do, then how it went, in the same place, so the chords
-          under it don't move at an answer. */}
-      <div className="result-slot">
-        {lastResult ? (
-          <p role="status" className={allRight ? "correct" : "wrong"}>
-            {allRight
-              ? `Correct: ${progressionText}.`
-              : `Not quite: you named ${yoursText}; it was ${progressionText}.`}
-            <News news={resultNews} inResult />
-          </p>
+      <ResultSlot
+        correct={lastResult ? allRight : undefined}
+        news={lastResult ? resultNews : news}
+        instructions={
+          !started && (
+            <span>
+              Listen to the progression and name each chord after the first,{" "}
+              {numeralLabel(home)}.
+            </span>
+          )
+        }
+      >
+        {allRight ? (
+          `Correct: ${numerals} in ${chords}.`
         ) : (
-          <p className="intro">
-            <News news={news} />
-            {!started && (
-              <span>
-                Listen to the progression and name each chord after the first,{" "}
-                {numeralLabel(home)}.
-              </span>
-            )}
-          </p>
+          <>
+            Not quite:{" "}
+            <span className="sequences">{`you named ${yoursText}; it was ${numerals} in `}</span>
+            {chords}.
+          </>
         )}
-      </div>
+      </ResultSlot>
 
       {twoRows && (
         <p className="slots-label" aria-hidden="true">

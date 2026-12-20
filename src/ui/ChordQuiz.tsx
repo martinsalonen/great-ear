@@ -82,7 +82,7 @@ import { accuracy } from "../core/stats";
 import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
 import { useScrollRoomForBar } from "./barRoom";
-import { Course, CourseBar, CourseNext, News, Segmented } from "./course";
+import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
 import { ExerciseIcon } from "./ExerciseIcons";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
 import { PlayIcon } from "./PlayIcon";
@@ -296,8 +296,8 @@ export function ChordQuiz() {
   }, []);
 
   /**
-   * Plays the chords. `markHeard` lets the answers in; `say` is what the
-   * line under the answers says meanwhile, for an introduction. `reveal`
+   * Only a question unlocks the answers. An introduction counts as heard
+   * once the piano starts, so a failed load can be retried (#64). `reveal`
    * says whether the keyboard may light the keys and the line under it
    * name each chord: only once the question is answered (#23). The caller
    * says so, as it knows: `answer` and `next` change the quiz just before
@@ -305,7 +305,13 @@ export function ChordQuiz() {
    */
   async function play(
     parts: readonly ChordPart[],
-    { markHeard = true, say = "", reveal = false } = {},
+    {
+      intro,
+      reveal = false,
+    }: {
+      intro?: { quality: ChordQuality; text: string };
+      reveal?: boolean;
+    } = {},
   ) {
     // An earlier playback's timers mustn't change this one while it loads.
     clearTimers(timers);
@@ -339,14 +345,17 @@ export function ChordQuiz() {
     setSounding(null);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
-    setIntroText(say);
+    setIntroText("");
     try {
       const { loadPiano } = await audioModule();
       const piano = await loadPiano();
       if (left.current.signal.aborted) return;
       piano.play(events, cues);
       setStatus("ready");
-      if (markHeard) {
+      if (intro) {
+        setIntroHeard(intro.quality);
+        setIntroText(intro.text);
+      } else {
         setHeard(true);
         setStarted(true);
       }
@@ -373,7 +382,6 @@ export function ChordQuiz() {
   function playQuestion() {
     const waiting = quiz.introduced;
     if (waiting && level && !heard && !lastResult && introHeard !== waiting) {
-      setIntroHeard(waiting);
       introduce(quiz, waiting);
       return;
     }
@@ -407,8 +415,10 @@ export function ChordQuiz() {
     const from = INTRODUCED_AFTER[added];
     if (!from) return;
     void play(introParts(state.question, from, added), {
-      markHeard: false,
-      say: `${QUALITY_INFO[from].label}, then ${QUALITY_INFO[added].label}: ${differenceText(from, added)}`,
+      intro: {
+        quality: added,
+        text: `${QUALITY_INFO[from].label}, then ${QUALITY_INFO[added].label}: ${differenceText(from, added)}`,
+      },
     });
   }
 
@@ -417,7 +427,6 @@ export function ChordQuiz() {
     setQuiz(state);
     setHeard(false);
     if (state.introduced !== null && currentChordLevel(state)) {
-      setIntroHeard(state.introduced);
       introduce(state, state.introduced);
       return;
     }
@@ -517,7 +526,7 @@ export function ChordQuiz() {
     .filter(Boolean)
     .join(" · ");
 
-  // What just changed, for `News`.
+  // What just changed, for `ResultSlot`.
   const news =
     level && step
       ? [
@@ -773,26 +782,22 @@ export function ChordQuiz() {
         )}
       </Course>
 
-      {/* What to do, then how it went, in the same place, so the answers
-          under it don't move at an answer. */}
-      <div className="result-slot">
-        {lastResult ? (
-          <p role="status" className={lastResult.correct ? "correct" : "wrong"}>
+      <ResultSlot
+        correct={lastResult?.correct}
+        news={news}
+        instructions={!started && "Listen to the chord and name its quality."}
+      >
+        {lastResult && (
+          <>
             {lastResult.correct
               ? `Correct: ${QUALITY_INFO[asked].label}, ${symbol} (${notes}).`
               : `Not quite: it was ${QUALITY_INFO[asked].label}, ${symbol} (${notes}). You chose ${QUALITY_INFO[lastResult.chosen].label}.`}
             {/* What the line under the keyboard shows at rest (#23), said
                 with the result, as it's announced as the answer is given. */}{" "}
             <span className="visually-hidden">{keysText}</span>
-            <News news={news} inResult />
-          </p>
-        ) : (
-          <p className="intro">
-            <News news={news} />
-            {!started && "Listen to the chord and name its quality."}
-          </p>
+          </>
         )}
-      </div>
+      </ResultSlot>
 
       <div className="answers" role="group" aria-label="Answers">
         {settings.chosen.map((quality, index) => {
