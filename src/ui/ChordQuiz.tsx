@@ -486,6 +486,12 @@ export function ChordQuiz() {
     ...settings.chosen.map((q) => qualityIntervals(q).length),
   );
   const rootedOnly = settings.group === "sus";
+  const inversionNotes =
+    sizes === 3
+      ? "3rd or 5th"
+      : settings.group === "sixths"
+        ? "3rd, 5th or 6th"
+        : "3rd, 5th or 7th";
   const askedNotes = questionNotes(question);
   const notes = notesText(askedNotes);
   const symbol = chordSymbol(question.root, asked);
@@ -669,7 +675,7 @@ export function ChordQuiz() {
           <p className="segmented-hint">
             {rootedOnly
               ? "Suspended chords are always played in root position, with their root lowest: turned over, one is the other from another root."
-              : "Root position: the chord's root is the lowest note. An inversion puts its 3rd, 5th or 7th lowest instead: the same chord, a different sound."}
+              : `In root position, the root is the lowest note. An inversion puts the ${inversionNotes} lowest instead. It's the same chord with a different sound.`}
           </p>
         </fieldset>
 

@@ -116,8 +116,8 @@ export type ChordSound = (typeof CHORD_SOUNDS)[number];
 
 /**
  * The inversions a chord can be played in: 0 is root position, 1 the 3rd
- * in the bass, 2 the 5th, 3 the 7th (four-note chords only). The page lets
- * you choose any of them, at least one.
+ * in the bass, 2 the 5th, 3 the 6th or 7th (four-note chords only).
+ * The page lets you choose any of them, at least one.
  */
 export const INVERSIONS = [0, 1, 2, 3] as const;
 
@@ -194,8 +194,7 @@ export function chordNotes(
     if (!note) throw new RangeError(`can't spell ${quality} on ${base}`);
     return note;
   });
-  // An inversion moves the lowest notes up an octave: the 3rd, 5th or 7th
-  // is then in the bass.
+  // Each turn moves the lowest note up an octave.
   const turns = Math.min(Math.max(0, inversion), notes.length - 1);
   return [
     ...notes.slice(turns),

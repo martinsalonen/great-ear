@@ -141,6 +141,25 @@ test("fits a 360 px screen with five answers", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
+test("the Inversions hint names the possible bass notes for each group (#71)", async ({
+  page,
+}) => {
+  await page.goto("/chords");
+  await openSettings(page);
+  const more = page.getByRole("combobox", { name: "More chords" });
+  const hint = page
+    .getByRole("group", { name: "Inversions" })
+    .getByRole("paragraph");
+  await more.selectOption("sixths");
+  await expect(hint).toContainText("3rd, 5th or 6th");
+  await more.selectOption("more7");
+  await expect(hint).toContainText("3rd, 5th or 7th");
+  await page.getByRole("radio", { name: "Triads" }).check();
+  await expect(hint).toContainText("3rd or 5th");
+  await page.getByRole("radio", { name: "Sevenths" }).check();
+  await expect(hint).toContainText("3rd, 5th or 7th");
+});
+
 test("asks the groups behind More, and the inversions chosen", async ({
   page,
 }) => {
