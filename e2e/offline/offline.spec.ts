@@ -184,6 +184,17 @@ async function openWithUpdate(
   site: Site,
   workerEdits: Site["workerEdits"] = [],
 ) {
+  // A page opened earlier installs the first version. Opening another
+  // while it takes over can leave that one without a worker
+  // (clients.claim() misses a page still loading), so wait until the
+  // first is in charge.
+  if (page.url() !== "about:blank") {
+    await page.waitForFunction(
+      () => navigator.serviceWorker.controller?.state === "activated",
+      null,
+      { timeout: 15000 },
+    );
+  }
   await page.goto("/");
   await expect(
     page.getByRole("link", { name: "Ready to use offline" }),
