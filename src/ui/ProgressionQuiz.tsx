@@ -92,6 +92,7 @@ type PianoStatus = "idle" | "loading" | "ready" | "error";
 
 /** The slot rows: your answer, and after a wrong one the progression's. */
 type Row = "mine" | "asked";
+type Heard = "intro" | "question";
 
 const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
   { value: "free", label: "Free" },
@@ -188,7 +189,8 @@ export function ProgressionQuiz() {
   );
   useEffect(() => save(toSavedProgressions(quiz), PROGRESSIONS_KEY), [quiz]);
   const [confirmingReset, setConfirmingReset] = useState(false);
-  const [heard, setHeard] = useState(false);
+  const [heard, setHeard] = useState<Heard | null>(null);
+  const canAnswer = heard === "question";
   // What to do is shown until the first question is heard.
   const [started, setStarted] = useState(false);
   // How to listen, and to take a chord back, until the first is answered.
@@ -228,14 +230,16 @@ export function ProgressionQuiz() {
 
   /**
    * Plays a playback, outlining each chord's slot as it sounds and saying
-   * what's heard where the playback names it; `markHeard` lets the
-   * answers in. `tapped` is the answer it plays, if it plays one.
+   * what's heard where the playback names it. Only the question lets
+   * the answers in. `tapped` is the answer it plays, if it plays one.
    */
   async function play(
     playback: Playback,
-    markHeard = true,
-    row: Row = "mine",
-    tapped: Numeral | null = null,
+    {
+      markHeard,
+      row = "mine",
+      tapped,
+    }: { markHeard?: Heard; row?: Row; tapped?: Numeral } = {},
   ) {
     setSoundRow(row);
     if (status !== "ready") setStatus("loading");
@@ -252,7 +256,7 @@ export function ProgressionQuiz() {
         time: chord.start,
         run: () => {
           setSounding(chord.slot);
-          setSoundAnswer(tapped);
+          setSoundAnswer(tapped ?? null);
           if (chord.label !== null) setPlayingText(chord.label);
         },
       })),
@@ -271,10 +275,9 @@ export function ProgressionQuiz() {
       if (left.current.signal.aborted) return;
       piano.play(playback.events, cues);
       setStatus("ready");
-      if (markHeard) {
-        setHeard(true);
-        setStarted(true);
-      }
+      // A failed introduction must still be waiting on the next Play.
+      if (markHeard) setHeard(markHeard);
+      if (markHeard === "question") setStarted(true);
       if (endTimer.current !== null) window.clearTimeout(endTimer.current);
       endTimer.current = window.setTimeout(() => setBusy(false), end * 1000);
     } catch {
@@ -287,7 +290,7 @@ export function ProgressionQuiz() {
 
   /** After an answer: one of the answers' chords, in the question's key. */
   function hearNumeral(numeral: Numeral) {
-    void play(numeralPlayback(question, numeral), true, "mine", numeral);
+    void play(numeralPlayback(question, numeral), { tapped: numeral });
   }
 
   const level = currentProgressionLevel(quiz);
@@ -304,20 +307,9 @@ export function ProgressionQuiz() {
   const lit = (row: Row, slot: number) =>
     sounding === slot && (row === soundRow || !twoRows) ? "sounding" : null;
 
-  // The introduction waiting before the course's first question: Play
-  // plays it first, then the question.
-  const [introHeard, setIntroHeard] = useState<number | null>(null);
-
   function playQuestion() {
     const waiting = quiz.introduced;
-    if (
-      waiting !== null &&
-      quiz.progressive &&
-      !heard &&
-      !lastResult &&
-      introHeard !== waiting
-    ) {
-      setIntroHeard(waiting);
+    if (waiting !== null && quiz.progressive && heard === null && !lastResult) {
       introduce(quiz, waiting);
       return;
     }
@@ -329,8 +321,7 @@ export function ProgressionQuiz() {
         // After an answer, at the speed it was heard at.
         lastResult?.speed ?? speedOf(quiz),
       ),
-      true,
-      "asked",
+      { markHeard: "question", row: "asked" },
     );
   }
 
@@ -339,7 +330,9 @@ export function ProgressionQuiz() {
     const intro = introductionAt(state.settings.mode, at);
     if (!intro) return;
     // Introductions slow, so each chord can be heard (#170).
-    void play(phrasesPlayback(state.question, intro.phrases, "slow"), false);
+    void play(phrasesPlayback(state.question, intro.phrases, "slow"), {
+      markHeard: "intro",
+    });
   }
 
   function enter(numeral: Numeral) {
@@ -356,17 +349,18 @@ export function ProgressionQuiz() {
     const state = nextProgressionQuestion(quiz);
     setAnsweredOne(true);
     setQuiz(state);
-    setHeard(false);
+    setHeard(null);
     if (state.introduced !== null && state.progressive) {
-      setIntroHeard(state.introduced);
       introduce(state, state.introduced);
       return;
     }
-    void play(questionPlayback(state.question, undefined, speedOf(state)));
+    void play(questionPlayback(state.question, undefined, speedOf(state)), {
+      markHeard: "question",
+    });
   }
 
   function update(state: ProgressionQuizState) {
-    if (state.question !== quiz.question) setHeard(false);
+    if (state.question !== quiz.question) setHeard(null);
     setQuiz(state);
   }
 
@@ -389,7 +383,7 @@ export function ProgressionQuiz() {
     switch (shortcut.kind) {
       case "answer": {
         const numeral = chosen[shortcut.index];
-        if (!heard || numeral === undefined) return;
+        if (!canAnswer || numeral === undefined) return;
         if (lastResult) hearNumeral(numeral);
         else enter(numeral);
         break;
@@ -712,9 +706,7 @@ export function ProgressionQuiz() {
                 <button
                   type="button"
                   className={className}
-                  onClick={() =>
-                    void play(slotPlayback(question, 0), heard || !!lastResult)
-                  }
+                  onClick={() => void play(slotPlayback(question, 0))}
                   aria-label={`Chord 1: ${numeralName(numeral)}, given. Play`}
                 >
                   <PlayIcon />
@@ -817,7 +809,7 @@ export function ProgressionQuiz() {
                     type="button"
                     className={className}
                     onClick={() =>
-                      void play(slotPlayback(question, slot), true, "asked")
+                      void play(slotPlayback(question, slot), { row: "asked" })
                     }
                     aria-label={`Chord ${slot + 1} of the progression: ${numeralName(numeral)}. Play it`}
                   >
@@ -851,7 +843,7 @@ export function ProgressionQuiz() {
             type="button"
             className={soundAnswer === numeral ? "answer sounding" : "answer"}
             onClick={() => (lastResult ? hearNumeral(numeral) : enter(numeral))}
-            disabled={!heard}
+            disabled={!canAnswer}
             aria-label={numeralName(numeral)}
             aria-keyshortcuts={String(index + 1)}
           >
@@ -899,12 +891,12 @@ export function ProgressionQuiz() {
         <div className="controls action-row">
           <button
             type="button"
-            className={heard ? "tonal" : "filled"}
+            className={canAnswer ? "tonal" : "filled"}
             onClick={playQuestion}
             data-key="A"
             aria-keyshortcuts="A"
           >
-            {heard ? "Replay" : "Play"}
+            {canAnswer ? "Replay" : "Play"}
           </button>
           {lastResult && !allRight && (
             <button
