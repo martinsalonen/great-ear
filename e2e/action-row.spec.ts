@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import * as find from "./find";
+
+test.describe("touch controls (#61)", () => {
+  test.use({ hasTouch: true });
+  for (const exercise of ["intervals", "degrees", "chords"]) {
+    for (const [width, height, size] of [
+      [360, 640, 16],
+      [360, 760, 20],
+      [390, 844, 20],
+    ] as const) {
+      test(`${exercise} keeps Replay and answers still at ${width}×${height}, ${size}px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        await page.goto(`/${exercise}`);
+        await page.evaluate(
+          (size) => (document.documentElement.style.fontSize = size + "px"),
+          size,
+        );
+        await find.settingsSummary(page).click();
+        await page.getByText("Free", { exact: true }).click();
+        await find.settingsSummary(page).click();
+        await page.getByRole("button", { name: /^Play/ }).click();
+        const answers = page.getByRole("group", { name: "Answers" });
+        const replay = page.getByRole("button", { name: /^Replay/ });
+        await expect(replay).toBeVisible();
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const positions = async () => [
+          (await answers.boundingBox())?.y,
+          (await replay.boundingBox())?.y,
+        ];
+        const before = await positions();
+        // Keyboard shortcuts avoid scrolling an answer into view.
+        for (let tries = 0; ; tries++) {
+          expect(tries).toBeLessThan(30);
+          await page.keyboard.press(exercise === "intervals" ? "5" : "1");
+          await expect(find.result(page)).toBeVisible();
+          expect(await positions()).toEqual(before);
+          const wrong = await find.wrongResult(page).isVisible();
+          await page.keyboard.press("Space");
+          await expect(find.result(page)).toBeHidden();
+          await expect(replay).toBeVisible();
+          expect(await positions()).toEqual(before);
+          if (wrong) break;
+        }
+      });
+    }
+  }
+});
