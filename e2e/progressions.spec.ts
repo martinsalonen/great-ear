@@ -75,11 +75,79 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   expect(errors).toEqual([]);
 });
 
+test("retries the introduction after a failed first piano load (#70)", async ({
+  page,
+}) => {
+  await page.route("**/*.mp3", (route) => route.abort());
+  await page.goto("/progressions");
+  const play = page.getByRole("button", { name: "Play", exact: true });
+  await play.click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(answers(page).first()).toBeDisabled();
+
+  await page.unroute("**/*.mp3");
+  await play.click();
+  await expect(find.nowPlaying(page)).toHaveText("I");
+  await expect(answers(page).first()).toBeDisabled();
+  await expect(find.nowPlaying(page)).toHaveText("", { timeout: 15000 });
+  await expect(answers(page).first()).toBeDisabled();
+  await playQuestion(page);
+});
+
+test("retries a new step's introduction if playback fails on Next (#70)", async ({
+  page,
+}) => {
+  // One right answer away from step 2, on the last drill of step 1.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "great-ear:progressions",
+      JSON.stringify({
+        version: 2,
+        progressive: true,
+        settings: { chords: { major: ["I", "IV", "V"] }, length: 4 },
+        progress: {
+          major: {
+            step: 1,
+            drill: 2,
+            points: 21,
+            newest: { I: 5, IV: 5, V: 5 },
+          },
+        },
+      }),
+    );
+  });
+  await page.goto("/progressions");
+  await playQuestion(page);
+  // The seeded question is I – V – V – I.
+  for (const key of ["3", "3", "1"]) await page.keyboard.press(key);
+  await expect(find.result(page)).toContainText("Correct:");
+
+  // The samples are already loaded. Fail once when the first note starts.
+  await page.evaluate(() => {
+    const source = AudioBufferSourceNode.prototype;
+    const start = source.start;
+    source.start = () => {
+      source.start = start;
+      throw new Error("Playback failed");
+    };
+  });
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(answers(page).first()).toBeDisabled();
+
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(find.nowPlaying(page)).toHaveText("ii", { timeout: 10000 });
+  await expect(answers(page).first()).toBeDisabled();
+  await playQuestion(page);
+});
+
 test("fills the slots in turn, takes one back, and marks each chord", async ({
   page,
 }) => {
   await page.goto("/#/progressions");
   await page.getByRole("button", { name: "Play", exact: true }).click();
+  // The line is also empty while the piano loads.
+  await expect(find.nowPlaying(page)).toHaveText("I");
   await expect(find.nowPlaying(page)).toHaveText("", {
     timeout: 15000,
   });
