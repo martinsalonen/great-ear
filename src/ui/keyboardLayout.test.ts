@@ -40,9 +40,7 @@ describe("keysFrom", () => {
     const largest = Math.max(
       ...ALL_INTERVALS.map(({ name }) => Interval.semitones(name) ?? NaN),
     );
-    // A major 9th, the first compound interval planned (#4), and more
-    // than any interval asked today.
-    expect(largest).toBeLessThanOrEqual(14);
+    expect(largest).toBe(14);
     // Roots from C2 to B4 (OCTAVES), and every note up to 14 semitones.
     for (let root = 36; root <= 71; root++) {
       const notes = Array.from({ length: 15 }, (_, i) => root + i);

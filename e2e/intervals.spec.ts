@@ -1832,6 +1832,129 @@ test("practises only the chosen intervals, and remembers them", async ({
   expect(errors).toEqual([]);
 });
 
+test("adds 9ths to free melodic practice and fits all 14 answers at 360 px (#4)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/intervals");
+  await find.settingsSummary(page).click();
+  await page
+    .getByRole("combobox", { name: "More scales" })
+    .selectOption("chromatic");
+  const ninths = page.getByRole("group", { name: "9ths" });
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  await expect(answers).toHaveCount(12);
+  await ninths.getByRole("checkbox", { name: "Minor 9th" }).check();
+  await ninths.getByRole("checkbox", { name: "Major 9th" }).check();
+  await expect(answers).toHaveCount(14);
+  await expect(answers.nth(12)).toHaveText("Minor 9th");
+  await expect(answers.nth(13)).toHaveText("Major 9th");
+  await page.getByRole("checkbox", { name: "Minor 2nd" }).uncheck();
+  await expect(answers).toHaveCount(13);
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(answers).toHaveCount(14);
+  await expect(find.settingsSummary(page)).toContainText("Chromatic + m9 + M9");
+  await page.reload();
+  await expect(answers).toHaveCount(14);
+  await expect(ninths.getByRole("checkbox").first()).toBeChecked();
+  const fit = () =>
+    answers.evaluateAll(
+      (buttons) =>
+        document.documentElement.scrollWidth <= window.innerWidth &&
+        buttons.every((button) => {
+          const box = button.getBoundingClientRect();
+          return (
+            box.left >= 0 &&
+            box.right <= window.innerWidth &&
+            button.scrollWidth <= button.clientWidth
+          );
+        }),
+    );
+  expect(await fit()).toBe(true);
+  await find.settingsSummary(page).click();
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await answers.last().click();
+  await expect(find.result(page)).toBeVisible();
+  expect(await fit()).toBe(true);
+});
+
+test("leaves 9ths out of harmonic practice and the course (#4)", async ({
+  page,
+}) => {
+  await page.goto("/intervals");
+  const chip = page.getByRole("checkbox", { name: "Major 9th" });
+  const answer = page.getByRole("button", { name: "Major 9th" });
+  await chip.check();
+  await expect(answer).toBeVisible();
+  await page.getByRole("radio", { name: /Harmonic/ }).check();
+  await expect(chip).toHaveCount(0);
+  await expect(answer).toHaveCount(0);
+  await page.getByRole("radio", { name: /Melodic/ }).check();
+  await chip.check();
+  await page.getByRole("button", { name: "Resume course" }).click();
+  await expect(chip).toHaveCount(0);
+  await expect(answer).toHaveCount(0);
+  await expect(find.stepLine(page)).toContainText("Step 1 of 6");
+});
+
+test("distinguishes a major 9th from a major 2nd in feedback and Compare (#4)", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.99;
+    localStorage.setItem(
+      "great-ear:intervals",
+      JSON.stringify({
+        version: 1,
+        settings: { key: { root: "C", octave: 4 }, intervals: ["2M", "9M"] },
+      }),
+    );
+  });
+  await page.goto("/intervals");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Major 2nd" }).click();
+  await expect(find.result(page)).toHaveText(
+    "Not quite: it was Major 9th (C4 ↑ D5). You chose Major 2nd.",
+  );
+  await page.getByRole("button", { name: "Compare" }).click();
+  await expect(
+    page.getByText("Playing: Major 2nd (C4 ↑ D4), your choice"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Playing: Major 9th, the one asked"),
+  ).toBeVisible();
+  await expect(
+    find.keyboard(page).locator('[data-midi="74"].lit'),
+  ).toBeVisible();
+});
+
+test("answers a descending minor 9th with O (#4)", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+    localStorage.setItem(
+      "great-ear:intervals",
+      JSON.stringify({
+        version: 1,
+        settings: {
+          key: { root: "C", octave: 4 },
+          mode: "descending",
+          intervals: ["9m", "9M"],
+        },
+      }),
+    );
+  });
+  await page.goto("/intervals");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Minor 9th" })).toBeEnabled();
+  await page.keyboard.press("o");
+  await expect(find.result(page)).toHaveText("Correct: Minor 9th (D♭5 ↓ C4)");
+  await expect(
+    find.keyboard(page).locator('[data-midi="73"].lit'),
+  ).toBeVisible();
+});
+
 test("plays harmonic intervals, both notes together", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

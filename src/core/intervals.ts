@@ -19,8 +19,8 @@ const m7 = { name: "7m", label: "Minor 7th", short: "m7" } as const;
 const M7 = { name: "7M", label: "Major 7th", short: "M7" } as const;
 const P8 = { name: "8P", label: "Octave", short: "P8" } as const;
 
-/** All of them, from the smallest to the octave: every semitone, 1 to 12. */
-export const ALL_INTERVALS = [
+/** The scale groups and course stay within one octave. */
+export const SIMPLE_INTERVALS = [
   m2,
   M2,
   m3,
@@ -34,6 +34,14 @@ export const ALL_INTERVALS = [
   M7,
   P8,
 ] as const;
+
+/** Optional in free melodic practice, alongside any scale group. */
+export const NINTHS = [
+  { name: "9m", label: "Minor 9th", short: "m9" },
+  { name: "9M", label: "Major 9th", short: "M9" },
+] as const;
+
+export const ALL_INTERVALS = [...SIMPLE_INTERVALS, ...NINTHS] as const;
 
 export type Interval = (typeof ALL_INTERVALS)[number];
 
@@ -94,7 +102,7 @@ function scaleIntervals(scale: Scale): readonly Interval[] {
   );
   if (semitones.size === 0) throw new RangeError(`unknown scale: ${scale}`);
   semitones.add(12);
-  return ALL_INTERVALS.filter((interval) =>
+  return SIMPLE_INTERVALS.filter((interval) =>
     semitones.has(TonalInterval.semitones(interval.name)),
   );
 }
@@ -139,7 +147,7 @@ export type Tonic = (typeof TONICS)[number];
 
 /**
  * The octaves the root can be in. Octave 4 starts at middle C; the lowest
- * root is C2 and the highest note asked is B5, an octave above B4.
+ * root is C2 and the highest note asked is C♯6, a major 9th above B4.
  */
 export const OCTAVES = [2, 3, 4] as const;
 

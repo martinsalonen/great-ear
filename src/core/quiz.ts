@@ -1,6 +1,7 @@
 import {
   ALL_INTERVALS,
   DEFAULT_KEY,
+  NINTHS,
   OCTAVES,
   SCALE_INTERVALS,
   TONICS,
@@ -95,8 +96,8 @@ export interface QuizState {
   /** Which group of intervals is asked, named after its scale. */
   scale: Scale;
   /**
-   * The intervals picked from the group to practise, smallest first, or
-   * null for all of it. Always at least two, and never the whole group.
+   * The intervals picked to practise, smallest first, including any 9ths.
+   * Always at least two. Null means the whole scale group without 9ths.
    */
   chosen: readonly IntervalName[] | null;
   /** How often the root and the octave change by themselves. */
@@ -161,30 +162,56 @@ export function emptyTally(): Tally {
 /** The fewest intervals you can practise: with one, there's no question. */
 export const MIN_CHOSEN = 2;
 
-/** The intervals asked: the chosen ones, or the whole group. */
+/** The intervals asked, with 9ths only when explicitly chosen. */
 export function askedIntervals(
   scale: Scale,
   chosen: readonly IntervalName[] | null,
+  sound: Sound = "melodic",
 ): readonly Interval[] {
   const group = SCALE_INTERVALS[scale];
-  return chosen ? group.filter(({ name }) => chosen.includes(name)) : group;
+  if (!chosen) return group;
+  const options = sound === "melodic" ? [...group, ...NINTHS] : group;
+  return options.filter(({ name }) => chosen.includes(name));
+}
+
+/** Whether all of the scale is on, regardless of the optional 9ths. */
+export function wholeScaleChosen(
+  scale: Scale,
+  chosen: readonly IntervalName[] | null,
+): boolean {
+  return (
+    !chosen || SCALE_INTERVALS[scale].every(({ name }) => chosen.includes(name))
+  );
+}
+
+/** Select a whole scale, keeping any 9ths the learner has added. */
+export function wholeScale(
+  scale: Scale,
+  chosen: readonly IntervalName[] | null,
+): QuizState["chosen"] {
+  const extra = NINTHS.filter(({ name }) => chosen?.includes(name));
+  if (!extra.length) return null;
+  return [...SCALE_INTERVALS[scale], ...extra].map(({ name }) => name);
 }
 
 /**
- * A choice of intervals as `QuizState.chosen` keeps it, for the group: the
- * group's intervals among `names`, smallest first. The whole group, or
- * fewer than two, is null: all of the group is asked.
+ * Keep the choices available in this group and sound. Fall back to the
+ * whole scale if fewer than two remain, e.g. after switching to harmonic.
  */
 export function fitChoice(
   scale: Scale,
   names: readonly IntervalName[] | null,
+  sound: Sound = "melodic",
 ): readonly IntervalName[] | null {
   if (!names) return null;
-  const group = SCALE_INTERVALS[scale];
-  const kept = group
-    .filter(({ name }) => names.includes(name))
-    .map(({ name }) => name);
-  return kept.length < MIN_CHOSEN || kept.length === group.length ? null : kept;
+  const kept = askedIntervals(scale, names, sound);
+  if (kept.length < MIN_CHOSEN) return null;
+  if (
+    kept.length === SCALE_INTERVALS[scale].length &&
+    wholeScaleChosen(scale, names)
+  )
+    return null;
+  return kept.map(({ name }) => name);
 }
 
 /**
@@ -262,7 +289,7 @@ export function startQuiz(
   sound: Sound = "melodic",
   chosen: readonly IntervalName[] | null = null,
 ): QuizState {
-  const picked = fitChoice(scale, chosen);
+  const picked = fitChoice(scale, chosen, sound);
   return {
     sound,
     mode,
@@ -718,15 +745,17 @@ export function changeSound(
   random: () => number = Math.random,
 ): QuizState {
   if (sound === state.sound) return state;
+  const chosen = fitChoice(state.scale, state.chosen, sound);
   return followLadder(
     {
       ...state,
       sound,
+      chosen,
       autoChange: null,
       question: newQuestion(
         state.mode,
         state.key,
-        askedIntervals(state.scale, state.chosen),
+        askedIntervals(state.scale, chosen),
         random,
         state.question.interval,
         sound,
@@ -797,13 +826,15 @@ export function changeScale(
   random: () => number = Math.random,
 ): QuizState {
   if (scale === state.scale) return state;
-  // In progressive practice, the new group's own step decides instead.
-  const chosen = state.progressive
-    ? fitChoice(
-        scale,
-        stepIntervals(scale, currentProgress({ ...state, scale }).step),
-      )
-    : fitChoice(scale, state.chosen);
+  let chosen: QuizState["chosen"];
+  if (state.progressive) {
+    const { step } = currentProgress({ ...state, scale });
+    chosen = fitChoice(scale, stepIntervals(scale, step));
+  } else if (wholeScaleChosen(state.scale, state.chosen)) {
+    chosen = wholeScale(scale, state.chosen);
+  } else {
+    chosen = fitChoice(scale, state.chosen, state.sound);
+  }
   const changed: QuizState = {
     ...state,
     scale,
@@ -839,7 +870,7 @@ export function changeIntervals(
   names: readonly IntervalName[] | null,
   random: () => number = Math.random,
 ): QuizState {
-  const chosen = fitChoice(state.scale, names);
+  const chosen = fitChoice(state.scale, names, state.sound);
   if (chosen === null && names !== null) {
     // Fewer than two, or the whole group: only the whole group is allowed.
     const group = SCALE_INTERVALS[state.scale];

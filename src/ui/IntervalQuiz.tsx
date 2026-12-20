@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Note } from "tonal";
 import {
   ALL_INTERVALS,
+  NINTHS,
   WAYS,
   OCTAVES,
   SCALES,
@@ -10,6 +11,7 @@ import {
   intervalLabel,
   intervalQuestion,
   type DirectionMode,
+  type Interval,
   type IntervalName,
   type IntervalQuestion,
   type Octave,
@@ -37,6 +39,8 @@ import {
   setProgressive,
   toggleInterval,
   totals,
+  wholeScale,
+  wholeScaleChosen,
   type IntervalTally,
   type QuizState,
   type Rotation,
@@ -373,11 +377,15 @@ const MORE_SCALES = SCALES.filter((s) => s !== "major" && s !== "minor");
 function scaleSummary(scale: Scale, chosen: QuizState["chosen"]): string {
   const label = SCALE_INFO[scale].label;
   if (!chosen) return label;
-  const names = askedIntervals(scale, chosen).map((i) => i.short);
+  const intervals = askedIntervals(scale, chosen);
+  if (intervals.length <= 4) {
+    return `${label} (${intervals.map((i) => i.short).join(" ")})`;
+  }
+  const extra = NINTHS.filter((i) => intervals.includes(i));
+  const count = intervals.length - extra.length;
   const of = SCALE_INTERVALS[scale].length;
-  return names.length > 4
-    ? `${label} (${names.length} of ${of})`
-    : `${label} (${names.join(" ")})`;
+  const subset = count === of ? "" : ` (${count} of ${of})`;
+  return label + subset + extra.map((i) => ` + ${i.short}`).join("");
 }
 
 /**
@@ -394,6 +402,7 @@ function scaleSummary(scale: Scale, chosen: QuizState["chosen"]): string {
 function ScaleControl({
   value,
   chosen,
+  showNinths,
   onChange,
   onToggle,
   onAll,
@@ -401,6 +410,7 @@ function ScaleControl({
 }: {
   value: Scale;
   chosen: QuizState["chosen"];
+  showNinths: boolean;
   onChange: (scale: Scale) => void;
   onToggle: (interval: IntervalName) => void;
   onAll: () => void;
@@ -409,6 +419,23 @@ function ScaleControl({
   const more = value !== "major" && value !== "minor";
   const on = askedIntervals(value, chosen);
   const lastOnes = on.length <= MIN_CHOSEN;
+
+  function chip(interval: Interval) {
+    const checked = on.includes(interval);
+    return (
+      <label key={interval.name} className="chip">
+        <input
+          type="checkbox"
+          aria-label={interval.label}
+          checked={checked}
+          disabled={checked && lastOnes}
+          onChange={() => onToggle(interval.name)}
+        />
+        {interval.short}
+      </label>
+    );
+  }
+
   return (
     <fieldset className="segmented scale-control" disabled={disabled}>
       <legend>Intervals</legend>
@@ -452,27 +479,19 @@ function ScaleControl({
         <span className="chips-label" aria-hidden="true">
           Practise
         </span>
-        {SCALE_INTERVALS[value].map((interval) => {
-          const checked = on.includes(interval);
-          return (
-            <label key={interval.name} className="chip">
-              <input
-                type="checkbox"
-                aria-label={interval.label}
-                checked={checked}
-                disabled={checked && lastOnes}
-                onChange={() => onToggle(interval.name)}
-              />
-              {interval.short}
-            </label>
-          );
-        })}
-        {chosen && (
+        {SCALE_INTERVALS[value].map(chip)}
+        {!wholeScaleChosen(value, chosen) && (
           <button type="button" className="chips-all" onClick={onAll}>
             All
           </button>
         )}
       </div>
+      {showNinths && (
+        <div className="interval-chips" role="group" aria-label="9ths">
+          <span className="chips-label">9ths (an octave plus a 2nd)</span>
+          {NINTHS.map(chip)}
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -716,7 +735,7 @@ export function IntervalQuiz() {
   }
 
   function chooseAll() {
-    const state = changeIntervals(quiz, null);
+    const state = changeIntervals(quiz, wholeScale(quiz.scale, quiz.chosen));
     if (state.question !== quiz.question) setHeard(false);
     setQuiz(state);
   }
@@ -864,6 +883,7 @@ export function IntervalQuiz() {
   const statsRows = ALL_INTERVALS.filter(
     (interval) =>
       SCALE_INTERVALS[scale].includes(interval) ||
+      asking.includes(interval) ||
       WAYS.some((direction) => tally[direction][interval.name].answered),
   );
   const total = totals(tally);
@@ -964,6 +984,7 @@ export function IntervalQuiz() {
         <ScaleControl
           value={scale}
           chosen={chosen}
+          showNinths={!quiz.progressive && sound === "melodic"}
           onChange={changeScaleTo}
           onToggle={toggle}
           onAll={chooseAll}

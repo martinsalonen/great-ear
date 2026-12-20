@@ -24,6 +24,7 @@ import {
   intervalAccuracy,
   nextQuestion,
   randomKey,
+  setProgressive,
   startQuiz,
   toggleInterval,
   totals,
@@ -674,6 +675,65 @@ describe("harmonic intervals", () => {
     const changed = changeMode(harmonic, "descending", fixed(0.5));
     expect(changed.mode).toBe("descending");
     expect(changed.question).toBe(harmonic.question);
+  });
+});
+
+describe("9ths in free melodic practice (#4)", () => {
+  it("can mix 2nds and 9ths, or ask just 9ths in either direction", () => {
+    const chromatic = startQuiz(fixed(0), "both", DEFAULT_KEY, "chromatic");
+    const mixed = changeIntervals(chromatic, ["2m", "2M", "9m", "9M"]);
+    expect(mixed.chosen).toEqual(["2m", "2M", "9m", "9M"]);
+    const ninths = changeIntervals(mixed, ["9m", "9M"], fixed(0));
+    expect(ninths.question).toEqual({
+      root: "C4",
+      top: "Db5",
+      interval: "9m",
+      direction: "ascending",
+    });
+    expect(toggleInterval(ninths, "9m")).toBe(ninths);
+    const answered = answerQuestion(ninths, "9m");
+    expect(answered.tally.ascending["9m"]).toEqual({ answered: 1, correct: 1 });
+    const down = nextQuestion(answered, fixed(0.99));
+    expect(down.question).toEqual({
+      root: "C4",
+      top: "D5",
+      interval: "9M",
+      direction: "descending",
+    });
+    expect(answerQuestion(down, "2M").tally.descending["9M"]).toEqual({
+      answered: 1,
+      correct: 0,
+    });
+  });
+
+  it("keeps choices with as many answers as the original scale", () => {
+    const quiz = toggleInterval(startQuiz(), "9M");
+    const swapped = toggleInterval(quiz, "8P");
+    expect(swapped.chosen).toEqual(["2M", "3M", "4P", "5P", "6M", "7M", "9M"]);
+    expect(toggleInterval(quiz, "9M").chosen).toBeNull();
+  });
+
+  it("carries a whole scale plus a 9th to the whole new scale", () => {
+    const major = toggleInterval(startQuiz(), "9M");
+    const chromatic = changeScale(major, "chromatic");
+    expect(chromatic.chosen).toEqual([
+      ...SCALE_INTERVALS.chromatic.map((i) => i.name),
+      "9M",
+    ]);
+    expect(changeScale(chromatic, "major").chosen).toEqual(major.chosen);
+  });
+
+  it("drops 9ths for harmonic practice and when resuming the course", () => {
+    const ninths = changeIntervals(startQuiz(), ["9m", "9M"]);
+    const harmonic = changeSound(ninths, "harmonic", fixed(0.99));
+    expect(harmonic.chosen).toBeNull();
+    expect(harmonic.question.interval).toBe("8P");
+    expect(toggleInterval(harmonic, "9M")).toBe(harmonic);
+    const mixed = changeIntervals(ninths, ["2M", "5P", "9m"]);
+    expect(changeSound(mixed, "harmonic").chosen).toEqual(["2M", "5P"]);
+    const course = setProgressive(ninths, true);
+    expect(course.chosen).toEqual(["5P", "8P"]);
+    expect(course.chosen).toContain(course.question.interval);
   });
 });
 
