@@ -2073,6 +2073,44 @@ main .progression-page h2 {
   .progression-page .result-slot:has(.wrong) {
     min-height: calc(var(--result-height, 6.1rem) - 2.75rem);
   }
+
+  /* With six chords, keep "Your answer" in place too (#78). A single
+     row starts 7rem down, just like the first of two (5.25rem of result,
+     0.5rem margin and a 1.25rem caption). Leave room for the second
+     caption and row below it, plus the 0.25rem before the playing line. */
+  .result-slot:has(+ .slots li:nth-child(6)) {
+    min-height: 6.5rem;
+  }
+
+  .result-slot + .slots:has(li:nth-child(6)) {
+    margin-block: 0.5rem 4.5rem;
+  }
+
+  /* Give the numerals more room across and keep them below the icons. */
+  .slots:has(li:nth-child(6)) {
+    gap: 0.2rem;
+  }
+
+  .slots:has(li:nth-child(6)) .slot {
+    padding: 0.6rem 0 0;
+  }
+}
+
+/* For six chords on the narrowest phones, use some of the page padding.
+   The first chord is always I or i. Leave more width for the other five,
+   any of which can be ♭VII. */
+@container (width < 14rem) {
+  .slots:has(li:nth-child(6)) {
+    margin-inline: -0.75rem;
+    grid-template-columns: 0.7fr repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* At 320px with 24px text, CI's DejaVu Sans leaves no room around ♭VII. */
+@container (width < 12rem) {
+  .slots:has(li:nth-child(6)) .slot {
+    font-size: 0.875rem;
+  }
 }
 
 /* Completing an interval level adds news to the result, then the new
