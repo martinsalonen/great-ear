@@ -50,6 +50,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       );
       colours.add(ink);
       await link.click();
+      await page.mouse.move(0, 0);
       const icon = page.getByRole("heading", { level: 2 }).locator("svg");
       await expect(icon).toBeVisible();
       await expect(icon).toHaveAttribute("aria-hidden", "true");
