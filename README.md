@@ -1,6 +1,6 @@
 # Great Ear
 
-An ear-training web app. It plays intervals, chords, notes in a key and chord progressions, and you name what you hear. It keeps stats per item and asks more often about the ones you miss. Try it at **[greatear.app](https://greatear.app)**.
+An ear-training web app. It plays intervals, chords, notes in a key, chord progressions and melodies, and you name what you hear. It keeps stats per item and asks more often about the ones you miss. Try it at **[greatear.app](https://greatear.app)**.
 
 It's an installable PWA that also works offline, once its start page says "Ready to use offline". There are no accounts, ads or tracking. Your settings and stats are saved in your browser, on your device only.
 
@@ -14,8 +14,9 @@ It's an installable PWA that also works offline, once its start page says "Ready
 - **Scale degrees:** a few chords set a key, then one note plays, and you name its place in the key ("5 so", "♭3 me"). After a right answer it plays the way home to the key's first note, step by step.
 - **Chords:** triads and seventh chords, together or broken (one note at a time), in the inversions you choose.
 - **Chord progressions:** a short progression in a major or minor key, and you name each chord by its Roman numeral (I, IV, V, vi …).
+- **Melodies** plays a short tune in a major key. Tap its scale degrees in order. Practise with unlimited replays, then try Recall with up to three hearings per tune.
 
-Each exercise opens in a course that adds one new item at a time as you earn points, and introduces each new item first by ear. Free practice lets you choose everything yourself.
+Each exercise opens in a course that introduces new sounds by ear as you earn points. Intervals, Scale degrees, Chords and Chord progressions also offer Free practice, where you choose what to work on.
 
 ## Feedback
 

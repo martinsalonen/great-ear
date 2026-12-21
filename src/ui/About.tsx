@@ -11,7 +11,7 @@ export function About() {
       <h2 id="about-heading">About</h2>
       <p>
         Great Ear is a free ear-training app for intervals, scale degrees,
-        chords and chord progressions. You hear, you name what you heard, and it
+        chords, chord progressions and melodies. You name what you heard, and it
         asks more often about what you miss. There are no accounts, ads or
         tracking.
       </p>

@@ -17,6 +17,7 @@ import { GitHubMark } from "./GitHubMark";
 import { Home } from "./Home";
 import { IntervalQuiz } from "./IntervalQuiz";
 import { FEEDBACK_EMAIL, LICENSE_URL, NEW_ISSUE_URL, REPO_URL } from "./links";
+import { MelodyQuiz } from "./MelodyQuiz";
 import { OfflineNote } from "./OfflineNote";
 import { ProgressionQuiz } from "./ProgressionQuiz";
 import { ROUTE_PATHS, ROUTE_TITLES } from "./route";
@@ -137,6 +138,8 @@ export function App() {
               <ChordQuiz />
             ) : route === "progressions" ? (
               <ProgressionQuiz />
+            ) : route === "melodies" ? (
+              <MelodyQuiz />
             ) : route === "changes" ? (
               <Changes />
             ) : (

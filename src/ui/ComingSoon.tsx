@@ -7,10 +7,6 @@ export function ComingSoon() {
       <h2 id="coming-soon-heading">Coming soon</h2>
       <ul role="list">
         <li>
-          <strong>Melodies</strong>
-          Hear a short tune, then tap the notes in order.
-        </li>
-        <li>
           <strong>Musical memory</strong>
           Hear a tune twice and pick the note that changed.
         </li>

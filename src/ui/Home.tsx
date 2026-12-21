@@ -23,6 +23,11 @@ const EXERCISES = [
     title: "Functional ear training",
     description: "Which scale degree do you hear?",
   },
+  {
+    route: "melodies",
+    title: "Melodies",
+    description: "Hear a short tune, then tap the notes in order.",
+  },
 ] as const;
 
 export function Home() {

@@ -14,12 +14,10 @@ export function Course({
   onResume,
   disabled,
   children,
-}: {
-  progressive: boolean;
-  onResume: () => void;
-  disabled: boolean;
-  children: ReactNode;
-}) {
+}: { children: ReactNode } & (
+  | { progressive: true; onResume?: never; disabled?: never }
+  | { progressive: boolean; onResume: () => void; disabled: boolean }
+)) {
   const place = useRef<HTMLDivElement>(null);
   return (
     <div

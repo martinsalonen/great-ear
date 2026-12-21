@@ -25,7 +25,7 @@ export interface SavedMelodies {
 export function toSavedMelodies({
   progress,
   stats,
-}: MelodyQuizState): SavedMelodies {
+}: Pick<MelodyQuizState, "progress" | "stats">): SavedMelodies {
   return { version: 1, progress, stats };
 }
 

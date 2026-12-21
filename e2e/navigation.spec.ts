@@ -5,6 +5,7 @@ for (const [path, title] of [
   ["/degrees", "Scale degrees"],
   ["/chords", "Chords"],
   ["/progressions", "Chord progressions"],
+  ["/melodies", "Melodies"],
   ["/about", "About"],
   ["/changes", "What's new"],
 ] as const) {

@@ -55,6 +55,8 @@ export const CHORDS_KEY = `${PREFIX}chords`;
 /** The chord-progressions exercise's save (src/core/progressionQuiz.ts). */
 export const PROGRESSIONS_KEY = `${PREFIX}progressions`;
 
+export const MELODIES_KEY = `${PREFIX}melodies`;
+
 /** A stored text's data, or undefined if it's missing or damaged. */
 function parsed(text: string | null): unknown {
   try {

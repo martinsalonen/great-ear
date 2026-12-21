@@ -1,5 +1,6 @@
 import { DEGREES, type Degree } from "../core/degrees";
 import { ALL_INTERVALS, type IntervalName } from "../core/intervals";
+import { MELODY_DEGREES, type MelodyDegree } from "../core/melodies";
 
 /**
  * Keyboard shortcuts for the quiz, by a key's place on the keyboard
@@ -184,15 +185,14 @@ export function chordShortcutFor(press: KeyPress): ChordShortcut | null {
   return CHORD_OTHER_KEYS[press.code] ?? null;
 }
 
-/** What a key asks the chord-progressions exercise to do (#164). */
-export type ProgressionShortcut =
-  | { kind: "answer"; index: number }
-  | { kind: "back" }
-  | { kind: "play" }
-  | { kind: "next" }
-  | { kind: "compare" };
+/** The controls shared by Chord progressions and Melodies. */
+type SequenceControl =
+  { kind: "back" } | { kind: "play" } | { kind: "next" } | { kind: "compare" };
 
-const PROGRESSION_OTHER_KEYS: Record<string, ProgressionShortcut> = {
+export type ProgressionShortcut =
+  { kind: "answer"; index: number } | SequenceControl;
+
+const SEQUENCE_KEYS: Record<string, SequenceControl> = {
   Backspace: { kind: "back" },
   KeyA: { kind: "play" },
   Space: { kind: "next" },
@@ -214,5 +214,18 @@ export function progressionShortcutFor(
   }
   const digit = /^(?:Digit|Numpad)([1-7])$/.exec(press.code)?.[1];
   if (digit) return { kind: "answer", index: Number(digit) - 1 };
-  return PROGRESSION_OTHER_KEYS[press.code] ?? null;
+  return SEQUENCE_KEYS[press.code] ?? null;
+}
+
+/** Match the degree itself. Upper do stays on 8 even before la and ti. */
+export function melodyShortcutFor(
+  press: KeyPress,
+): { kind: "degree"; degree: MelodyDegree } | SequenceControl | null {
+  if (press.ctrlKey || press.metaKey || press.altKey || press.repeat) {
+    return null;
+  }
+  const digit = /^(?:Digit|Numpad)([1-8])$/.exec(press.code)?.[1];
+  const degree = MELODY_DEGREES.find((d) => String(d) === digit);
+  if (degree !== undefined) return { kind: "degree", degree };
+  return SEQUENCE_KEYS[press.code] ?? null;
 }
