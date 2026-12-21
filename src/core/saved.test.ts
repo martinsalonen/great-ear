@@ -6,6 +6,8 @@ import {
   toSavedDegrees,
 } from "./degreeQuiz";
 import { DEFAULT_KEY, SCALE_INTERVALS, intervalQuestion } from "./intervals";
+import { startMelodyCourse } from "./melodyQuiz";
+import { fromSavedMelodies, toSavedMelodies } from "./melodySaved";
 import {
   fromSavedProgressions,
   startProgressionCourse,
@@ -395,6 +397,7 @@ describe("isNewerSave", () => {
     ["intervals", toSaved(startQuiz()), fromSaved],
     ["degrees", toSavedDegrees(startDegreeCourse()), fromSavedDegrees],
     ["chords", toSavedChords(startChordCourse()), fromSavedChords],
+    ["melodies", toSavedMelodies(startMelodyCourse()), fromSavedMelodies],
     [
       "progressions",
       toSavedProgressions(startProgressionCourse()),
