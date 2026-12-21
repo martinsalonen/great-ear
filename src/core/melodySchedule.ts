@@ -14,16 +14,18 @@ import {
 import type { MelodyQuestion, MelodyQuizState } from "./melodyQuiz";
 import type { NoteEvent } from "./schedule";
 
-/** Cue the question's first slot to charge a hearing. Label only the
- * introduction. A question's cues can light the slots without revealing answers. */
+/** Label only the introduction. The question cues light the slots
+ * without revealing the answers. */
 export interface MelodyPlayback {
   events: NoteEvent[];
   cues: { start: number; slot: number | null; label: string | null }[];
+  /** Seconds until the first question note, or null for comparisons. */
+  hearingAt: number | null;
   end: number;
 }
 
 function blank(): MelodyPlayback {
-  return { events: [], cues: [], end: 0 };
+  return { events: [], cues: [], hearingAt: null, end: 0 };
 }
 
 function phrase(
@@ -51,24 +53,28 @@ function phrase(
   });
 }
 
-/** Only the first hearing includes the examples and cadence. */
+/** Set the key before any labelled examples. Only the tune uses a hearing. */
 export function questionPlayback({
   question,
   hearings,
-}: Pick<MelodyQuizState, "question" | "hearings">): MelodyPlayback {
-  if (hearings > 0) return tunePlayback(question);
+  lastResult,
+}: Pick<
+  MelodyQuizState,
+  "question" | "hearings" | "lastResult"
+>): MelodyPlayback {
+  if (lastResult) return tunePlayback(question);
+  if (hearings > 0) return { ...tunePlayback(question), hearingAt: 0 };
   const playback = blank();
-  let start = 0;
+  playback.events = cadenceEvents(question);
+  let start = NOTE_START;
   if (question.introduce) {
     for (const example of melodyStep(question.step).examples) {
       phrase(playback, question, example, start, true);
       start = playback.end + COMPARE_GAP;
     }
   }
-  for (const event of cadenceEvents(question)) {
-    playback.events.push({ ...event, time: event.time + start });
-  }
-  phrase(playback, question, question.notes, start + NOTE_START);
+  playback.hearingAt = start;
+  phrase(playback, question, question.notes, start);
   return playback;
 }
 

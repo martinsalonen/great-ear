@@ -2,7 +2,6 @@ import { MELODY_DEGREES, MELODY_STEPS } from "./melodies";
 import {
   MELODY_POINTS,
   RECALL_STREAK,
-  adjacentDrill,
   readyToAdvance,
   startDrill,
   type MelodyProgress,
@@ -55,25 +54,34 @@ function readProgress(data: unknown): MelodyProgress {
   const saved = fields(data);
   const step = count(saved.step);
   const rules = MELODY_STEPS[step - 1];
-  if (!rules || (saved.drill !== "practice" && saved.drill !== "recall")) {
+  const drill = saved.drill;
+  if (
+    !rules ||
+    (drill !== "practice" &&
+      drill !== "recall" &&
+      !(step === MELODY_STEPS.length && drill === "complete"))
+  ) {
     return startDrill();
   }
   const completed = count(saved.completed);
   const progress: MelodyProgress = {
     step,
-    drill: saved.drill,
+    drill,
     completed,
     points: count(saved.points, MELODY_POINTS),
     target: rules.target === null ? 0 : count(saved.target, NEWEST_ANSWERS),
     streak:
-      saved.drill === "recall"
+      drill !== "practice"
         ? count(saved.streak, Math.min(RECALL_STREAK, completed))
         : 0,
   };
-  // The quiz advances before saving. Only the very last drill can have
-  // all its requirements met in a valid save.
-  if (readyToAdvance(progress) && adjacentDrill(progress, 1)) {
-    return startDrill(step, saved.drill);
+  // Early saves represented completion by the last Recall with full
+  // counters. In any earlier drill that combination is a damaged save.
+  if (drill !== "complete" && readyToAdvance(progress)) {
+    if (step === MELODY_STEPS.length && drill === "recall") {
+      return { ...progress, drill: "complete" };
+    }
+    return startDrill(step, drill);
   }
   return progress;
 }

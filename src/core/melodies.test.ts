@@ -31,7 +31,7 @@ function countTunes(step: MelodyStep, length: number) {
     const known = counts.get(key);
     if (known !== undefined) return known;
     const choices = melodyChoices(step, before);
-    if (before.length || step.starts.length > 1)
+    if (before.length || !step.given)
       expect(new Set(choices).size).toBeGreaterThanOrEqual(2);
     const count = choices.reduce<number>(
       (sum, d) => sum + walk([...before, d]),

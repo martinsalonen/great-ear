@@ -70,24 +70,44 @@ function ask(
     progress,
     stats,
     history,
-    question: { step, drill, tonic, voicing, notes, introduce },
+    question: {
+      step,
+      drill: drill === "complete" ? "recall" : drill,
+      tonic,
+      voicing,
+      notes,
+      introduce,
+    },
     inKey,
-    entered: rules.starts.length === 1 ? rules.starts : [],
+    entered: rules.given ? notes.slice(0, 1) : [],
     lastResult: null,
     hearings: 0,
     playback: "idle",
   };
 }
 
+function emptyStats(): MelodyStats {
+  return { degrees: {}, tunes: { answered: 0, correct: 0 } };
+}
+
+function emptyHistory(): MelodyHistory {
+  return { recent: [], missed: new Set() };
+}
+
+/** Reset the tallies and the answers used to weight questions together. */
+export function resetMelodyStats(state: MelodyQuizState): MelodyQuizState {
+  return { ...state, stats: emptyStats(), history: emptyHistory() };
+}
+
 export function startMelodyCourse(
   random: () => number = Math.random,
   progress: MelodyProgress = startDrill(),
-  stats: MelodyStats = { degrees: {}, tunes: { answered: 0, correct: 0 } },
+  stats: MelodyStats = emptyStats(),
 ): MelodyQuizState {
   return ask(
     progress,
     stats,
-    { recent: [], missed: new Set() },
+    emptyHistory(),
     otherTonic(undefined, random),
     1,
     progress.drill === "practice" && progress.completed === 0,
@@ -102,15 +122,19 @@ export function hearingsLeft(state: MelodyQuizState): number {
     : Infinity;
 }
 
-/** Claim Play before loading the piano. Review playback never uses a hearing. */
+/** Lock the question before loading. After an answer each comparison
+ * replaces the previous one, even while the piano is still playing. */
 export function requestPlayback(state: MelodyQuizState): MelodyQuizState {
-  if (state.playback !== "idle" || hearingsLeft(state) === 0) {
+  if (
+    !state.lastResult &&
+    (state.playback !== "idle" || hearingsLeft(state) === 0)
+  ) {
     return state;
   }
   return { ...state, playback: "pending" };
 }
 
-/** Called by the first tune note's cue, never by a chord or introduction. */
+/** Called at the question playback's hearingAt time. */
 export function melodyStarted(state: MelodyQuizState): MelodyQuizState {
   if (state.playback !== "pending") return state;
   return {
@@ -125,12 +149,14 @@ export function playbackEnded(state: MelodyQuizState): MelodyQuizState {
   return { ...state, playback: "idle" };
 }
 
-function canEnter(state: MelodyQuizState): boolean {
-  return state.playback === "idle" && state.hearings > 0 && !state.lastResult;
+/** Hear the first play in full, then keep entry and undo available on replay. */
+export function canEnter(state: MelodyQuizState): boolean {
+  const firstPlaying = state.playback === "playing" && state.hearings === 1;
+  return state.hearings > 0 && !firstPlaying && !state.lastResult;
 }
 
 export function takeBack(state: MelodyQuizState): MelodyQuizState {
-  const given = melodyStep(state.question.step).starts.length === 1 ? 1 : 0;
+  const given = melodyStep(state.question.step).given ? 1 : 0;
   if (!canEnter(state) || state.entered.length <= given) return state;
   return { ...state, entered: state.entered.slice(0, -1) };
 }
@@ -190,7 +216,7 @@ export function nextMelodyQuestion(
   if (!state.lastResult) return state;
   const { progress, question, inKey } = state;
   const introduce = question.step !== progress.step;
-  const change = introduce || progress.drill === "recall" || inKey >= 5;
+  const change = introduce || progress.drill !== "practice" || inKey >= 5;
   return ask(
     progress,
     state.stats,

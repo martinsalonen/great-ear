@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cadenceEvents, NOTE_START, QUARTER } from "./degreeSchedule";
+import {
+  cadenceEvents,
+  COMPARE_GAP,
+  NOTE_START,
+  QUARTER,
+} from "./degreeSchedule";
 import { VOICINGS, midiOf, tonicNote } from "./degrees";
 import { TONICS } from "./intervals";
 import { MELODY_DEGREES, MELODY_STEPS, melodyLabel } from "./melodies";
@@ -17,7 +22,11 @@ const question: MelodyQuestion = {
 
 describe("Melodies playback", () => {
   it("keeps the cadence, then cues the first note of the question once", () => {
-    const initial = questionPlayback({ question, hearings: 0 });
+    const initial = questionPlayback({
+      question,
+      hearings: 0,
+      lastResult: null,
+    });
     const cadence = cadenceEvents(question);
     expect(initial.events.slice(0, cadence.length)).toEqual(cadence);
     expect(initial.events.slice(cadence.length).map((e) => e.note)).toEqual([
@@ -28,31 +37,68 @@ describe("Melodies playback", () => {
     ]);
     expect(initial.cues.map((c) => c.slot)).toEqual([0, 1, 2, 3]);
     expect(initial.cues[0]?.start).toBe(NOTE_START);
+    expect(initial.hearingAt).toBe(NOTE_START);
     expect(initial.cues.every((c) => c.label === null)).toBe(true);
   });
 
-  it("labels both examples before the cadence and skips them on replay", () => {
+  it("establishes the key before both labelled examples and skips them on replay", () => {
     MELODY_STEPS.forEach((step, index) => {
-      const q = { ...question, step: index + 1, introduce: true };
-      const first = questionPlayback({ question: q, hearings: 0 });
+      const q = {
+        ...question,
+        tonic: "Eb" as const,
+        step: index + 1,
+        introduce: true,
+      };
+      const first = questionPlayback({
+        question: q,
+        hearings: 0,
+        lastResult: null,
+      });
+      const cadence = cadenceEvents(q);
+      expect(first.events.slice(0, cadence.length)).toEqual(cadence);
+      expect(first.cues[0]?.start).toBe(NOTE_START);
       const labels = step.examples.flat().map(melodyLabel);
       expect(
         first.cues.filter((c) => c.slot === null).map((c) => c.label),
       ).toEqual(labels);
       expect(first.cues.filter((c) => c.slot === 0)).toHaveLength(1);
-      const lastExample = first.events[labels.length - 1];
-      const chord = first.events[labels.length];
-      if (!chord || !lastExample) throw new Error("missing cadence");
-      expect(chord.time).toBeGreaterThan(
-        lastExample.time + lastExample.duration,
+      const examples = first.events.slice(
+        cadence.length,
+        cadence.length + labels.length,
       );
-      expect(first.cues[labels.length]?.start).toBeCloseTo(
-        chord.time + NOTE_START,
+      if (q.step === 3) {
+        expect(examples.slice(0, 3).map((e) => e.note)).toEqual([
+          "G4",
+          "Ab4",
+          "G4",
+        ]);
+      }
+      const lastExample = examples.at(-1);
+      if (!lastExample) throw new Error("missing example");
+      expect(first.hearingAt).toBeCloseTo(
+        lastExample.time + lastExample.duration + COMPARE_GAP,
       );
-      expect(questionPlayback({ question: q, hearings: 1 })).toEqual(
-        tunePlayback(q),
+      expect(first.cues[labels.length]?.start).toBe(first.hearingAt);
+      expect(first.events[cadence.length + labels.length]?.time).toBe(
+        first.hearingAt,
       );
+      expect(
+        questionPlayback({ question: q, hearings: 1, lastResult: null }),
+      ).toEqual({ ...tunePlayback(q), hearingAt: 0 });
     });
+  });
+
+  it("never charges a hearing for comparisons, even from slot zero", () => {
+    expect(notePlayback(question, 3, 0).hearingAt).toBeNull();
+    expect(tunePlayback(question).hearingAt).toBeNull();
+    expect(tunePlayback(question, [3, 1, 2, 1]).hearingAt).toBeNull();
+    expect(
+      questionPlayback({
+        question,
+        hearings: 2,
+        lastResult: { correct: [true, false, true, true], perfect: false },
+      }).hearingAt,
+    ).toBeNull();
   });
 
   it("keeps the whole octave ascending and within sample range in all keys", () => {
@@ -66,7 +112,11 @@ describe("Melodies playback", () => {
           step: 9,
           notes: MELODY_DEGREES,
         };
-        const { events } = questionPlayback({ question: q, hearings: 0 });
+        const { events } = questionPlayback({
+          question: q,
+          hearings: 0,
+          lastResult: null,
+        });
         expect(events.slice(-8).map((e) => e.midi - root)).toEqual([
           0, 2, 4, 5, 7, 9, 11, 12,
         ]);

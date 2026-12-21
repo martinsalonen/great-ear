@@ -13,6 +13,8 @@ export function melodyLabel(degree: MelodyDegree): string {
 export interface MelodyStep {
   degrees: Tune;
   starts: Tune;
+  /** Show the opening note and leave it out of scoring. */
+  given?: boolean;
   /** Extra moves beyond steps, repeats and thirds, in either direction. */
   leaps: readonly Leap[];
   length: number;
@@ -29,6 +31,7 @@ export const MELODY_STEPS: readonly MelodyStep[] = [
   {
     degrees: [1, 2, 3],
     starts: [1],
+    given: true,
     leaps: [],
     length: 4,
     target: null,

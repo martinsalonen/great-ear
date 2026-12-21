@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   adjacentDrill,
   melodyLength,
-  readyToAdvance,
+  melodyCourseComplete,
   scoreMelody,
   startDrill,
   towardsMoveOn,
@@ -25,7 +25,12 @@ describe("Melodies advancement", () => {
       expect(adjacentDrill(next, -1)).toEqual(p);
       p = next;
     }
-    expect(adjacentDrill(p, 1)).toBeNull();
+    const done = adjacentDrill(p, 1);
+    if (!done) throw new Error("missing complete place");
+    expect(melodyCourseComplete(done)).toBe(true);
+    expect(adjacentDrill(done, 1)).toBeNull();
+    expect(adjacentDrill(done, -1)).toEqual(p);
+    expect(towardsMoveOn(done)).toBe(1);
   });
   it("only varies the length in the last Practice drill", () => {
     const lengths = [4, 4, 4, 5, 5, 5, 5, 6, 8];
@@ -100,7 +105,8 @@ describe("Melodies advancement", () => {
       completed: 3,
     };
     const done = scoreMelody(p, tune, tune).progress;
-    expect(readyToAdvance(done)).toBe(true);
+    expect(melodyCourseComplete(done)).toBe(true);
+    expect(done).toMatchObject({ points: 30, streak: 2, completed: 4 });
     expect(towardsMoveOn(done)).toBe(1);
     expect(scoreMelody(done, tune, [8, 7, 6, 5, 4, 3, 2, 1]).progress).toEqual(
       done,

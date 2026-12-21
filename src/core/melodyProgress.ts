@@ -7,7 +7,7 @@ export type Drill = "practice" | "recall";
 
 export interface MelodyProgress {
   step: number;
-  drill: Drill;
+  drill: Drill | "complete";
   points: number;
   target: number;
   streak: number;
@@ -31,14 +31,25 @@ export function melodyLength({
   return melodyStep(step).length;
 }
 
-/** One drill forward or back, keeping the learner at either end. */
+/** The place just beyond the final Recall drill. */
+export function melodyCourseComplete(progress: MelodyProgress): boolean {
+  return progress.drill === "complete";
+}
+
+/** One place forward or back, including the complete place. */
 export function adjacentDrill(
-  { step, drill }: MelodyProgress,
+  progress: MelodyProgress,
   by: 1 | -1,
 ): MelodyProgress | null {
+  const { step, drill } = progress;
+  if (melodyCourseComplete(progress)) {
+    return by === -1 ? startDrill(step, "recall") : null;
+  }
   if (by === 1) {
     if (drill === "practice") return startDrill(step, "recall");
-    return step < MELODY_STEPS.length ? startDrill(step + 1) : null;
+    return step < MELODY_STEPS.length
+      ? startDrill(step + 1)
+      : { ...progress, drill: "complete" };
   }
   if (drill === "recall") return startDrill(step);
   return step > 1 ? startDrill(step - 1, "recall") : null;
@@ -47,6 +58,7 @@ export function adjacentDrill(
 /** Each requirement has to be met on the same answer. */
 export function readyToAdvance(p: MelodyProgress): boolean {
   return (
+    !melodyCourseComplete(p) &&
     p.points === MELODY_POINTS &&
     (melodyStep(p.step).target === null || p.target === NEWEST_ANSWERS) &&
     (p.drill === "practice" || p.streak === RECALL_STREAK)
@@ -54,6 +66,7 @@ export function readyToAdvance(p: MelodyProgress): boolean {
 }
 
 export function towardsMoveOn(p: MelodyProgress): number {
+  if (melodyCourseComplete(p)) return 1;
   const targetLeft =
     melodyStep(p.step).target === null ? 0 : NEWEST_ANSWERS - p.target;
   const streakLeft = p.drill === "practice" ? 0 : RECALL_STREAK - p.streak;
@@ -69,7 +82,7 @@ export function scoreMelody(
   chosen: Tune,
 ) {
   const step = melodyStep(progress.step);
-  const given = step.starts.length === 1;
+  const given = step.given;
   if (
     asked.length !== melodyLength(progress) ||
     chosen.length !== asked.length ||
@@ -95,11 +108,7 @@ export function scoreMelody(
   });
   const perfect = !correct.includes(false);
   const result = { correct, perfect };
-  // Only the final Recall remains in place after passing. Let the learner
-  // continue practising without taking away their completed course.
-  if (readyToAdvance(progress) && !adjacentDrill(progress, 1)) {
-    return { result, progress };
-  }
+  if (melodyCourseComplete(progress)) return { result, progress };
   const scored: MelodyProgress = {
     ...progress,
     points,

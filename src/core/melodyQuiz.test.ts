@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { startDrill, readyToAdvance } from "./melodyProgress";
+import { startDrill, melodyCourseComplete } from "./melodyProgress";
 import {
   enterNote,
   hearingsLeft,
@@ -8,6 +8,7 @@ import {
   noteTotals,
   playbackEnded,
   requestPlayback,
+  resetMelodyStats,
   startMelodyCourse,
   stepMelodyBy,
   takeBack,
@@ -74,6 +75,49 @@ describe("answering a melody", () => {
       expect(enterNote(complete, 1)).toBe(complete);
     },
   );
+
+  it.each(["practice", "recall"] as const)(
+    "accepts entry and undo during a replay in %s",
+    (drill) => {
+      const first = startMelodyCourse(fixed, startDrill(1, drill));
+      const partial = enterNote(hear(first), 2);
+      const pending = requestPlayback(partial);
+      expect(takeBack(pending).entered).toEqual([1]);
+      const replay = melodyStarted(pending);
+      expect(requestPlayback(replay)).toBe(replay);
+      const tapped = enterNote(replay, 3);
+      expect(tapped.entered).toEqual([1, 2, 3]);
+      expect(takeBack(tapped)).toEqual(replay);
+      const done = enterNote(tapped, 2);
+      expect(done.stats.tunes.answered).toBe(1);
+      expect(enterNote(done, 1)).toBe(done);
+      expect(requestPlayback(done).playback).toBe("pending");
+    },
+  );
+
+  it("allows comparisons to replace a pending or playing comparison", () => {
+    const done = answer(startMelodyCourse(fixed, startDrill(2, "recall")));
+    const pending = requestPlayback(done);
+    expect(requestPlayback(pending)).not.toBe(pending);
+    const playing = melodyStarted(pending);
+    const replacement = requestPlayback(playing);
+    expect(replacement.playback).toBe("pending");
+    expect(playbackEnded(melodyStarted(replacement))).toEqual(done);
+  });
+
+  it("clears stats and session weighting without changing the course or current tune", () => {
+    const first = startMelodyCourse(fixed);
+    const done = answer(first, [3, 3, 3]);
+    expect(done.history.missed.size).toBeGreaterThan(0);
+    const partial = enterNote(hear(nextMelodyQuestion(done, fixed)), 2);
+    const reset = resetMelodyStats(partial);
+    expect(reset).toEqual({
+      ...partial,
+      stats: first.stats,
+      history: first.history,
+    });
+    expect(enterNote(enterNote(reset, 3), 2).stats.tunes.answered).toBe(1);
+  });
 
   it("checks the E D D C example once and uses the last occurrence of a degree for review", () => {
     const state = startMelodyCourse(fixed, startDrill(2));
@@ -159,24 +203,48 @@ describe("answering a melody", () => {
     const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
     let s = startMelodyCourse(random);
     const drills = new Set<string>();
-    for (let i = 0; i < 1000 && !readyToAdvance(s.progress); i++) {
+    for (let i = 0; i < 1000 && !melodyCourseComplete(s.progress); i++) {
       drills.add(s.question.step + s.question.drill);
       s = nextMelodyQuestion(answer(s), random);
     }
     expect(drills.size).toBe(18);
-    expect(readyToAdvance(s.progress)).toBe(true);
+    expect(melodyCourseComplete(s.progress)).toBe(true);
     expect(s.progress).toMatchObject({
       step: 9,
-      drill: "recall",
+      drill: "complete",
       points: 30,
       streak: 2,
     });
     expect(s.stats.tunes.correct).toBe(s.stats.tunes.answered);
     expect(reload(s).progress).toEqual(s.progress);
+    expect(stepMelodyBy(s, 1, fixed)).toBe(s);
+    const back = stepMelodyBy(s, -1, fixed);
+    expect(back.progress).toEqual(startDrill(9, "recall"));
+    const returned = stepMelodyBy(back, 1, fixed);
+    expect(melodyCourseComplete(returned.progress)).toBe(true);
+    expect(melodyCourseComplete(reload(returned).progress)).toBe(true);
+    expect(returned.question.notes).toHaveLength(8);
+    expect(returned.stats).toEqual(s.stats);
   });
 });
 
 describe("Melodies saves", () => {
+  it("recognises full final Recall counters and only allows completion at the end", () => {
+    const progress = {
+      ...startDrill(9, "recall"),
+      points: 30,
+      streak: 2,
+      completed: 8,
+    };
+    const restored = fromSavedMelodies({ version: 1, progress }, fixed);
+    expect(restored?.progress).toEqual({ ...progress, drill: "complete" });
+    expect(restored?.question.drill).toBe("recall");
+    const invalid = { ...progress, step: 8, drill: "complete" };
+    expect(
+      fromSavedMelodies({ version: 1, progress: invalid }, fixed)?.progress,
+    ).toEqual(startDrill());
+  });
+
   it("restores course and separate do counts but discards a partial tune and its hearings", () => {
     const initial = startMelodyCourse(fixed, startDrill(6, "recall"));
     const done = answer({
