@@ -128,7 +128,9 @@ const ICONS = {
   melodies: MelodiesIcon,
 };
 
-export function ExerciseIcon({ exercise }: { exercise: keyof typeof ICONS }) {
+export type Exercise = keyof typeof ICONS;
+
+export function ExerciseIcon({ exercise }: { exercise: Exercise }) {
   const Icon = ICONS[exercise];
   return (
     <svg

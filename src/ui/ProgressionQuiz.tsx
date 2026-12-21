@@ -69,7 +69,7 @@ import { answerColumns } from "./answerLayout";
 import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
-import { ExerciseIcon } from "./ExerciseIcons";
+import { ActionBar, ExerciseHeading, QuestionActions } from "./Exercise";
 import { PlayIcon } from "./PlayIcon";
 import { progressionShortcutFor } from "./shortcuts";
 import {
@@ -483,10 +483,9 @@ export function ProgressionQuiz() {
       aria-labelledby="progressions-heading"
       className="quiz-page progression-page"
     >
-      <h2 id="progressions-heading">
-        <ExerciseIcon exercise="progressions" />
+      <ExerciseHeading exercise="progressions" mode={LEVEL_LABELS[mode]}>
         Chord progressions
-      </h2>
+      </ExerciseHeading>
 
       <details
         className="settings"
@@ -664,6 +663,7 @@ export function ProgressionQuiz() {
       <ResultSlot
         correct={lastResult ? allRight : undefined}
         news={lastResult ? resultNews : news}
+        prompt="Name the chords in order."
         instructions={
           !started && (
             <span>
@@ -887,41 +887,15 @@ export function ProgressionQuiz() {
       {/* The buttons in a bar that stays at the bottom of the screen while
           the exercise is in view. Your answer and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
-      <div className="action-bar">
-        <div className="controls action-row">
-          <button
-            type="button"
-            className={canAnswer ? "tonal" : "filled"}
-            onClick={playQuestion}
-            data-key="A"
-            aria-keyshortcuts="A"
-          >
-            {canAnswer ? "Replay" : "Play"}
-          </button>
-          {lastResult && !allRight && (
-            <button
-              type="button"
-              className="tonal"
-              onClick={hearAnswer}
-              data-key="C"
-              aria-keyshortcuts="C"
-            >
-              Your answer
-            </button>
-          )}
-          {lastResult && (
-            <button
-              type="button"
-              className="filled"
-              onClick={next}
-              data-key="Space"
-              aria-keyshortcuts="Space Enter"
-            >
-              Next
-            </button>
-          )}
-        </div>
-      </div>
+      <ActionBar>
+        <QuestionActions
+          heard={canAnswer}
+          onPlay={playQuestion}
+          onCompare={twoRows ? hearAnswer : undefined}
+          compareLabel="Your answer"
+          onNext={lastResult ? next : undefined}
+        />
+      </ActionBar>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

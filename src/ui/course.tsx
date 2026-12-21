@@ -101,12 +101,15 @@ export function ResultSlot({
   correct,
   news,
   instructions,
+  prompt,
   levelChange = false,
   children,
 }: {
   correct: boolean | undefined;
   news: (string | null)[];
   instructions: ReactNode;
+  /** After the first play, give the question a short label when there's no course news. */
+  prompt?: string;
   levelChange?: boolean;
   children: ReactNode;
 }) {
@@ -122,11 +125,11 @@ export function ResultSlot({
     ));
   return (
     <div className={levelChange ? "result-slot level-change" : "result-slot"}>
-      <p className="intro">
+      <p className={answered ? "intro" : "intro prompt"}>
         <span role="status" aria-atomic="true">
           {!answered && announcements}
         </span>
-        {!answered && instructions}
+        {!answered && (instructions || (announcements.length === 0 && prompt))}
       </p>
       <p
         role="status"

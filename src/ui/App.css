@@ -37,6 +37,7 @@
 
   --radius-s: 0.75rem;
   --radius-m: 1rem;
+  --radius-l: 1.25rem;
 
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
@@ -131,7 +132,7 @@ main:not(.page-home) .app-title {
 
 main:not(.page-home) h1 {
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--on-var);
 }
 
@@ -283,10 +284,10 @@ main:not(.page-home) h1 {
   list-style: none;
 }
 
-/* Items are spaced, not separated by dots, so a wrapped line never starts
-   or ends with a stray one. Each item wraps whole. */
+/* Keep each link together unless it's wider than the screen. */
 .footer-links li {
-  white-space: nowrap;
+  width: max-content;
+  max-width: 100%;
 }
 
 .footer-links a {
@@ -432,12 +433,12 @@ button.tonal:not(:disabled):active {
   flex: 1;
 }
 
-/* Answers: a grid of tiles; an odd one out at the end spans the row. */
+/* Keep an opening pair side by side even on desktop. */
 .answers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
-  margin: 1rem 0;
+  margin: 0.5rem 0 1rem;
 }
 
 .answers .answer:last-child:nth-child(odd) {
@@ -445,7 +446,11 @@ button.tonal:not(:disabled):active {
 }
 
 @media (min-width: 40rem) {
-  .answers {
+  .answers:has(> :nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .answers:has(> :nth-child(4)) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
@@ -457,14 +462,53 @@ button.tonal:not(:disabled):active {
 .answer {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: 3.5rem;
-  /* Room on the right for the ✓ or ✗, there before it appears. */
-  padding: 0 1.6rem 0 1rem;
-  font-weight: 500;
-  text-align: left;
+  justify-content: center;
+  gap: 0.125rem;
+  min-width: 0;
+  min-height: 4.75rem;
+  padding: 0.5rem 0.25rem;
+  border-radius: var(--radius-m);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+}
+
+/* Shorthand for the name below it. The button keeps its full spoken name. */
+.answer[data-symbol]::before {
+  content: attr(data-symbol) / "";
+  font-size: 1.45rem;
+  font-weight: 750;
+  line-height: 1.15;
+}
+
+.named .answer-label {
+  max-width: 100%;
+  text-wrap: balance;
+}
+
+.answer:disabled {
+  opacity: 1;
+  color: color-mix(in srgb, var(--on) 72%, var(--bg));
+  background: color-mix(in srgb, var(--container) 72%, var(--bg));
+}
+
+@media (min-height: 46rem) {
+  .answers:not(:has(> :nth-child(3))) .answer {
+    min-height: 5.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .answer,
+  .slot,
+  .action-bar button {
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+  }
 }
 
 .answer.right {
@@ -513,7 +557,6 @@ button.tonal:not(:disabled):active {
   font-weight: 700;
 }
 
-/* After an answer, a play icon before each interval: tapping plays it. */
 .answer-label {
   display: inline-flex;
   align-items: center;
@@ -569,14 +612,6 @@ button.tonal:not(:disabled):active {
   width: 0.7rem;
   height: 0.85rem;
   opacity: 0.75;
-}
-
-/*
- * Before answering there's no icon, but its room is kept: the icon's width
- * plus the label's gap. So names don't move when the icons appear.
- */
-.answer-label.before-answer {
-  padding-left: 1.25rem;
 }
 
 /* Feedback after an answer, as a tinted card. */
@@ -732,7 +767,7 @@ button.tonal:not(:disabled):active {
 .level-line {
   margin: 0 0 0.25rem;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--primary);
   text-align: center;
 }
@@ -817,7 +852,7 @@ button.tonal:not(:disabled):active {
 .step-line .step-button {
   min-width: 3rem;
   padding: 0;
-  font-size: 1.4rem;
+  font-size: 1.65rem;
   line-height: 1;
 }
 
@@ -836,7 +871,8 @@ button.tonal:not(:disabled):active {
   margin: 0 0 1rem;
   padding: 0 1rem;
   border-radius: var(--radius-m);
-  background: var(--container);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--outline-var);
 }
 
 .settings summary {
@@ -885,8 +921,14 @@ button.tonal:not(:disabled):active {
   padding-bottom: 0.5rem;
 }
 
+.settings[open] summary {
+  border-bottom: 1px solid var(--outline-var);
+  margin-bottom: 0.875rem;
+}
+
 .segmented,
 .key-picker {
+  min-width: 0;
   margin: 0 0 1rem;
   padding: 0;
   border: none;
@@ -915,6 +957,10 @@ button.tonal:not(:disabled):active {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
+  gap: 0.15rem;
+  padding: 0.1875rem;
+  background: var(--container);
+  border-radius: var(--radius-m);
 }
 
 .segments label {
@@ -926,12 +972,12 @@ button.tonal:not(:disabled):active {
   /* a comfortable tap target on a phone */
   min-height: 2.75rem;
   padding: 0 0.25rem;
-  border: 1px solid var(--outline-var);
-  background: var(--surface);
+  border-radius: var(--radius-s);
+  background: transparent;
   color: var(--on);
   font-size: 0.95rem;
   font-weight: 500;
-  white-space: nowrap;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -949,18 +995,6 @@ button.tonal:not(:disabled):active {
   font-size: 0.75rem;
   font-weight: 400;
   opacity: 0.8;
-}
-
-.segments label + label {
-  margin-left: -1px;
-}
-
-.segments label:first-child {
-  border-radius: 999px 0 0 999px;
-}
-
-.segments label:last-child {
-  border-radius: 0 999px 999px 0;
 }
 
 .segments label:hover {
@@ -998,6 +1032,46 @@ button.tonal:not(:disabled):active {
 .scale-control .segments {
   grid-auto-flow: row;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr);
+}
+
+/* The scale menu and the longer radio labels get a line of their own
+   when large type leaves too little room for equal-width segments. */
+@container (width < 23rem) {
+  .scale-control .segments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .segments .segment-menu {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 20rem) {
+  .segments:has(> :nth-child(3)):not(:has(.segment-menu)) {
+    grid-auto-flow: row;
+  }
+}
+
+@container (width < 16rem) {
+  .settings {
+    padding-inline: 0.625rem;
+  }
+
+  .settings fieldset {
+    overflow-wrap: anywhere;
+  }
+
+  .segments,
+  .scale-control .segments {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+  }
+
+  .key-picker label,
+  .key-picker select {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 .segment-menu select {
@@ -1242,14 +1316,14 @@ tbody tr > * {
 /* The start page. */
 .page-home h2 {
   margin: 0.5rem 0 0.75rem;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 1.05rem;
+  font-weight: 700;
   color: var(--on-var);
 }
 
 .exercises {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1264,10 +1338,12 @@ tbody tr > * {
   gap: 0.875rem;
   box-sizing: border-box;
   min-height: 5.875rem;
-  padding: 0.875rem 2rem 0.875rem 0.75rem;
-  border-radius: var(--radius-m);
+  padding: 0.875rem 2.625rem 0.875rem 0.75rem;
+  border-radius: var(--radius-l);
   background: var(--exercise-bg);
-  color: var(--on);
+  color: var(--on-var);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--exercise-ink) 12%, transparent);
   font-size: 0.875rem;
   line-height: 1.4;
   text-decoration: none;
@@ -1313,7 +1389,9 @@ tbody tr > * {
 .exercise-title {
   display: block;
   margin-bottom: 0.25rem;
-  font-size: 1.0625rem;
+  color: var(--on);
+  font-size: 1.15rem;
+  font-weight: 750;
   line-height: 1.2;
   letter-spacing: -0.015em;
 }
@@ -1322,7 +1400,7 @@ tbody tr > * {
 @media (max-width: 24rem) {
   .exercise {
     gap: 0.55rem;
-    padding-inline: 0.625rem 1.75rem;
+    padding-inline: 0.625rem 2.375rem;
   }
 
   .exercise-title {
@@ -1333,7 +1411,7 @@ tbody tr > * {
 .exercise::after {
   content: "";
   position: absolute;
-  right: 1rem;
+  right: 1.125rem;
   width: 0.5rem;
   height: 0.5rem;
   border-right: 2px solid var(--exercise-ink);
@@ -1343,6 +1421,20 @@ tbody tr > * {
 
 .exercise:is(:hover, :active) {
   background: color-mix(in srgb, var(--exercise-bg), var(--on) 6%);
+}
+
+.exercise:focus-visible {
+  outline-color: var(--exercise-ink);
+}
+
+.exercise::before {
+  content: "";
+  position: absolute;
+  right: 0.55rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border-radius: 50%;
 }
 
 /* A tap opens the exercise before a full animation can play. On touch
@@ -1640,6 +1732,7 @@ footer p {
 .slot.current {
   border-style: dashed;
   border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-container) 42%, var(--surface));
 }
 
 .slot.right {
@@ -1731,6 +1824,80 @@ footer p {
   accent-color: var(--primary);
 }
 
+.exercise-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+main:not(.page-home) .exercise-heading h2 {
+  margin: 0;
+  flex-shrink: 0;
+  max-width: 100%;
+  letter-spacing: -0.025em;
+  font-weight: 750;
+}
+
+.exercise-mode {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.45rem 0.75rem;
+  background: var(--container);
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.3;
+  border-radius: 999px;
+}
+
+.exercise-mode span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.exercise-mode svg,
+.next svg {
+  width: 1.125rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@container (width < 28rem) {
+  :is(.progression-page, .degree-page) .exercise-mode {
+    display: none;
+  }
+}
+
+@container (width < 18rem) {
+  .exercise-mode {
+    display: none;
+  }
+}
+
+@container (width < 12rem) {
+  main:not(.page-home) .exercise-heading h2 {
+    font-size: clamp(1rem, 11cqi, 1.15rem);
+  }
+
+  .quiz-page .answers.named {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quiz-page :is(.course, .result-slot, .answer) {
+    overflow-wrap: anywhere;
+  }
+}
+
 .quiz-page h2 {
   /* The notes use the exercise colour and their eyes use the card tint. */
   --exercise-ink: var(--primary);
@@ -1754,7 +1921,7 @@ main .progression-page h2 {
   font-size: clamp(1.35rem, 7vw, 1.85rem);
 }
 
-/* The settings, folded: one line, cut short if it's too long. */
+/* The folded summary gets a line of its own at very large text sizes. */
 .quiz-page .settings {
   margin-bottom: 0.75rem;
 }
@@ -1768,6 +1935,7 @@ main .progression-page h2 {
   padding-top: 0;
   padding-bottom: 0;
   font-size: 0.875rem;
+  font-weight: 700;
   color: var(--primary);
 }
 
@@ -1779,6 +1947,20 @@ main .progression-page h2 {
   color: var(--on-var);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container (width < 12rem) {
+  .quiz-page .settings summary {
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .quiz-page .settings-summary {
+    max-width: 100%;
+    font-size: 0.75rem;
+  }
 }
 
 /* The level and step above the progress bar. */
@@ -1800,6 +1982,7 @@ main .progression-page h2 {
   grid-row: 1;
   align-self: end;
   margin: 0;
+  font-size: 0.9375rem;
 }
 
 /* Room for two lines, which the step's text takes once it counts points
@@ -1829,7 +2012,7 @@ main .progression-page h2 {
 .quiz-page .ladder-bar {
   grid-column: 1 / -1;
   grid-row: 3;
-  margin-top: 0.4rem;
+  margin-top: 0.35rem;
 }
 
 /* What the course brings next (#14): beside each other where they fit, one
@@ -2013,6 +2196,13 @@ main .progression-page h2 {
   color: var(--on-var);
 }
 
+.result-slot .intro.prompt {
+  background: var(--container);
+  color: var(--on);
+  border-radius: var(--radius-m);
+  padding: 0.6rem 0.85rem;
+}
+
 /* News beside the instructions, no taller than their lines, or under the
    result, in its colours. */
 .intro .announcement {
@@ -2046,7 +2236,8 @@ main .progression-page h2 {
     line-height: 1.25;
   }
 
-  .result-slot :is(.correct, .wrong) {
+  .result-slot :is(.correct, .wrong),
+  .result-slot .intro.prompt {
     padding: 0.4rem 0.5rem;
   }
 }
@@ -2137,8 +2328,13 @@ main .progression-page h2 {
     line-height: 1.2;
   }
 
-  .result-slot.level-change p.correct {
+  .result-slot.level-change p.correct,
+  .result-slot.level-change .intro.prompt {
     padding: 0.25rem 0.5rem;
+  }
+
+  .result-slot.level-change .intro.prompt {
+    margin-inline: -0.5rem;
   }
 
   .level-change .correct .announcement {
@@ -2209,9 +2405,43 @@ main .progression-page h2 {
 }
 
 .keyboard-shape {
+  display: grid;
+  place-items: center;
   width: 100%;
   max-width: 28rem;
   margin: 0 auto;
+}
+
+.sound-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8%;
+  width: 64%;
+  height: 60%;
+  color: var(--outline-var);
+}
+
+.sound-wave span {
+  width: 1.75%;
+  background: currentColor;
+  border-radius: 999px;
+}
+
+.sound-wave.playing {
+  color: var(--primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sound-wave.playing span {
+    animation: sound-wave 0.62s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes sound-wave {
+  from {
+    transform: scaleY(0.3);
+  }
 }
 
 /* Every button in one bar, at the bottom of the screen while the exercise
@@ -2286,6 +2516,15 @@ main .progression-page h2 {
   line-height: 1.2;
 }
 
+.action-bar button {
+  border-radius: var(--radius-m);
+  font-weight: 650;
+}
+
+.action-row .next svg {
+  display: none;
+}
+
 .action-row > :only-child {
   flex: 1;
 }
@@ -2314,6 +2553,96 @@ main .progression-page h2 {
   }
 }
 
+/* Keep the listening buttons together. Reserve Next's row before the answer
+   so Replay stays under the same finger. Short screens keep the compact bar. */
+@media (min-height: 47rem) {
+  @container (min-width: 20rem) {
+    .quiz-page:not(.degree-page) .action-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(3rem, auto));
+    }
+
+    .quiz-page:not(.degree-page) .action-row > :first-child:not(:has(+ .tonal)),
+    .action-row > .next {
+      grid-column: 1 / -1;
+    }
+
+    /* Scale degrees has two more listening tools. Put all three on the
+       first line so the new row for Next doesn't make the bar taller. */
+    .degree-page .action-bar {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .degree-page .action-bar .controls {
+      display: contents;
+    }
+
+    .degree-page .bar-keyboard {
+      grid-column: 1 / -1;
+    }
+
+    .degree-page .action-bar:not(:has(.next))::after {
+      content: "";
+      grid-column: 1 / -1;
+      height: 3rem;
+    }
+
+    .degree-page .action-bar button:not(.next) {
+      padding-inline: 0.25rem;
+      font-size: 0.875rem;
+      line-height: 1.2;
+    }
+
+    .action-row .next {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .action-row .next svg {
+      display: block;
+    }
+  }
+
+  @container (20rem <= width < 27rem) {
+    .degree-page .action-bar .controls button:not(.next)::after {
+      content: none;
+    }
+  }
+}
+
+/* At 200% text the piano and its tools can occupy most of a phone.
+   Leave them in the page and let whole buttons move to the next line. */
+@container (width < 11rem) {
+  .quiz-page .action-bar {
+    position: static;
+  }
+
+  .quiz-page .action-bar .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .quiz-page .action-bar .controls button {
+    flex: 1 1 auto;
+    min-height: 2.25rem;
+    padding-inline: 0.125rem;
+    font-size: 0.8125rem;
+    white-space: normal;
+  }
+
+  .quiz-page .action-bar .controls .next {
+    flex-basis: 100%;
+  }
+
+  .quiz-page :where(button, a, input, select, summary):not(.action-bar *) {
+    scroll-margin-bottom: 4px;
+  }
+}
+
 /* The answers: tiles, up to four in a row (answerLayout.ts), the last
    row's widened to fill it. Each has its number over its syllable. */
 .answers.tiles {
@@ -2325,11 +2654,8 @@ main .progression-page h2 {
 
 .tiles .answer {
   flex: 1 1 calc(25% - 0.5rem);
-  flex-direction: column;
-  justify-content: center;
   min-height: 4rem;
   padding: 0;
-  text-align: center;
 }
 
 .tiles[data-columns="3"] .answer {
@@ -2365,9 +2691,8 @@ main .progression-page h2 {
 
 /* After an answer: the play icon in the tile's top left corner, the ✓ or
    ✗ in its bottom right, clear of the shortcut key at the top right. */
-.tiles .play-icon,
-.slot .play-icon,
-.chord-page .answer .play-icon {
+.answer .play-icon,
+.slot .play-icon {
   position: absolute;
   top: 0.45rem;
   left: 0.45rem;
@@ -2380,13 +2705,29 @@ main .progression-page h2 {
   left: 0.3rem;
 }
 
-.tiles .mark {
+.answer .mark {
   top: auto;
   right: 0.5rem;
   bottom: 0.3rem;
   transform: none;
   font-size: 0.9rem;
   line-height: 1;
+}
+
+/* Shorthand and the play icon share the upper part of the tile. Longer
+   chord symbols need a line of their own, clear of the shortcut. */
+.chord-page .named .answer {
+  padding-block: 1.4rem 0.5rem;
+}
+
+.chord-page .answer[data-symbol]::before {
+  font-size: 1.2rem;
+}
+
+.chord-page .named .answer-label {
+  padding-inline: 1rem;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 /* Four tiles across run out of room for the shortcut first (#77). */
@@ -2401,14 +2742,19 @@ main .progression-page h2 {
    shortcut and mark, even before answering. The Roman numerals fit as is. */
 @container (width < 18rem) {
   .answers:not(.numerals) .answer {
+    min-height: 4rem;
     justify-content: center;
     padding: 1.35rem 0.15rem 0.15rem;
     text-align: center;
     line-height: 1.2;
   }
 
-  .answer-label.before-answer {
-    padding-left: 0;
+  .answer[data-symbol]::before {
+    display: none;
+  }
+
+  .chord-page .named .answer-label {
+    padding: 0;
   }
 
   .answer .play-icon {

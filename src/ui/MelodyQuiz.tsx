@@ -35,9 +35,8 @@ import {
 } from "../core/melodySchedule";
 import { accuracy } from "../core/stats";
 import { answerColumns } from "./answerLayout";
-import { useScrollRoomForBar } from "./barRoom";
 import { ResultSlot } from "./course";
-import { ExerciseIcon } from "./ExerciseIcons";
+import { ActionBar, ExerciseHeading, QuestionActions } from "./Exercise";
 import { MelodyCourse } from "./MelodyCourse";
 import { MelodySlots } from "./MelodySlots";
 import { PlayIcon } from "./PlayIcon";
@@ -73,10 +72,8 @@ export function MelodyQuiz() {
   const left = hearingsLeft(quiz);
   const limited = Number.isFinite(left);
   const disabled = !lastResult && (busy || left === 0);
-  const bar = useRef<HTMLDivElement>(null);
   const entry = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
-  useScrollRoomForBar(bar);
 
   // The title and course can scroll away on a short phone. Bring the
   // entire entry area above the bar when starting a question, including
@@ -209,10 +206,12 @@ export function MelodyQuiz() {
       className="quiz-page melody-page"
       aria-labelledby="melodies-heading"
     >
-      <h2 id="melodies-heading">
-        <ExerciseIcon exercise="melodies" />
+      <ExerciseHeading
+        exercise="melodies"
+        mode={question.drill === "recall" ? "Recall" : "Practice"}
+      >
         Melodies
-      </h2>
+      </ExerciseHeading>
       <MelodyCourse progress={progress} busy={busy} onStep={step} />
       <div ref={result}>
         <ResultSlot
@@ -321,42 +320,17 @@ export function MelodyQuiz() {
           Couldn't load the piano sounds. Check your connection and try again.
         </p>
       )}
-      <div className="action-bar" ref={bar}>
-        <div className="controls action-row">
-          <button
-            type="button"
-            className={hearings ? "tonal" : "filled"}
-            disabled={disabled}
-            onClick={playQuestion}
-            data-key="A"
-            aria-keyshortcuts="A"
-          >
-            {hearings ? replay : "Play"}
-          </button>
-          {twoRows && (
-            <button
-              type="button"
-              className="tonal"
-              onClick={compare}
-              data-key="C"
-              aria-keyshortcuts="C"
-            >
-              Your answer
-            </button>
-          )}
-          {lastResult && (
-            <button
-              type="button"
-              className="filled"
-              onClick={next}
-              data-key="Space"
-              aria-keyshortcuts="Space Enter"
-            >
-              Next
-            </button>
-          )}
-        </div>
-      </div>
+      <ActionBar>
+        <QuestionActions
+          heard={hearings > 0}
+          onPlay={playQuestion}
+          disabled={disabled}
+          replayLabel={replay}
+          onCompare={twoRows ? compare : undefined}
+          compareLabel="Your answer"
+          onNext={lastResult ? next : undefined}
+        />
+      </ActionBar>
       <Stats stats={stats} onReset={() => setQuiz(resetMelodyStats)} />
     </section>
   );

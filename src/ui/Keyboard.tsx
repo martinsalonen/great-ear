@@ -38,13 +38,26 @@ const ASPECT = `${WHITE_KEYS * KEY_WIDTH + 2} / ${KEY_HEIGHT + 2}`;
 
 /**
  * Before the keyboard joins the button bar, the room it will take, in the
- * page just above the bar, empty (#29). The page is then as tall before an
+ * page just above the bar (#29). The page is then as tall before an
  * answer as after, so the bar, and its buttons, never move when it comes.
+ * The listening indicator is independent of the pitches in the question.
  */
-export function KeyboardRoom() {
+export function KeyboardRoom({ playing }: { playing: boolean }) {
   return (
     <div className="keyboard-room" aria-hidden="true">
-      <div className="keyboard-shape" style={{ aspectRatio: ASPECT }} />
+      <div className="keyboard-shape" style={{ aspectRatio: ASPECT }}>
+        <div className={playing ? "sound-wave playing" : "sound-wave"}>
+          {[
+            18, 32, 24, 46, 74, 42, 27, 64, 92, 55, 30, 57, 79, 43, 22, 44, 68,
+            92, 56, 30, 18, 42, 68, 39, 23, 30, 16,
+          ].map((height, i) => (
+            <span
+              key={i}
+              style={{ height: height + "%", animationDelay: -i * 0.19 + "s" }}
+            />
+          ))}
+        </div>
+      </div>
       <p className="now-playing" />
     </div>
   );

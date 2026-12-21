@@ -82,10 +82,9 @@ import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
-import { ExerciseIcon } from "./ExerciseIcons";
+import { ActionBar, ExerciseHeading, QuestionActions } from "./Exercise";
 import { DegreeTiles } from "./DegreeTiles";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
-import { useScrollRoomForBar } from "./barRoom";
 import { askedDegree, degreeShortcutFor } from "./shortcuts";
 import {
   DEGREES_KEY,
@@ -260,9 +259,6 @@ export function DegreeQuiz() {
   // Counts playbacks, so one that waited for the piano can tell whether a
   // newer one started meanwhile (#31).
   const playbacks = useRef(0);
-  // The button bar: answers scrolled into view stop above it (#29).
-  const bar = useRef<HTMLDivElement>(null);
-  useScrollRoomForBar(bar);
   // Folded until the learner opens them, so the question comes first; then
   // as they were left.
   const [settingsOpen, setSettingsOpen] = useState(
@@ -635,10 +631,9 @@ export function DegreeQuiz() {
       aria-labelledby="degrees-heading"
       className="quiz-page degree-page"
     >
-      <h2 id="degrees-heading">
-        <ExerciseIcon exercise="degrees" />
+      <ExerciseHeading exercise="degrees" mode={scaleLabel(settings.scale)}>
         Scale degrees
-      </h2>
+      </ExerciseHeading>
 
       <details
         className="settings"
@@ -910,6 +905,7 @@ export function DegreeQuiz() {
           !started &&
           "The chords set up a home note called do. Listen to the single note, then choose its place in the scale."
         }
+        prompt="Which scale degree do you hear?"
       >
         {lastResult &&
           (lastResult.correct
@@ -940,8 +936,8 @@ export function DegreeQuiz() {
 
       {/* Every button in one bar, which stays at the bottom of the screen
           while the exercise is in view, where a thumb reaches it. */}
-      {low === undefined && <KeyboardRoom />}
-      <div className="action-bar keyboard-bar" ref={bar}>
+      {low === undefined && <KeyboardRoom playing={busy} />}
+      <ActionBar keyboard>
         {low !== undefined && (
           // The keyboard joins the bar, as the buttons after an answer do,
           // so it's in view next to Replay and Compare (#29).
@@ -993,29 +989,15 @@ export function DegreeQuiz() {
             Compare
           </button>
         </div>
-        <div className="controls action-row">
-          <button
-            type="button"
-            className={heard ? "tonal" : "filled"}
-            onClick={playQuestion}
-            data-key="A"
-            aria-keyshortcuts="A"
-          >
-            {heard ? "Replay question" : "Play question"}
-          </button>
-          {lastResult && (
-            <button
-              type="button"
-              className="filled"
-              onClick={next}
-              data-key="Space"
-              aria-keyshortcuts="Space Enter"
-            >
-              Next question
-            </button>
-          )}
-        </div>
-      </div>
+        <QuestionActions
+          heard={heard}
+          onPlay={playQuestion}
+          playLabel="Play question"
+          replayLabel="Replay question"
+          nextLabel="Next question"
+          onNext={lastResult ? next : undefined}
+        />
+      </ActionBar>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

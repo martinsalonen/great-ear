@@ -88,9 +88,13 @@ import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
-import { ExerciseIcon } from "./ExerciseIcons";
+import {
+  ActionBar,
+  AnswerTile,
+  ExerciseHeading,
+  QuestionActions,
+} from "./Exercise";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
-import { useScrollRoomForBar } from "./barRoom";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -340,17 +344,6 @@ function notesText(question: IntervalQuestion): string {
     .join(joiner);
 }
 
-/** The mark on an answer once it's answered: ✓ right, ✗ your wrong pick. */
-function answerMark(
-  name: IntervalName,
-  asked: IntervalName,
-  chosen: IntervalName,
-): string | null {
-  if (name === asked) return "✓";
-  if (name === chosen) return "✗";
-  return null;
-}
-
 /**
  * What the "Playing" line says: the interval and its notes, or for the
  * interval asked just "the one asked", as the feedback already shows its
@@ -497,23 +490,6 @@ function ScaleControl({
 }
 
 /**
- * A play triangle, drawn rather than typed: iPhones show the ▶ character as
- * a colourful emoji.
- */
-function PlayIcon() {
-  return (
-    <svg
-      className="play-icon"
-      viewBox="0 0 10 12"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M0 0v12l10-6z" fill="currentColor" />
-    </svg>
-  );
-}
-
-/**
  * Plays the events, running the cues as their notes sound. Returns false
  * without playing if `left` was aborted while the piano loaded.
  */
@@ -582,9 +558,6 @@ export function IntervalQuiz() {
   // An older playback's cues can't light a key once a newer one starts,
   // even while the newer one waits for the piano (#169).
   const latestOnly = useRef(latestCues());
-  // The button bar: answers scrolled into view stop above it (#29).
-  const bar = useRef<HTMLDivElement>(null);
-  useScrollRoomForBar(bar);
   // Folded until the learner opens them, so the question comes first; then
   // as they were left.
   const [settingsOpen, setSettingsOpen] = useState(
@@ -924,11 +897,13 @@ export function IntervalQuiz() {
   ];
 
   return (
-    <section aria-labelledby="quiz-heading" className="quiz-page">
-      <h2 id="quiz-heading">
-        <ExerciseIcon exercise="intervals" />
+    <section aria-labelledby="intervals-heading" className="quiz-page">
+      <ExerciseHeading
+        exercise="intervals"
+        mode={sound === "harmonic" ? "Harmonic" : "Melodic"}
+      >
         Intervals
-      </h2>
+      </ExerciseHeading>
 
       <details
         className="settings"
@@ -1050,11 +1025,10 @@ export function IntervalQuiz() {
         onResume={() => changePractice("progressive")}
         disabled={busy}
       >
-        {level && (
-          <p className="level-line">
-            Level {level.number} of {level.of} · {levelName({ scale, track })}
-          </p>
-        )}
+        <p className="level-line">
+          {level && `Level ${level.number} of ${level.of} · `}
+          {levelName({ scale, track })}
+        </p>
         <div className="step-line">
           <button
             type="button"
@@ -1094,6 +1068,7 @@ export function IntervalQuiz() {
         instructions={
           followed !== instructions(mode, sound) && instructions(mode, sound)
         }
+        prompt="Which interval do you hear?"
       >
         {lastResult &&
           (lastResult.correct
@@ -1101,53 +1076,26 @@ export function IntervalQuiz() {
             : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`)}
       </ResultSlot>
 
-      <div className="answers" role="group" aria-label="Answers">
-        {asking.map(({ name, label }) => {
-          // Once answered, the answers play their interval instead, and a
-          // play icon shows it. The icon and marks are hidden from screen
-          // readers, which get the hint and feedback below in words, and the
-          // buttons keep their names.
-          const mark =
-            lastResult &&
-            answerMark(name, question.interval, lastResult.chosen);
-          // After an answer, the interval sounding is outlined. Never
-          // before: that would give the answer away.
-          const sounding = lastResult && playing?.interval === name;
-          const className = [
-            "answer",
-            mark === "✓" ? "right" : mark === "✗" ? "picked" : null,
-            sounding ? "sounding" : null,
-          ]
-            .filter(Boolean)
-            .join(" ");
-          return (
-            <button
-              key={name}
-              type="button"
-              className={className}
-              onClick={() => (lastResult ? hear(name) : answer(name))}
-              disabled={!heard}
-              aria-pressed={lastResult?.chosen === name}
-              aria-keyshortcuts={keyLabel(name)}
-            >
-              <span
-                className={
-                  lastResult ? "answer-label" : "answer-label before-answer"
-                }
-                data-key={keyLabel(name)}
-              >
-                {lastResult && <PlayIcon />}
-                {label}
-              </span>
-              {mark && (
-                <span className="mark" aria-hidden="true">
-                  {" "}
-                  {mark}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="answers named" role="group" aria-label="Answers">
+        {asking.map(({ name, label, short }) => (
+          <AnswerTile
+            key={name}
+            value={name}
+            symbol={short}
+            shortcut={keyLabel(name)}
+            result={
+              lastResult && {
+                asked: question.interval,
+                chosen: lastResult.chosen,
+              }
+            }
+            sounding={playing?.interval === name}
+            disabled={!heard}
+            onPick={lastResult ? hear : answer}
+          >
+            {label}
+          </AnswerTile>
+        ))}
       </div>
 
       {status === "loading" && <p role="status">Loading piano…</p>}
@@ -1177,8 +1125,8 @@ export function IntervalQuiz() {
       {/* The buttons in a bar that stays at the bottom of the screen while
           the exercise is in view. Compare and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
-      {!lastResult && <KeyboardRoom />}
-      <div className="action-bar keyboard-bar" ref={bar}>
+      {!lastResult && <KeyboardRoom playing={busy} />}
+      <ActionBar keyboard>
         {lastResult && (
           // After an answer the keyboard joins the bar, as Compare and Next
           // do, so it's in view next to Replay and Compare (#29). It starts
@@ -1206,40 +1154,17 @@ export function IntervalQuiz() {
             </p>
           </div>
         )}
-        <div className="controls action-row">
-          <button
-            type="button"
-            className={heard ? "tonal" : "filled"}
-            onClick={replay}
-            data-key="A"
-            aria-keyshortcuts="A"
-          >
-            {heard ? "Replay" : "Play"}
-          </button>
-          {lastResult && !lastResult.correct && (
-            <button
-              type="button"
-              className="tonal"
-              onClick={() => compare(lastResult.chosen)}
-              data-key="C"
-              aria-keyshortcuts="C"
-            >
-              Compare
-            </button>
-          )}
-          {lastResult && (
-            <button
-              type="button"
-              className="filled"
-              onClick={next}
-              data-key="Space"
-              aria-keyshortcuts="Space Enter"
-            >
-              Next
-            </button>
-          )}
-        </div>
-      </div>
+        <QuestionActions
+          heard={heard}
+          onPlay={replay}
+          onCompare={
+            lastResult && !lastResult.correct
+              ? () => compare(lastResult.chosen)
+              : undefined
+          }
+          onNext={lastResult ? next : undefined}
+        />
+      </ActionBar>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

@@ -6,7 +6,7 @@
 
 import { DEGREE_INFO, type Degree } from "../core/degrees";
 import { answerColumns } from "./answerLayout";
-import { PlayIcon } from "./PlayIcon";
+import { AnswerTile } from "./Exercise";
 import { degreeKey } from "./shortcuts";
 
 export function DegreeTiles({
@@ -33,49 +33,22 @@ export function DegreeTiles({
       aria-label="Answers"
       data-columns={answerColumns(degrees.length)}
     >
-      {degrees.map((degree) => {
-        const mark = !result
-          ? null
-          : degree === result.asked
-            ? "✓"
-            : degree === result.chosen
-              ? "✗"
-              : null;
-        const className = [
-          "answer",
-          mark === "✓" ? "right" : mark === "✗" ? "picked" : null,
-          result && sounding === degree ? "sounding" : null,
-        ]
-          .filter(Boolean)
-          .join(" ");
-        return (
-          <button
-            key={degree}
-            type="button"
-            className={className}
-            onClick={() => onPick(degree)}
-            disabled={disabled}
-            aria-pressed={result?.chosen === degree}
-            aria-keyshortcuts={degreeKey(degree)}
-          >
-            {result && <PlayIcon />}
-            <span className="answer-label" data-key={degreeKey(degree)}>
-              <span className="degree-number">
-                {DEGREE_INFO[degree].number}
-              </span>{" "}
-              <span className="degree-syllable">
-                {DEGREE_INFO[degree].syllable}
-              </span>
-            </span>
-            {mark && (
-              <span className="mark" aria-hidden="true">
-                {" "}
-                {mark}
-              </span>
-            )}
-          </button>
-        );
-      })}
+      {degrees.map((degree) => (
+        <AnswerTile
+          key={degree}
+          value={degree}
+          shortcut={degreeKey(degree)}
+          disabled={disabled}
+          result={result}
+          sounding={sounding === degree}
+          onPick={onPick}
+        >
+          <span className="degree-number">{DEGREE_INFO[degree].number}</span>{" "}
+          <span className="degree-syllable">
+            {DEGREE_INFO[degree].syllable}
+          </span>
+        </AnswerTile>
+      ))}
     </div>
   );
 }

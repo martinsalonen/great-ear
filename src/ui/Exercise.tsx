@@ -1,0 +1,166 @@
+import { useRef, type ReactNode } from "react";
+import { useScrollRoomForBar } from "./barRoom";
+import { ExerciseIcon, type Exercise } from "./ExerciseIcons";
+import { PlayIcon } from "./PlayIcon";
+
+/** The mode is also in the settings or course, so it can fold away on a narrow phone. */
+export function ExerciseHeading({
+  exercise,
+  mode,
+  children,
+}: {
+  exercise: Exercise;
+  mode: string;
+  children: string;
+}) {
+  return (
+    <div className="exercise-heading">
+      <h2 id={`${exercise}-heading`}>
+        <ExerciseIcon exercise={exercise} />
+        {children}
+      </h2>
+      <span className="exercise-mode">
+        <svg viewBox="0 0 20 18" aria-hidden="true">
+          <path d="M2 6v6M6 3v12M10 6v6M14 1v16M18 5v8" />
+        </svg>
+        <span>{mode}</span>
+      </span>
+    </div>
+  );
+}
+
+/** A single-choice answer becomes a listening button once the learner answers. */
+export function AnswerTile<T extends string | number>({
+  value,
+  result,
+  shortcut,
+  symbol,
+  disabled,
+  sounding,
+  onPick,
+  children,
+}: {
+  value: T;
+  result: { asked: T; chosen: T } | null;
+  shortcut: string;
+  symbol?: string;
+  disabled: boolean;
+  sounding?: boolean;
+  onPick: (value: T) => void;
+  children: ReactNode;
+}) {
+  const picked = result?.chosen === value;
+  const right = result?.asked === value;
+  const className = [
+    "answer",
+    right ? "right" : picked ? "picked" : null,
+    result && sounding ? "sounding" : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={disabled}
+      onClick={() => onPick(value)}
+      aria-pressed={picked}
+      aria-keyshortcuts={shortcut}
+      data-symbol={symbol}
+    >
+      {result && <PlayIcon />}
+      <span className="answer-label" data-key={shortcut}>
+        {children}
+      </span>
+      {(right || picked) && (
+        <span className="mark" aria-hidden="true">
+          {" "}
+          {right ? "✓" : "✗"}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Keep focused answers above the listening tools, including when a piano appears. */
+export function ActionBar({
+  keyboard,
+  children,
+}: {
+  keyboard?: boolean;
+  children: ReactNode;
+}) {
+  const bar = useRef<HTMLDivElement>(null);
+  useScrollRoomForBar(bar);
+  return (
+    <div
+      className={keyboard ? "action-bar keyboard-bar" : "action-bar"}
+      ref={bar}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Keep Play mounted as it becomes Replay, so keyboard focus stays with it. */
+export function QuestionActions({
+  heard,
+  disabled,
+  onPlay,
+  onCompare,
+  onNext,
+  playLabel = "Play",
+  replayLabel = "Replay",
+  compareLabel = "Compare",
+  nextLabel = "Next",
+}: {
+  heard: boolean;
+  disabled?: boolean;
+  onPlay: () => void;
+  onCompare?: () => void;
+  onNext?: () => void;
+  playLabel?: string;
+  replayLabel?: string;
+  compareLabel?: string;
+  nextLabel?: string;
+}) {
+  return (
+    <div className="controls action-row">
+      <button
+        type="button"
+        className={heard ? "tonal" : "filled"}
+        disabled={disabled}
+        onClick={onPlay}
+        data-key="A"
+        aria-keyshortcuts="A"
+      >
+        {heard ? replayLabel : playLabel}
+      </button>
+      {onCompare && (
+        <button
+          type="button"
+          className="tonal"
+          onClick={onCompare}
+          data-key="C"
+          aria-keyshortcuts="C"
+        >
+          {compareLabel}
+        </button>
+      )}
+      {onNext && (
+        <button
+          type="button"
+          className="filled next"
+          onClick={onNext}
+          data-key="Space"
+          aria-keyshortcuts="Space Enter"
+        >
+          {nextLabel}
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M2.5 10H17m-6-6 6 6-6 6" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}
