@@ -207,10 +207,16 @@ test("Next during a replay cancels its old timer before the new cadence", async 
   await next(page).click();
   // The old four-note tune (2.75 seconds) ends during the new cadence.
   await expect(find.nowPlaying(page)).toHaveText("Setting the key…");
+  // An old timer can unlock entry early and still leave the final count
+  // looking right. Check the controls while the new tune is sounding.
+  await expect(find.nowPlaying(page)).toHaveText("Melody", { timeout: 6500 });
+  await expect(answers(page).first()).toBeDisabled();
+  await expect(replay(page)).toBeDisabled();
   await expect(replay(page)).toHaveAccessibleName("Replay · 2 left", {
     timeout: 6500,
   });
   await expect(answers(page).first()).toBeEnabled();
+  await expect(replay(page)).toBeEnabled();
   await expect(replay(page)).toHaveAccessibleName("Replay · 2 left");
   await page.keyboard.press("3");
   await expect(slots(page).nth(1)).toContainText("3");
@@ -220,6 +226,73 @@ test("Next during a replay cancels its old timer before the new cadence", async 
   await expect(play(page)).toBeEnabled();
   await expect(find.stepLine(page)).toContainText("1/2 in a row");
   expect(await saved(page)).toBe(partial);
+});
+
+test("announces Major completion on the final pass and only once", async ({
+  page,
+}) => {
+  await openAt(page, {
+    step: 9,
+    drill: "recall",
+    points: 30,
+    streak: 1,
+    completed: 5,
+  });
+  await hear(page);
+  await enter(page, "11211211");
+  await expect(find.stepLine(page)).toHaveText("Major complete");
+  const result = page
+    .getByRole("status")
+    .filter({ hasText: "8 of 8 notes correct" });
+  await expect(result).toContainText("Major complete!");
+  await next(page).click();
+  await expect(answers(page).first()).toBeEnabled({ timeout: 12000 });
+  await enter(page, "11211211");
+  await expect(result).toBeVisible();
+  await expect(result).not.toContainText("Major complete!");
+  await expect(find.stepLine(page)).toHaveText("Major complete");
+});
+
+test("Recall announces the replay count after the tune, keeping the button up to date", async ({
+  page,
+}) => {
+  await openAt(page, { step: 1, drill: "recall" });
+  await play(page).click();
+  const status = page.getByRole("status");
+  for (const left of [2, 1]) {
+    await expect(find.nowPlaying(page)).toHaveText("Melody", { timeout: 7000 });
+    await expect(replay(page)).toHaveAccessibleName(`Replay · ${left} left`);
+    await expect(
+      status.filter({ hasText: /Melody|replays? left/ }),
+    ).toHaveCount(0);
+    await expect(replay(page)).toBeEnabled();
+    await expect(
+      status.filter({
+        hasText: left === 2 ? "2 replays left" : "1 replay left",
+      }),
+    ).toHaveCount(1);
+    if (left === 2) await replay(page).click();
+  }
+});
+
+test("undo keeps keyboard focus on the next undo button, then the answers", async ({
+  page,
+}) => {
+  await openAt(page, { step: 1, drill: "recall" });
+  await hear(page);
+  await enter(page, "23");
+  await page.getByRole("button", { name: "Step up" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Remove note 3, 3 mi" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Remove note 2, 2 re" }),
+  ).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(answers(page).first()).toBeFocused();
+  await expect(slots(page).first()).toContainText("Given");
 });
 
 test("Tab and Enter activate the chosen drill, answer and comparison controls", async ({

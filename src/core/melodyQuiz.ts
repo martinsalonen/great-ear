@@ -9,6 +9,7 @@ import {
 } from "./melodies";
 import {
   adjacentDrill,
+  melodyCourseComplete,
   melodyLength,
   scoreMelody,
   startDrill,
@@ -24,6 +25,8 @@ export interface MelodyQuestion {
   /** Retain the original rules while reviewing an answer that moved on. */
   step: number;
   drill: Drill;
+  /** After completion we keep asking Recall questions without another pass. */
+  courseWasComplete: boolean;
   notes: Tune;
   introduce: boolean;
 }
@@ -73,6 +76,7 @@ function ask(
     question: {
       step,
       drill: drill === "complete" ? "recall" : drill,
+      courseWasComplete: melodyCourseComplete(progress),
       tonic,
       voicing,
       notes,

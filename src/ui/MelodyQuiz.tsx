@@ -12,6 +12,7 @@ import {
   melodyStep,
   type MelodyDegree,
 } from "../core/melodies";
+import { melodyCourseComplete } from "../core/melodyProgress";
 import {
   canEnter,
   enterNote,
@@ -22,6 +23,7 @@ import {
   startMelodyCourse,
   stepMelodyBy,
   takeBack,
+  type MelodyQuizState,
   type MelodyStats,
   type MelodyTally,
 } from "../core/melodyQuiz";
@@ -42,6 +44,17 @@ import { PlayIcon } from "./PlayIcon";
 import { melodyShortcutFor } from "./shortcuts";
 import { MELODIES_KEY, loadSaved, save } from "./storage";
 import { useMelodyPlayback } from "./useMelodyPlayback";
+
+function courseNews({ question, progress }: MelodyQuizState) {
+  if (melodyCourseComplete(progress) && !question.courseWasComplete) {
+    return "Major complete!";
+  }
+  if (progress.step !== question.step) return `Step ${question.step} complete!`;
+  if (question.drill === "practice" && progress.drill === "recall") {
+    return "Practice complete! Next up is Recall.";
+  }
+  return null;
+}
 
 export function MelodyQuiz() {
   const [quiz, setQuiz] = useState(
@@ -103,6 +116,21 @@ export function MelodyQuiz() {
     if (twoRows) void play(quiz, tunePlayback(question, entered), "mine");
   }
 
+  const refocusAfterUndo = useRef(false);
+  function undo() {
+    refocusAfterUndo.current = !!document.activeElement?.matches(
+      '[aria-keyshortcuts="Backspace"]:focus-visible',
+    );
+    setQuiz(takeBack);
+  }
+  useLayoutEffect(() => {
+    if (!refocusAfterUndo.current) return;
+    refocusAfterUndo.current = false;
+    // The first button is now the previous note's undo, or the first
+    // answer tile if there are no more notes to take back.
+    entry.current?.querySelector("button")?.focus();
+  }, [entered]);
+
   function pick(degree: MelodyDegree) {
     if (!degrees.includes(degree)) return;
     if (lastResult) {
@@ -133,7 +161,7 @@ export function MelodyQuiz() {
         pick(shortcut.degree);
         break;
       case "back":
-        setQuiz(takeBack);
+        undo();
         break;
       case "play":
         playQuestion();
@@ -164,14 +192,17 @@ export function MelodyQuiz() {
   const latest = entered[entered.length - 1];
   const answered = question.notes.length - (given ? 1 : 0);
   const correct = lastResult?.correct.filter(Boolean).length;
-  const news =
-    progress.step !== question.step
-      ? `Step ${question.step} complete!`
-      : question.drill === "practice" && progress.drill === "recall"
-        ? "Practice complete! Next up is Recall."
-        : null;
   const replay = limited ? `Replay · ${left} left` : "Replay";
   const sounding = sound?.slot ?? null;
+  const playingText =
+    sound?.label ??
+    (lastResult
+      ? "Tap a note to hear it"
+      : canEnter(quiz)
+        ? `Note ${entered.length + 1} of ${question.notes.length}`
+        : question.introduce
+          ? "Two examples first"
+          : "");
 
   return (
     <section
@@ -186,7 +217,7 @@ export function MelodyQuiz() {
       <div ref={result}>
         <ResultSlot
           correct={lastResult?.perfect}
-          news={lastResult ? [news] : []}
+          news={lastResult ? [courseNews(quiz)] : []}
           instructions={
             <span>
               Listen to the melody, then tap the notes in order.{" "}
@@ -220,7 +251,7 @@ export function MelodyQuiz() {
               ? sounding
               : null
           }
-          onUndo={() => setQuiz(takeBack)}
+          onUndo={undo}
           onHear={(degree, i) =>
             void play(quiz, notePlayback(question, degree, i), "mine")
           }
@@ -236,24 +267,22 @@ export function MelodyQuiz() {
           />
         )}
 
-        <p className="now-playing" role="status">
-          {sound?.label ??
-            (lastResult
-              ? "Tap a note to hear it"
-              : canEnter(quiz)
-                ? `Note ${entered.length + 1} of ${question.notes.length}`
-                : question.introduce
-                  ? "Two examples first"
-                  : "")}
+        {/* Keep the question's first note clear of live announcements.
+            The button shows the new count immediately, speech waits. */}
+        <p className="now-playing">
+          <span role="status">{playback !== "playing" && playingText}</span>
+          {playback === "playing" && playingText}
         </p>
         <p className="visually-hidden" role="status" aria-atomic="true">
           {!lastResult &&
             latest &&
             `Note ${entered.length}, ${melodyLabel(latest)}${given && entered.length === 1 ? ", given" : ""}.`}
-          {!lastResult &&
+        </p>
+        <p className="visually-hidden" role="status">
+          {!busy &&
             limited &&
             hearings > 0 &&
-            ` ${left} ${left === 1 ? "replay" : "replays"} left.`}
+            `${left} ${left === 1 ? "replay" : "replays"} left.`}
         </p>
 
         <div
