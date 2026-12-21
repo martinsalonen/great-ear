@@ -1,5 +1,28 @@
 import { expect, label, openUntilReady, practise, test } from "./site";
 
+test("Melodies plays a round from the saved copy", async ({
+  page,
+  site,
+  context,
+}) => {
+  await openUntilReady(page);
+  await page.close();
+  site.goOffline();
+  const exercise = await context.newPage();
+  await exercise.goto("/");
+  await exercise.getByRole("link", { name: /^Melodies/ }).click();
+  await exercise.reload();
+  await expect(exercise).toHaveURL("/melodies");
+  await exercise.getByRole("button", { name: "Play", exact: true }).click();
+  const answer = exercise.getByRole("button", { name: "2 re", exact: true });
+  await expect(answer).toBeEnabled({ timeout: 18000 });
+  for (let n = 0; n < 3; n++) await answer.click();
+  await expect(exercise.getByTestId("totals")).toContainText(
+    /Notes right · \d of 3/,
+  );
+  await expect(exercise.getByRole("button", { name: "Next" })).toBeEnabled();
+});
+
 for (const build of ["v1", "staging"] as const) {
   test(`${build} opens offline from the installed app and its shortcut`, async ({
     page,

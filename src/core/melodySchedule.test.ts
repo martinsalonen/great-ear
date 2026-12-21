@@ -16,6 +16,7 @@ const question: MelodyQuestion = {
   voicing: 0,
   step: 2,
   drill: "practice",
+  courseWasComplete: false,
   notes: [3, 2, 2, 1],
   introduce: false,
 };

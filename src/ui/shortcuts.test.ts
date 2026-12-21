@@ -6,6 +6,7 @@ import {
   degreeKey,
   degreeShortcutFor,
   keyLabel,
+  melodyShortcutFor,
   progressionShortcutFor,
   shortcutFor,
   type KeyPress,
@@ -191,6 +192,30 @@ describe("chordShortcutFor (#161)", () => {
     expect(chordShortcutFor(press("KeyC"))).toEqual({ kind: "compare" });
     expect(chordShortcutFor(press("Space"))).toEqual({ kind: "next" });
     expect(chordShortcutFor(press("Digit1", { metaKey: true }))).toBeNull();
+  });
+});
+
+describe("melodyShortcutFor (#82)", () => {
+  it("uses the degree number on both keyboards, including upper do", () => {
+    for (const degree of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      for (const row of ["Digit", "Numpad"]) {
+        expect(melodyShortcutFor(press(row + degree))).toEqual({
+          kind: "degree",
+          degree,
+        });
+      }
+    }
+    expect(melodyShortcutFor(press("Digit9"))).toBeNull();
+    expect(melodyShortcutFor(press("Digit8", { metaKey: true }))).toBeNull();
+    expect(melodyShortcutFor(press("KeyA", { repeat: true }))).toBeNull();
+  });
+
+  it("uses the same controls as Chord progressions", () => {
+    for (const code of ["KeyA", "KeyC", "Enter", "Space", "Backspace"]) {
+      expect(melodyShortcutFor(press(code))).toEqual(
+        progressionShortcutFor(press(code)),
+      );
+    }
   });
 });
 

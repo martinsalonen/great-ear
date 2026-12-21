@@ -32,6 +32,8 @@
   --progressions-ink: #6351ac;
   --degrees-bg: #e0edc0;
   --degrees-ink: #486c26;
+  --melodies-bg: #d7e9ff;
+  --melodies-ink: #235d99;
 
   --radius-s: 0.75rem;
   --radius-m: 1rem;
@@ -69,6 +71,8 @@
     --progressions-ink: #c1b6ff;
     --degrees-bg: #304427;
     --degrees-ink: #bdda83;
+    --melodies-bg: #1b3857;
+    --melodies-ink: #a5ceff;
   }
 }
 
@@ -1289,6 +1293,12 @@ tbody tr > * {
   --exercise-ink: var(--degrees-ink);
 }
 
+.exercise-melodies,
+.melody-page {
+  --exercise-bg: var(--melodies-bg);
+  --exercise-ink: var(--melodies-ink);
+}
+
 .exercise-icon {
   color: var(--exercise-ink);
   fill: currentColor;
@@ -1381,6 +1391,10 @@ tbody tr > * {
 
     .exercise-degrees {
       --start: 450ms;
+    }
+
+    .exercise-melodies {
+      --start: 600ms;
     }
   }
 }
@@ -1708,6 +1722,7 @@ footer p {
    from their start-page cards. Answer feedback keeps its own colours. */
 .chord-page,
 .progression-page,
+.melody-page,
 .degree-page {
   --primary: var(--exercise-ink);
   --primary-container: var(--exercise-bg);
@@ -2425,5 +2440,103 @@ main .progression-page h2 {
 @container (width < 15rem) {
   .chord-page .answers {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Melodies keeps the same space for seven notes as for eight. On a
+   short phone the whole entry area can scroll clear of the bar's fade. */
+.melody-page .settings {
+  background: var(--primary-container);
+}
+
+.melody-page .settings p {
+  font-size: 0.95rem;
+  margin: 0 0 0.75rem;
+}
+
+.melody-page .result-slot:has(.wrong) {
+  min-height: 0;
+}
+
+.melody-entry {
+  display: flow-root;
+  scroll-margin-block: 0.25rem calc(var(--bar-height, 4rem) + 1rem);
+}
+
+.melody-entry .slots-label {
+  line-height: 1.3;
+  margin: 0.35rem 0;
+}
+
+.melody-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.melody-slots .slot {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.6rem 0 0;
+  flex-direction: column;
+  line-height: 1.1;
+  font-size: 1.1rem;
+}
+
+.melody-slots .given-label {
+  font-size: 0.62rem;
+}
+
+.melody-entry .now-playing {
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.melody-page .action-row > :only-child {
+  white-space: nowrap;
+}
+
+@container (width < 30rem) {
+  .melody-slots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (width < 18rem) {
+  .melody-slots .slot {
+    min-height: max(44px, 2.75rem);
+  }
+
+  /* After a mistake the score and four rows share the space above
+     Replay. Keep the numbers clear of the play icons and marks. */
+  .melody-entry .slots-label {
+    margin-block: 0.2rem;
+  }
+
+  .slots-label + .melody-slots {
+    row-gap: 0.3rem;
+  }
+
+  .slots-label + .melody-slots .slot {
+    min-height: max(44px, 2.5rem);
+  }
+
+  .melody-page .controls.action-row {
+    flex-wrap: nowrap;
+  }
+
+  /* The tiles have no correctness marks. Leave room just for the play
+     icon above the number and syllable, even before it appears. */
+  .melody-page .answers.tiles .answer {
+    min-height: max(44px, 3.65rem);
+    padding: 0.7rem 0 0;
+  }
+
+  .melody-page .action-row button[data-key]:not(:only-child) {
+    padding-inline: 0.1rem;
+    font-size: 0.8125rem;
   }
 }

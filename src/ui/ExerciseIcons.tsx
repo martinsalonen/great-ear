@@ -110,11 +110,22 @@ function DegreesIcon() {
   );
 }
 
+function MelodiesIcon() {
+  return (
+    <g transform="translate(0 6) scale(.8)">
+      <Note x={16} y={65} />
+      <Note x={49} y={32} />
+      <Note x={82} y={50} />
+    </g>
+  );
+}
+
 const ICONS = {
   intervals: IntervalsIcon,
   chords: ChordsIcon,
   progressions: ProgressionsIcon,
   degrees: DegreesIcon,
+  melodies: MelodiesIcon,
 };
 
 export function ExerciseIcon({ exercise }: { exercise: keyof typeof ICONS }) {

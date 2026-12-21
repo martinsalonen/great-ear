@@ -205,10 +205,13 @@ describe("answering a melody", () => {
     const drills = new Set<string>();
     for (let i = 0; i < 1000 && !melodyCourseComplete(s.progress); i++) {
       drills.add(s.question.step + s.question.drill);
-      s = nextMelodyQuestion(answer(s), random);
+      const done = answer(s);
+      expect(done.question.courseWasComplete).toBe(false);
+      s = nextMelodyQuestion(done, random);
     }
     expect(drills.size).toBe(18);
     expect(melodyCourseComplete(s.progress)).toBe(true);
+    expect(s.question.courseWasComplete).toBe(true);
     expect(s.progress).toMatchObject({
       step: 9,
       drill: "complete",
@@ -224,6 +227,7 @@ describe("answering a melody", () => {
     expect(melodyCourseComplete(returned.progress)).toBe(true);
     expect(melodyCourseComplete(reload(returned).progress)).toBe(true);
     expect(returned.question.notes).toHaveLength(8);
+    expect(returned.question.courseWasComplete).toBe(true);
     expect(returned.stats).toEqual(s.stats);
   });
 });
@@ -239,6 +243,7 @@ describe("Melodies saves", () => {
     const restored = fromSavedMelodies({ version: 1, progress }, fixed);
     expect(restored?.progress).toEqual({ ...progress, drill: "complete" });
     expect(restored?.question.drill).toBe("recall");
+    expect(restored?.question.courseWasComplete).toBe(true);
     const invalid = { ...progress, step: 8, drill: "complete" };
     expect(
       fromSavedMelodies({ version: 1, progress: invalid }, fixed)?.progress,
