@@ -1798,9 +1798,10 @@ footer p {
 
 /* Keep the first row in place when its caption appears. The second row
    (3rem) and caption replace the listening tip and its 0.5rem margin.
-   Free practice has room for taller captions without the course ladder. */
+   Free practice has room for taller captions with one row of answers. */
 @container (min-width: 18rem) {
-  .course:has(.free-practice) ~ :is(.slots-label, .slots, .hint-slot) {
+  .progression-page:has(.free-practice):not(:has(.numerals > :nth-child(5)))
+    > * {
     --caption-height: 2.5rem;
   }
 
@@ -2353,10 +2354,28 @@ main .progression-page h2 {
   }
 }
 
-/* At 320px with 24px text, CI's DejaVu Sans leaves no room around ♭VII. */
+/* At 200% text even four chords can be tight. Give five chords the same
+   extra width as six, and scale the corner icons with the numerals. */
 @container (width < 12rem) {
-  .slots:has(li:nth-child(6)) .slot {
-    font-size: 0.875rem;
+  .slots:has(li:nth-child(5)) {
+    margin-inline: -0.75rem;
+    gap: 0.2rem;
+  }
+
+  .slots:has(li:nth-child(4)) .slot {
+    font-size: min(0.875rem, 8.25cqi);
+    padding: 0.6rem 0 0;
+  }
+
+  .slots .slot .play-icon {
+    left: 0.25em;
+    width: 0.5em;
+    height: 0.6em;
+  }
+
+  .slots .slot .mark {
+    right: 0.25em;
+    font-size: 0.75em;
   }
 }
 
@@ -2686,6 +2705,12 @@ main .progression-page h2 {
     position: static;
   }
 
+  /* When the piano replaces its placeholder, anchoring to the controls
+     below it can scroll Next under the finger that was on Replay. */
+  .quiz-page:has(.keyboard-bar) > * {
+    overflow-anchor: none;
+  }
+
   .quiz-page .keyboard-bar .controls {
     display: flex;
     flex-wrap: wrap;
@@ -2773,6 +2798,20 @@ main .progression-page h2 {
   font-size: 1.35rem;
   font-weight: 700;
   line-height: 1.1;
+}
+
+/* A line break can make ♭VII look like ♭VI. Allow two em per numeral
+   even in a row of four, borrowing a little of the page padding. */
+@container (width < 12rem) {
+  .answers.tiles.numerals {
+    margin-inline: -0.5rem;
+    column-gap: 0.25rem;
+  }
+
+  .numerals .answer-label {
+    white-space: nowrap;
+    font-size: min(1.1rem, 11cqi);
+  }
 }
 
 /* After an answer: the play icon in the tile's top left corner, the ✓ or
