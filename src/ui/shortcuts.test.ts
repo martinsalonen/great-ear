@@ -86,6 +86,7 @@ describe("shortcutFor", () => {
 
   it("plays with A, goes on with Space or Enter, compares with C", () => {
     expect(shortcutFor(press("KeyA"))).toEqual({ kind: "play" });
+    expect(shortcutFor(press("KeyS"))).toEqual({ kind: "split" });
     expect(shortcutFor(press("Space"))).toEqual({ kind: "next" });
     expect(shortcutFor(press("Enter"))).toEqual({ kind: "next" });
     expect(shortcutFor(press("NumpadEnter"))).toEqual({ kind: "next" });

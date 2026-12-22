@@ -2747,6 +2747,119 @@ main .progression-page h2 {
   }
 }
 
+/* Guided harmonic examples are listening controls, never answer choices. */
+.interval-stage {
+  display: contents;
+}
+
+.harmonic-course .interval-stage {
+  display: block;
+}
+
+.preview-intro {
+  margin: 0.25rem 0 1rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.preview-intro strong {
+  display: inline-block;
+  padding: 0.35rem 0.85rem;
+  border-radius: 2rem;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  font-size: 0.875rem;
+}
+
+.preview-intro p {
+  margin: 0.5rem 0;
+  color: var(--on-var);
+}
+
+.interval-preview .answer.sounding {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
+/* Leave a row for Next even on short screens. Split notes and Compare
+   can then join Replay without moving it over the learner's last tap. */
+.quiz-page.harmonic-course .action-bar .action-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(3rem, auto));
+}
+
+.harmonic-course .action-row > :first-child:not(:has(+ .tonal)),
+.harmonic-course .action-row > .next,
+.harmonic-course .action-row:has(.preview-button) > button {
+  grid-column: 1 / -1;
+}
+
+@container (width < 27rem) {
+  .harmonic-course .action-row button[data-key] {
+    font-size: 0.8125rem;
+    padding-inline: 0.1rem;
+  }
+
+  .harmonic-course .action-row button[data-key]::after {
+    content: none;
+  }
+}
+
+@container (11rem <= width < 14rem) {
+  .quiz-page.harmonic-course .action-bar .action-row {
+    /* Fit Replay and Compare to their labels. Split notes can wrap. */
+    grid-template-columns: auto 1fr auto;
+  }
+}
+
+/* At large text sizes, leave room for the wrapped result and keep the
+   opening pair above the keyboard even on a short phone. */
+@container (width < 12rem) {
+  .harmonic-course .result-slot {
+    min-height: 5.6rem;
+  }
+
+  .harmonic-course .answers.named:has(> :last-child:nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .harmonic-course .answers:has(> :last-child:nth-child(2)) .answer {
+    font-size: 0.8rem;
+  }
+
+  .preview-intro {
+    font-size: 0.875rem;
+  }
+}
+
+@container (width < 11rem) {
+  .harmonic-course .result-slot {
+    min-height: 7.1rem;
+  }
+
+  .harmonic-course :is(.bar-keyboard, .keyboard-room) .now-playing {
+    min-height: 3.9em;
+  }
+
+  .quiz-page.harmonic-course .action-bar .action-row {
+    grid-template-columns: 0.85fr 1.15fr;
+    grid-template-rows: repeat(3, minmax(2.25rem, auto));
+  }
+
+  .quiz-page.harmonic-course .action-bar .action-row:has(.preview-button) {
+    grid-template-rows: repeat(2, minmax(2.25rem, auto));
+  }
+
+  .harmonic-course .action-row > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .harmonic-course .action-row > .next {
+    grid-row: 3;
+  }
+}
+
 /* When even that isn't enough, reserve Next's row from the start. */
 @container (width < 10.25rem) {
   .action-bar:not(.keyboard-bar) .action-row {

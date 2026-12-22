@@ -104,6 +104,7 @@ export function ActionBar({
 
 /** Keep Play mounted as it becomes Replay, so keyboard focus stays with it. */
 export function QuestionActions({
+  children,
   heard,
   disabled,
   onPlay,
@@ -114,6 +115,7 @@ export function QuestionActions({
   compareLabel = "Compare",
   nextLabel = "Next",
 }: {
+  children?: ReactNode;
   heard: boolean;
   disabled?: boolean;
   onPlay: () => void;
@@ -136,6 +138,7 @@ export function QuestionActions({
       >
         {heard ? replayLabel : playLabel}
       </button>
+      {children}
       {onCompare && (
         <button
           type="button"

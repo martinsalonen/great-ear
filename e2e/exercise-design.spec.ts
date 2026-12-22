@@ -23,6 +23,9 @@ test("the opening pair fills the row and Replay stays put above Next", async ({
   await expect(octave).toHaveAttribute("data-symbol", "P8");
   const bar = find.actionBar(page);
   await bar.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("group", { name: "Examples" })).toBeVisible();
+  await expect(answers).toHaveCount(0);
+  await bar.getByRole("button", { name: "Start questions" }).click();
   await expect(fifth).toBeEnabled();
   await expect(find.keyboard(page)).toHaveCount(0);
   const replay = bar.getByRole("button", { name: "Replay" });
@@ -428,5 +431,83 @@ for (const length of [4, 5, 6]) {
           .toBeLessThanOrEqual(top);
       }
     }
+  });
+}
+
+// The guided harmonic course has a third listening tool after a mistake.
+// Check the actual touch positions at the browser's enlarged text sizes.
+for (const [width, height, size] of [
+  [360, 640, 16],
+  [390, 844, 16],
+  [320, 640, 24],
+  [360, 800, 24],
+  [320, 740, 32],
+  [360, 800, 32],
+] as const) {
+  test(`harmonic preview and listening tools fit at ${width}px with ${size}px text`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.001;
+      localStorage.setItem(
+        "great-ear:intervals",
+        JSON.stringify({
+          version: 1,
+          settings: { sound: "harmonic", progressive: true },
+        }),
+      );
+    });
+    await page.setViewportSize({ width, height });
+    await openExercise(page, "intervals");
+    const setSize = await textSize(page);
+    await setSize(size);
+    const bar = find.actionBar(page);
+
+    const layout = async () => {
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+      const overflow = await bar
+        .locator("button")
+        .evaluateAll((els) =>
+          els
+            .filter(
+              (el) =>
+                el.scrollWidth > el.clientWidth + 1 ||
+                el.scrollHeight > el.clientHeight + 1,
+            )
+            .map((el) => el.textContent),
+        );
+      expect(overflow).toEqual([]);
+      const cards = (await page.locator(".answers").boundingBox())!;
+      expect(cards.y + cards.height).toBeLessThanOrEqual(
+        (await bar.boundingBox())!.y,
+      );
+    };
+    await bar.getByRole("button", { name: "Play", exact: true }).tap();
+    await expect(find.nowPlaying(page)).toContainText("Together");
+    await layout();
+    await bar.getByRole("button", { name: "Start questions" }).tap();
+    const wrong = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button", { name: "Octave" });
+    await expect(wrong).toBeEnabled();
+    await expect(wrong).toBeInViewport({ ratio: 1 });
+    const replay = bar.getByRole("button", { name: "Replay", exact: true });
+    const before = (await replay.boundingBox())!;
+    await wrong.tap();
+    await expect(find.wrongResult(page)).toBeVisible();
+    await layout();
+    const next = bar.getByRole("button", { name: "Next" });
+    expect((await replay.boundingBox())!.y).toBeCloseTo(before.y, 0);
+    expect((await next.boundingBox())!.width).toBe(
+      (await bar.boundingBox())!.width,
+    );
+    if (size < 32) await expect(next).toBeInViewport({ ratio: 1 });
+    await bar.getByRole("button", { name: "Split notes" }).tap();
+    await expect(find.nowPlaying(page)).toContainText("Lower note");
+    await next.tap();
+    await expect(find.keyboard(page)).toHaveCount(0);
+    await expect(wrong).toBeEnabled();
   });
 }

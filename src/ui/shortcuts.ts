@@ -41,6 +41,7 @@ const BY_CODE = new Map<string, IntervalName>(
 export type Shortcut =
   | { kind: "interval"; interval: IntervalName }
   | { kind: "play" }
+  | { kind: "split" }
   | { kind: "next" }
   | { kind: "compare" };
 
@@ -56,6 +57,7 @@ export interface KeyPress {
 
 const OTHER_KEYS: Record<string, Shortcut> = {
   KeyA: { kind: "play" },
+  KeyS: { kind: "split" },
   Space: { kind: "next" },
   Enter: { kind: "next" },
   NumpadEnter: { kind: "next" },
