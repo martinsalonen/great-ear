@@ -682,7 +682,7 @@ test("practises progressively: two intervals first, more step by step", async ({
   await expect(stepLine).toBeHidden();
   await progressive.check();
   await expect(
-    page.getByText(/adds the next as you earn points/),
+    page.getByText(/Practise up, down, then both in the middle octave/),
   ).toBeVisible();
   // Major starts with the 5th and the octave; the chips follow.
   await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
@@ -694,14 +694,27 @@ test("practises progressively: two intervals first, more step by step", async ({
   await expect(chip("Perfect 5th")).toBeChecked();
   await expect(chip("Major 3rd")).not.toBeChecked();
 
-  // Step up goes through the step's octave drills (#137), then adds the
+  // Step up goes through the step's direction drills (#5), then adds the
   // major 3rd; an answer counts towards the step.
   const stepUp = page.getByRole("button", { name: "Step up" });
   const stepDown = page.getByRole("button", { name: "Step down" });
   await stepUp.click();
-  await expect(stepLine).toHaveText("Step 1 of 6 · low octave · 0/12 points");
+  await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 1 of 3 · Major descending",
+  );
   await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
-  for (let i = 0; i < 3; i++) await stepUp.click();
+  await stepUp.click();
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 1 of 3 · Major both ways",
+  );
+  await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
+  await stepUp.click();
+  await expect(stepLine).toHaveText("Step 1 of 6 · every octave · 0/12 points");
+  await stepUp.click();
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 1 of 3 · Major ascending",
+  );
   await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
@@ -726,11 +739,13 @@ test("practises progressively: two intervals first, more step by step", async ({
   await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
   await expect(stepDown).toBeDisabled();
 
-  // Each direction has its own step.
+  // Overriding the direction switches to Free. Resuming restores the drill.
   for (let i = 0; i < 4; i++) await stepUp.click();
   await page.getByRole("radio", { name: "Descending" }).check();
-  await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
-  await page.getByRole("radio", { name: "Ascending" }).check();
+  await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
+  await expect(stepLine).toBeHidden();
+  await progressive.check();
+  await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
   await expect(stepLine).toHaveText("Step 2 of 6 · 0/12 points");
 
   // Choosing a chip by hand goes back to free practice, keeping the chips.
@@ -769,7 +784,7 @@ test("moves up a step, and says which interval is new", async ({ page }) => {
       version: 1,
       settings: { progressive: true },
       progress: {
-        major: { ascending: { step: 1, drill: 3, newest: 5, recent } },
+        major: { both: { step: 1, drill: 3, newest: 5, recent } },
       },
     }),
   );
@@ -889,7 +904,7 @@ test("after the last step, changes the root and then the octave", async ({
     JSON.stringify({
       version: 1,
       settings: { progressive: true },
-      progress: { major: { ascending: { step: 6, newest: 5, recent } } },
+      progress: { major: { both: { step: 6, drill: 0, newest: 5, recent } } },
     }),
   );
 
@@ -930,7 +945,7 @@ test("after the last step, changes the root and then the octave", async ({
   await expect(stepLine).toHaveText("Step 6 of 6 · every octave · 0/12 points");
   await expect(octaveChanges).toHaveValue("1");
   await stepUp.click();
-  await expect(stepLine).toHaveText("Major ascending complete");
+  await expect(stepLine).toHaveText("Major complete");
   // From complete, › would move on to the next level (#137).
   await expect(stepUp).toBeEnabled();
 
@@ -979,9 +994,9 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
         localStorage.setItem("great-ear:intervals", saved);
       },
       JSON.stringify({
-        version: 1,
+        version: 2,
         settings: { progressive: true, scale: "chromatic" },
-        progress: { chromatic: { ascending: place } },
+        progress: { chromatic: { melodic: place } },
       }),
     );
     await page.reload();
@@ -1007,7 +1022,7 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
 
   // The longest: the longest interval name that can be new, in a named
   // drill, with both counts.
-  await loadAt({ step: 3, drill: 3, points: 11, newest: 2 });
+  await loadAt({ step: 3, drill: 5, points: 11, newest: 2 });
   await expect(stepLine).toHaveText(
     "Step 3 of 11 · every octave · 11/12 points · Perfect 4ths: 2 of 5",
   );
@@ -1055,26 +1070,24 @@ test("after completing a group, moves on to the next", async ({ page }) => {
     .getByRole("button");
   const stepLine = find.stepLine(page);
   const levelLine = find.levelLine(page);
-  await expect(levelLine).toHaveText("Level 3 of 9 · Major both ways");
+  await expect(levelLine).toHaveText("Level 1 of 3 · Major both ways");
   await answerFirstRight(page);
   await expect(
-    page.getByText(
-      "Level up! Major both ways complete. Next: Minor ascending.",
-    ),
+    page.getByText("Level up! Major complete. Next: Minor."),
   ).toBeVisible();
-  await expect(stepLine).toHaveText("Major both ways complete");
+  await expect(stepLine).toHaveText("Major complete");
 
   // The move waits for the next question, even after a reload.
   await page.reload();
-  await expect(stepLine).toHaveText("Major both ways complete");
+  await expect(stepLine).toHaveText("Major complete");
   await page.getByRole("button", { name: "Play" }).click();
   await answers.first().click();
   await page.getByRole("button", { name: "Next" }).click();
 
   await expect(
-    page.getByText("Level 4 of 9: Minor ascending (adds m3, m6, m7)"),
+    page.getByText("Level 2 of 3: Minor (adds m3, m6, m7)"),
   ).toBeVisible();
-  await expect(levelLine).toHaveText("Level 4 of 9 · Minor ascending");
+  await expect(levelLine).toHaveText("Level 2 of 3 · Minor ascending");
   await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
   // Minor starts at step 4: only its minor 3rd is new.
   await expect(stepLine).toHaveText("Step 4 of 6 · 0/12 points");
@@ -1123,90 +1136,136 @@ for (const size of [16, 20, 24]) {
     await fixRandom(page);
     await page.goto("/#/intervals");
     await expect(find.levelLine(page)).toHaveText(
-      "Level 6 of 9 · Minor both ways",
+      "Level 2 of 3 · Minor both ways",
     );
     const before = (await tidyLayout(page)).answersBelowHeading;
     await answerFirstRight(page);
     await expect(find.announcements(page)).toHaveText([
-      "Level up! Minor both ways complete. Next: Chromatic ascending.",
+      "Level up! Minor complete. Next: Chromatic.",
     ]);
     expect((await tidyLayout(page)).answersBelowHeading).toBe(before);
 
     await page.getByRole("button", { name: "Next" }).click();
     await expect(find.levelLine(page)).toHaveText(
-      "Level 7 of 9 · Chromatic ascending",
+      "Level 3 of 3 · Chromatic ascending",
     );
     await expect(find.announcements(page)).toHaveText([
-      "Level 7 of 9: Chromatic ascending (adds m2, TT)",
+      "Level 3 of 3: Chromatic (adds m2, TT)",
     ]);
     expect((await tidyLayout(page)).answersBelowHeading).toBe(before);
   });
 }
 
-test("levels up from ascending to descending (#137)", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-
-  // Major ascending's top step's last drill, one answer from complete.
-  const recent = Array.from({ length: 20 }, () => ({
-    interval: "7M",
-    correct: true,
-  }));
+test("resumes a version 1 descending drill and keeps the earned mixed round on reload (#5)", async ({
+  page,
+}) => {
+  const ascending = { step: 4, drill: 1, points: 7, newest: 2 };
+  const descending = { step: 2, drill: 0, points: 11, newest: 5 };
   await page.addInitScript(
     (saved) => {
-      if (!sessionStorage.getItem("seeded")) {
-        localStorage.setItem("great-ear:intervals", saved);
-        sessionStorage.setItem("seeded", "1");
-      }
+      if (sessionStorage.getItem("seeded")) return;
+      localStorage.setItem("great-ear:intervals", saved);
+      sessionStorage.setItem("seeded", "1");
     },
     JSON.stringify({
       version: 1,
-      settings: { progressive: true },
-      progress: {
-        major: { ascending: { step: 6, drill: 3, newest: 5, recent } },
-      },
+      settings: { progressive: true, mode: "descending" },
+      progress: { major: { ascending, descending } },
     }),
   );
-
   await fixRandom(page);
   await page.goto("/#/intervals");
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 1 of 3 · Major descending",
+  );
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6 · 11/12 points");
+  await expect(find.courseNext(page)).toContainText([
+    "Next round: both directions",
+  ]);
+  await answerFirstRight(page);
+  await expect(page.getByText("New: both directions")).toBeVisible();
+  await page.reload();
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 1 of 3 · Major both ways",
+  );
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6 · 0/12 points");
+  const save = await page.evaluate(() =>
+    localStorage.getItem("great-ear:intervals"),
+  );
+  expect(JSON.parse(save ?? "null")).toMatchObject({
+    version: 2,
+    progress: {
+      major: {
+        ascending,
+        descending,
+        melodic: { step: 2, drill: 2, points: 0, newest: 0 },
+      },
+    },
+  });
+});
+
+test("the hint skips a passed round and arrows announce each direction (#5)", async ({
+  page,
+}) => {
+  await seedProgress(page, {
+    step: 2,
+    drill: 0,
+    points: 0,
+    newest: 0,
+    skipDescending: true,
+  });
+  await page.goto("/#/intervals");
+  await expect(find.courseNext(page)).toHaveText([
+    "Next round: both directions",
+    "Step 3 adds Perfect 4th",
+  ]);
+  // Earned moves skip descending here, but the arrows visit every round.
+  const up = page.getByRole("button", { name: "Step up" });
+  const down = page.getByRole("button", { name: "Step down" });
+  const level = page
+    .getByRole("status")
+    .filter({ hasText: /^Level 1 of 3 · Major/ });
+  await up.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major descending");
+  await up.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major both ways");
+  await down.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major descending");
+  await down.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major ascending");
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6 · 0/12 points");
+});
+
+test("earns descending without changing the level or interval set (#5)", async ({
+  page,
+}) => {
+  await seedProgress(page, { step: 2, drill: 0, points: 11, newest: 5 });
+  await fixRandom(page);
+  await page.goto("/#/intervals");
+  const level = find.levelLine(page);
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
-  const stepLine = find.stepLine(page);
-  const levelLine = find.levelLine(page);
   const octave = page.getByRole("combobox", { name: "Octave", exact: true });
-  const steps = find.ladderBar(page).locator(".step");
-  await expect(levelLine).toHaveText("Level 1 of 9 · Major ascending");
-
+  await expect(level).toHaveText("Level 1 of 3 · Major ascending");
   await answerFirstRight(page);
-  await expect(
-    page.getByText(
-      "Level up! Major ascending complete. Next: Major descending.",
-    ),
-  ).toBeVisible();
-  await expect(stepLine).toHaveText("Major ascending complete");
-  // Complete: every step open, every drill full.
-  await expect(steps).toHaveCount(6);
-  await expect(find.ladderBar(page).locator(".dot")).toHaveCount(0);
-
+  await expect(page.getByText("New: descending")).toBeVisible();
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6 · 0/12 points");
   await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByText("Level 2 of 9: Major descending")).toBeVisible();
-  await expect(levelLine).toHaveText("Level 2 of 9 · Major descending");
+  await expect(level).toHaveText("Level 1 of 3 · Major descending");
   await expect(page.getByRole("radio", { name: "Descending" })).toBeChecked();
-  // Going down is new: the ladder again from step 1, in the middle octave.
-  await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
-  await expect(answers).toHaveText(["Perfect 5th", "Octave"]);
+  await expect(answers).toHaveText(["Major 3rd", "Perfect 5th", "Octave"]);
   await expect(octave).toHaveValue("3");
-
-  expect(errors).toEqual([]);
+  await page.reload();
+  await expect(level).toHaveText("Level 1 of 3 · Major descending");
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6 · 0/12 points");
 });
 
 test("› at a completed level moves on to the next (#137)", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
-  // Major ascending, complete, with no move waiting: as after reaching it
+  // Major, complete, with no move waiting: as after reaching it
   // by ›, which doesn't move on by itself.
   await page.addInitScript(
     (saved) => {
@@ -1218,42 +1277,44 @@ test("› at a completed level moves on to the next (#137)", async ({ page }) =>
     JSON.stringify({
       version: 1,
       settings: { progressive: true },
-      progress: { major: { ascending: { step: 10, newest: 0, recent: [] } } },
+      progress: { major: { both: { step: 10, newest: 0, recent: [] } } },
     }),
   );
 
   await page.goto("/#/intervals");
   const stepLine = find.stepLine(page);
   const stepUp = page.getByRole("button", { name: "Step up" });
-  await expect(stepLine).toHaveText("Major ascending complete");
+  await expect(stepLine).toHaveText("Major complete");
   await expect(stepUp).toBeEnabled();
 
+  await expect(find.ladderBar(page).locator(".step")).toHaveCount(6);
+  await expect(find.ladderBar(page).locator(".dot")).toHaveCount(0);
   await stepUp.click();
-  await expect(page.getByText("Level 2 of 9: Major descending")).toBeVisible();
+  await expect(
+    page.getByText("Level 2 of 3: Minor (adds m3, m6, m7)"),
+  ).toBeVisible();
   await expect(find.levelLine(page)).toHaveText(
-    "Level 2 of 9 · Major descending",
-  );
-  await expect(page.getByRole("radio", { name: "Descending" })).toBeChecked();
-  await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
-
-  // ‹ at step 1 goes back to the level before, where it was left.
-  await page.getByRole("button", { name: "Step down" }).click();
-  await expect(find.levelLine(page)).toHaveText(
-    "Level 1 of 9 · Major ascending",
+    "Level 2 of 3 · Minor ascending",
   );
   await expect(page.getByRole("radio", { name: "Ascending" })).toBeChecked();
-  await expect(stepLine).toHaveText("Major ascending complete");
-  // The first level has nothing before it: 6 steps of 4 drills back.
-  for (let i = 0; i < 24; i++) {
-    await page.getByRole("button", { name: "Step down" }).click();
-  }
+  await expect(stepLine).toHaveText("Step 4 of 6 · 0/12 points");
+
+  // Back through steps 3, 2 and the shorter opening, then to Major.
+  const down = page.getByRole("button", { name: "Step down" });
+  for (let i = 0; i < 16; i++) await down.click();
+  await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
+  await down.click();
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
+  await expect(page.getByRole("radio", { name: "Both" })).toBeChecked();
+  await expect(stepLine).toHaveText("Major complete");
+  for (let i = 0; i < 34; i++) await down.click();
   await expect(stepLine).toHaveText("Step 1 of 6 · 0/12 points");
   await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
 
   expect(errors).toEqual([]);
 });
 
-/** Seeds a progressive save of Major ascending at this progress. */
+/** Seeds a progressive save of melodic Major at this progress. */
 async function seedProgress(page: Page, progress: object): Promise<void> {
   await page.addInitScript(
     (saved) => {
@@ -1263,9 +1324,9 @@ async function seedProgress(page: Page, progress: object): Promise<void> {
       }
     },
     JSON.stringify({
-      version: 1,
+      version: 2,
       settings: { progressive: true },
-      progress: { major: { ascending: progress } },
+      progress: { major: { melodic: progress } },
     }),
   );
 }
@@ -1312,7 +1373,7 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   await seedProgress(page, { step: 2, drill: 0, points: 6, newest: 2 });
   await page.goto("/#/intervals");
 
-  // 6 steps: step 1 a full dot, step 2 open into its 4 octave drills, the
+  // 6 steps: step 1 a full dot, step 2 open into its 6 drills, the
   // rest empty dots.
   const steps = await ladderSteps(page);
   expect(steps.map((step) => step.open)).toEqual([
@@ -1325,9 +1386,9 @@ test("shows the ladder as a bar, filling towards the next step", async ({
   ]);
   expect(steps[0]?.fills).toEqual([1, 1, 1, 1]);
   expect(steps[1]?.fills[0]).toBeCloseTo(0.5, 2);
-  expect(steps[1]?.fills.slice(1)).toEqual([0, 0, 0]);
+  expect(steps[1]?.fills.slice(1)).toEqual([0, 0, 0, 0, 0]);
   for (const later of steps.slice(2)) {
-    expect(later.fills).toEqual([0, 0, 0, 0]);
+    expect(later.fills).toEqual([0, 0, 0, 0, 0, 0]);
   }
   await expect(
     page
@@ -1340,8 +1401,8 @@ test("shows the ladder as a bar, filling towards the next step", async ({
 
   // Complete: every step open and full.
   const stepUp = page.getByRole("button", { name: "Step up" });
-  for (let i = 0; i < 20; i++) await stepUp.click();
-  await expect(find.stepLine(page)).toHaveText("Major ascending complete");
+  for (let i = 0; i < 30; i++) await stepUp.click();
+  await expect(find.stepLine(page)).toHaveText("Major complete");
   const full = await ladderSteps(page);
   expect(full.every((step) => step.open)).toBe(true);
   expect(full.flatMap((step) => step.fills).every((fill) => fill === 1)).toBe(
@@ -1354,7 +1415,7 @@ test("shows the ladder as a bar, filling towards the next step", async ({
 test("draws passed and later steps as dots, and the current one as its drills", async ({
   page,
 }) => {
-  await seedProgress(page, { step: 3, drill: 1, newest: 0, recent: [] });
+  await seedProgress(page, { step: 3, drill: 3, newest: 0, recent: [] });
   await page.goto("/#/intervals");
 
   const steps = await ladderSteps(page);
@@ -1368,8 +1429,8 @@ test("draws passed and later steps as dots, and the current one as its drills", 
       expect(step.width).toBeCloseTo(step.height, 0);
     }
   }
-  // Step 3's first drill passed, the low octave's current and empty.
-  expect(steps[2]?.fills).toEqual([1, 0, 0, 0]);
+  // Step 3's three middle drills passed, the low octave's current and empty.
+  expect(steps[2]?.fills).toEqual([1, 1, 1, 0, 0, 0]);
   await expect(find.stepLine(page)).toHaveText(
     "Step 3 of 6 · low octave · 0/12 points",
   );

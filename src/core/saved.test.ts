@@ -21,6 +21,7 @@ import {
   changeSound,
   changeStep,
   currentProgress,
+  nextQuestion,
   resetTally,
   setProgressive,
   startQuiz,
@@ -103,7 +104,7 @@ describe("toSaved and fromSaved", () => {
     expect(restored.askedInRoot).toBe(1);
   });
 
-  it("ignore anything that isn't a save of this version", () => {
+  it("ignore unsupported save versions", () => {
     for (const data of [
       undefined,
       null,
@@ -222,14 +223,14 @@ describe("progressive practice in the save", () => {
     // Step 3's last drill: everything changes every question (#137).
     let state = setProgressive(startQuiz(fixed(0)), true, fixed(0));
     state = changeStep(state, 3, fixed(0));
-    for (let i = 0; i < 3; i++) state = stepBy(state, 1, fixed(0));
+    for (let i = 0; i < 5; i++) state = stepBy(state, 1, fixed(0));
     const restored = fromSaved(
       JSON.parse(JSON.stringify(toSaved(state))),
       fixed(0),
     );
     expect(restored && currentProgress(restored)).toMatchObject({
       step: 3,
-      drill: 3,
+      drill: 5,
     });
     expect(restored?.rotation).toEqual({ root: 1, octave: 1 });
     // The low octave drill: the octave is set, not left to change.
@@ -243,12 +244,13 @@ describe("progressive practice in the save", () => {
     const at = (step: number, drill?: number) => {
       const saved = {
         ...toSaved(setProgressive(startQuiz(fixed(0)), true, fixed(0))),
+        version: 1,
         progress: {
           major: { ascending: { step, drill, recent: [], newest: 0 } },
         },
       };
       const restored = fromSaved(JSON.parse(JSON.stringify(saved)), fixed(0));
-      return restored && currentProgress(restored);
+      return restored?.progress.major?.ascending;
     };
     // Major's stages were steps 7 to 9, and complete 10.
     expect(at(7)).toMatchObject({ step: 6, drill: 1 });
@@ -265,33 +267,24 @@ describe("progressive practice in the save", () => {
     let state = setProgressive(startQuiz(fixed(0)), true, fixed(0));
     state = {
       ...state,
-      courseNext: { scale: "minor", track: "ascending" },
+      courseNext: { scale: "minor", track: "melodic" },
       progress: {
-        minor: { ascending: { step: 4, points: 0, newest: 1, focus: "3m" } },
+        minor: { melodic: { step: 4, points: 0, newest: 1, focus: "3m" } },
       },
     };
     const saved = JSON.parse(JSON.stringify(toSaved(state))) as object;
     const restored = fromSaved(saved, fixed(0));
     expect(restored?.courseNext).toEqual({
       scale: "minor",
-      track: "ascending",
+      track: "melodic",
     });
-    expect(restored?.progress.minor?.ascending?.focus).toBe("3m");
-    // Every direction comes back as it was saved, not as the group's first
-    // level (found in review on #142).
-    for (const track of ["descending", "both", "ascending"] as const) {
-      const waiting = toSaved({
-        ...state,
-        courseNext: { scale: "major", track },
-      });
-      expect(
-        fromSaved(JSON.parse(JSON.stringify(waiting)), fixed(0))?.courseNext,
-      ).toEqual({ scale: "major", track });
-    }
-    // Not a level of the course, a group alone as saved before levels had
-    // directions (#137), or Progressive off: nothing waiting.
+    expect(restored?.progress.minor?.melodic?.focus).toBe("3m");
+    // The target has to be the next group in this course.
     for (const courseNext of [
       "nowhere",
+      { scale: "major", track: "melodic" },
+      { scale: "minor", track: "harmonic" },
+      { scale: "minor", track: "ascending" },
       "minor",
       { scale: "dorian", track: "ascending" },
       { scale: "minor", track: "sideways" },
@@ -317,6 +310,7 @@ describe("progressive practice in the save", () => {
   it("keeps only sensible steps and answers", () => {
     const saved = {
       ...toSaved(startQuiz(fixed(0))),
+      version: 1,
       progress: {
         major: {
           ascending: {
@@ -337,6 +331,7 @@ describe("progressive practice in the save", () => {
     };
     expect(fromSaved(saved, fixed(0))?.progress).toEqual({
       major: {
+        melodic: { step: 1, drill: 1, newest: 0, points: 0 },
         ascending: {
           // Clamped to Major's last place: complete, after its steps.
           step: 7,
@@ -355,8 +350,12 @@ describe("progressive practice in the save", () => {
         JSON.parse(
           JSON.stringify({
             ...toSaved(setProgressive(startQuiz(fixed(0)), true, fixed(0))),
+            version: 1,
             progress: {
-              major: { ascending: { step: 2, newest: 0, ...saved } },
+              major: {
+                descending: { step: 2 },
+                ascending: { step: 2, newest: 0, ...saved },
+              },
             },
           }),
         ),
@@ -374,6 +373,268 @@ describe("progressive practice in the save", () => {
       ...Array.from({ length: 3 }, () => ({ interval: "5P", correct: true })),
     ];
     expect(at({ recent })).toBe(5);
+  });
+});
+
+describe("moving from separate directions to one melodic course (#5)", () => {
+  const at = (step: number, drill = 0) => ({
+    step,
+    drill,
+    points: 12,
+    newest: 4,
+  });
+  const old = (major: object, courseNext?: object) => {
+    const restored = fromSaved(
+      {
+        version: 1,
+        settings: { progressive: true },
+        progress: { major },
+        courseNext,
+      },
+      fixed(0),
+    );
+    if (!restored) throw new Error("Missing version 1 save");
+    return restored;
+  };
+
+  it("keeps the snapshots, stats and history, migrating only once", () => {
+    const state = practised();
+    const major = { ascending: at(4), descending: at(2), harmonic: at(5, 2) };
+    const restored = fromSaved(
+      { ...toSaved(state), version: 1, progress: { major } },
+      fixed(0),
+    );
+    if (!restored) throw new Error("Missing version 1 save");
+    expect(restored.history).toEqual(state.history);
+    expect(restored.tally).toEqual(state.tally);
+    expect(restored.progress).toEqual({
+      major: { ...major, melodic: at(2, 1) },
+    });
+    const saved = toSaved({
+      ...restored,
+      progress: { major: { ...major, melodic: at(5, 4) } },
+    });
+    expect(isNewerSave(saved, 1)).toBe(true);
+    expect(fromSaved(throughStorage(saved))?.progress).toEqual(saved.progress);
+    expect(old({ harmonic: at(3) }).progress).toEqual({
+      major: { harmonic: at(3) },
+    });
+  });
+
+  it("resumes the first unfinished middle drill, preserving only matching scores", () => {
+    expect(currentProgress(old({ ascending: at(4) }))).toEqual({
+      step: 1,
+      drill: 1,
+      points: 0,
+      newest: 0,
+    });
+    expect(
+      currentProgress(old({ ascending: at(2), descending: at(2) })),
+    ).toEqual(at(2));
+    expect(
+      currentProgress(old({ ascending: at(2, 1), descending: at(2) })),
+    ).toEqual(at(2, 1));
+    expect(
+      currentProgress(old({ ascending: at(2, 1), descending: at(2, 2) })),
+    ).toEqual({ step: 2, drill: 2, points: 0, newest: 0 });
+    expect(
+      currentProgress(old({ ascending: at(7), descending: at(7) })),
+    ).toEqual({ step: 6, drill: 2, points: 0, newest: 0, focus: null });
+  });
+
+  it("skips a previously passed descending middle drill after reload", () => {
+    const state = old({
+      ascending: { ...at(3), newest: 5 },
+      descending: at(3, 1),
+    });
+    const restored = fromSaved(throughStorage(toSaved(state)), fixed(0));
+    if (!restored) throw new Error("Missing version 2 save");
+    expect(currentProgress(restored)).toMatchObject({
+      step: 3,
+      drill: 0,
+      skipDescending: true,
+    });
+    const moved = answerQuestion(restored, restored.question.interval);
+    expect(currentProgress(moved)).toEqual({
+      step: 3,
+      drill: 2,
+      points: 0,
+      newest: 0,
+    });
+    expect(moved.mode).toBe("both");
+  });
+
+  it.each([
+    {
+      major: { ascending: at(5) },
+      rounds: 30,
+      up: [5, 6],
+      down: [1, 2, 3, 4, 5, 6],
+    },
+    {
+      major: { ascending: at(7) },
+      rounds: 28,
+      up: [],
+      down: [1, 2, 3, 4, 5, 6],
+    },
+    {
+      major: { ascending: at(7), descending: at(2) },
+      rounds: 25,
+      up: [],
+      down: [2, 3, 4, 5, 6],
+    },
+    {
+      major: { ascending: at(7), descending: at(3) },
+      rounds: 20,
+      up: [],
+      down: [3, 4, 5, 6],
+    },
+    {
+      major: { descending: at(4, 1) },
+      rounds: 30,
+      up: [1, 2, 3, 4, 5, 6],
+      down: [5, 6],
+    },
+  ])(
+    "credits every passed middle round, leaving $rounds rounds for $major",
+    ({ major, rounds, up, down }) => {
+      let state = old(major);
+      const directions = {
+        ascending: [] as number[],
+        descending: [] as number[],
+      };
+      for (let i = 0; i < rounds; i++) {
+        expect(state.scale).toBe("major");
+        const progress = currentProgress(state);
+        if (state.mode !== "both") {
+          expect(state.question.direction).toBe(state.mode);
+          directions[state.mode].push(progress.step);
+        }
+        // Reload each round one correct answer from passing it.
+        const saved = toSaved(state);
+        const restored = fromSaved(
+          {
+            ...saved,
+            progress: {
+              major: {
+                ...saved.progress.major,
+                melodic: { ...progress, points: 11, newest: 5 },
+              },
+            },
+          },
+          fixed(0),
+        );
+        if (!restored) throw new Error("Missing version 2 save");
+        state = nextQuestion(
+          answerQuestion(restored, restored.question.interval),
+          fixed(0),
+        );
+      }
+      expect(directions).toEqual({ ascending: up, descending: down });
+      expect(state.scale).toBe("minor");
+      expect(state.progress.major).toMatchObject(major);
+    },
+  );
+
+  it("lets both arrows revisit an ascending round passed before migration", () => {
+    let state = old({ ascending: at(7), descending: at(2) });
+    expect(currentProgress(state)).toMatchObject({ step: 2, drill: 1 });
+    // Cross the boundary with the shorter opening step in both directions.
+    for (const [by, step, drill, mode] of [
+      [-1, 2, 0, "ascending"],
+      [-1, 1, 3, "both"],
+      [1, 2, 0, "ascending"],
+      [1, 2, 1, "descending"],
+    ] as const) {
+      state = stepBy(state, by, fixed(0));
+      expect(currentProgress(state)).toMatchObject({ step, drill });
+      expect(state.mode).toBe(mode);
+      if (mode !== "both") expect(state.question.direction).toBe(mode);
+    }
+  });
+
+  it("keeps middle-round credit after visiting the passed round by hand", () => {
+    const state = old({ ascending: at(2), descending: at(4) });
+    const down = stepBy(state, 1, fixed(0));
+    expect(down.mode).toBe("descending");
+    expect(currentProgress(stepBy(down, -1, fixed(0)))).toMatchObject({
+      step: 2,
+      drill: 0,
+      skipDescending: true,
+    });
+  });
+
+  it("credits earlier practice when entering Minor further up the ladder", () => {
+    const state = fromSaved(
+      {
+        version: 1,
+        settings: { progressive: true, mode: "both" },
+        progress: {
+          major: { both: { ...at(6, 3), newest: 5 } },
+          minor: { ascending: at(5) },
+        },
+      },
+      fixed(0),
+    );
+    if (!state) throw new Error("Missing version 1 save");
+    expect(state.progress.minor?.melodic?.step).toBe(1);
+    const minor = nextQuestion(
+      answerQuestion(state, state.question.interval),
+      fixed(0),
+    );
+    expect(minor.scale).toBe("minor");
+    expect(currentProgress(minor)).toEqual({
+      step: 4,
+      drill: 1,
+      points: 0,
+      newest: 0,
+      focus: "3m",
+    });
+    expect(minor.question.direction).toBe("descending");
+  });
+
+  it("maps every mixed drill, dropping points only from the two missing opening drills", () => {
+    for (const drill of [0, 1, 2, 3]) {
+      const mixed = { ...at(4, drill), focus: "4P" };
+      const state = old({ both: mixed, ascending: at(2) });
+      expect(currentProgress(state)).toEqual({ ...mixed, drill: drill + 2 });
+      expect(state.mode).toBe("both");
+      expect(currentProgress(old({ both: at(1, drill) }))).toEqual(
+        drill === 0
+          ? at(1, 2)
+          : drill === 3
+            ? at(1, 3)
+            : { step: 1, drill: 3, points: 0, newest: 0 },
+      );
+    }
+  });
+
+  it("respects the normal entry step and leaves missing groups for later", () => {
+    const progress = fromSaved({
+      version: 1,
+      progress: { major: { both: at(7) }, minor: { ascending: at(1) } },
+    })?.progress;
+    expect(progress?.minor?.melodic).toEqual({
+      step: 4,
+      drill: 0,
+      points: 0,
+      newest: 0,
+      focus: "3m",
+    });
+    expect(progress?.chromatic).toBeUndefined();
+  });
+
+  it("retains an earned group move and drops obsolete changes of direction", () => {
+    const move = { scale: "minor", track: "ascending" };
+    const done = old({ both: at(7) }, move);
+    expect(currentProgress(done).step).toBe(7);
+    expect(done.courseNext).toEqual({ scale: "minor", track: "melodic" });
+    expect(old({ ascending: at(7) }, move).courseNext).toBeNull();
+    for (const track of ["descending", "both"]) {
+      expect(
+        old({ ascending: at(7) }, { scale: "major", track }).courseNext,
+      ).toBeNull();
+    }
   });
 });
 

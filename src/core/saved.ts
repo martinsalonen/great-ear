@@ -12,10 +12,10 @@ import {
   type Scale,
 } from "./intervals";
 import {
-  TRACKS,
   TO_MOVE_UP,
   DRILLS,
-  courseFor,
+  nextLevel,
+  finalStep,
   goToStep,
   ladder,
   lastStep,
@@ -26,6 +26,7 @@ import {
   type RecentAnswer,
   type StepProgress,
 } from "./progress";
+import { migrateIntervals } from "./intervalMigration";
 import { HISTORY, type History } from "./weighting";
 import {
   ROTATIONS,
@@ -66,13 +67,13 @@ export interface SavedQuiz {
   history: History;
   /**
    * The level progressive practice moves on to at the next question, if a
-   * level was just completed. Older saves lack it, or saved only a group,
-   * from before the levels had directions (#137): that's dropped.
+   * level was just completed. Only a move into the next group still applies.
    */
   courseNext: QuizState["courseNext"];
 }
 
-export const SAVED_VERSION = 1;
+// Version 1 readers must leave the new melodic ladder alone on rollback.
+export const SAVED_VERSION = 2;
 
 const MODES: readonly DirectionMode[] = ["ascending", "descending", "both"];
 
@@ -157,11 +158,14 @@ function savedTally(data: unknown): Tally {
  * before the points (#137) kept the last answers instead: those on the
  * group's intervals are counted through the points in turn.
  */
-function savedProgress(data: unknown): Progress {
+function savedProgress(data: unknown, legacy: boolean): Progress {
+  const tracks = legacy
+    ? [...MODES, "harmonic" as const]
+    : [...MODES, ...SOUNDS];
   let progress: Progress = {};
   for (const scale of SCALES) {
     const names = ladder(scale);
-    for (const track of TRACKS) {
+    for (const track of tracks) {
       const saved = field(field(data, scale), track);
       const step = count(field(saved, "step"));
       if (step < 1) continue;
@@ -181,8 +185,16 @@ function savedProgress(data: unknown): Progress {
       const focus = field(saved, "focus");
       const known = names.find((name) => name === focus);
       const points = field(saved, "points");
+      const drill = field(saved, "drill");
+      const at =
+        track === "melodic"
+          ? goToStep(scale, step, "melodic", count(drill))
+          : savedPlace(scale, step, drill);
       progress = withProgress(progress, scale, track, {
-        ...savedPlace(scale, step, field(saved, "drill")),
+        ...at,
+        ...(track === "melodic" &&
+          at.drill === 0 &&
+          field(saved, "skipDescending") === true && { skipDescending: true }),
         points:
           points === undefined
             ? recent.reduce((sum, { correct }) => scored(sum, correct), 0)
@@ -192,7 +204,7 @@ function savedProgress(data: unknown): Progress {
       });
     }
   }
-  return progress;
+  return legacy ? migrateIntervals(progress) : progress;
 }
 
 /**
@@ -221,7 +233,7 @@ function savedHistory(data: unknown): History {
  * The quiz to continue from a save, with a new question. Each setting is
  * checked: one that's missing or unknown (from an older version, or edited
  * by hand) takes its default, and the rest are kept. Anything that isn't a
- * save of this version gives null, and the app starts afresh. It never saves
+ * save of a supported version gives null, and the app starts afresh. It never saves
  * over a newer version's, though (src/ui/storage.ts).
  *
  * `fallback` is the key to use if the saved one is unusable: the app passes
@@ -232,7 +244,8 @@ export function fromSaved(
   random: () => number = Math.random,
   fallback?: Key,
 ): QuizState | null {
-  if (field(data, "version") !== SAVED_VERSION) return null;
+  const version = field(data, "version");
+  if (version !== 1 && version !== SAVED_VERSION) return null;
   const settings = field(data, "settings");
   const defaultKey = fallback ?? DEFAULT_KEY;
   const savedKey = field(settings, "key");
@@ -259,7 +272,7 @@ export function fromSaved(
     ...state,
     rotation,
     tally: savedTally(field(data, "tally")),
-    progress: savedProgress(field(data, "progress")),
+    progress: savedProgress(field(data, "progress"), version === 1),
     history: savedHistory(field(data, "history")),
   };
   // Progressive practice picks the intervals from its step, not the save,
@@ -268,7 +281,7 @@ export function fromSaved(
   if (field(settings, "progressive") !== true) return restored;
   return {
     ...setProgressive(restored, true, random),
-    courseNext: savedLevel(field(data, "courseNext")),
+    courseNext: savedLevel(field(data, "courseNext"), restored, version === 1),
   };
 }
 
@@ -282,22 +295,27 @@ function savedPlace(scale: Scale, step: number, drill: unknown): StepProgress {
   if (drill === undefined && step > top) {
     const stage = step - top;
     return stage < DRILLS.length
-      ? goToStep(scale, top, stage)
-      : goToStep(scale, top + 1);
+      ? goToStep(scale, top, "harmonic", stage)
+      : goToStep(scale, top + 1, "harmonic");
   }
-  return goToStep(scale, step, count(drill));
+  return goToStep(scale, step, "harmonic", count(drill));
 }
 
-/**
- * A level of the course, or null if it isn't one. Melodically the course
- * has every direction, so both the group and the direction must match.
- */
-function savedLevel(data: unknown): Level | null {
-  const track = oneOf(field(data, "track"), TRACKS, null);
-  if (track === null) return null;
-  return (
-    courseFor(track).find(
-      (level) => level.scale === field(data, "scale") && level.track === track,
-    ) ?? null
-  );
+/** Drop pending changes of direction within a group. A completed mixed
+ * level can still have a real move into the next group waiting. */
+function savedLevel(
+  data: unknown,
+  state: QuizState,
+  legacy: boolean,
+): Level | null {
+  const next = nextLevel(state.scale, state.sound);
+  if (!next || next.scale !== field(data, "scale")) return null;
+  const track = field(data, "track");
+  if (legacy && state.sound === "melodic") {
+    const mixed = state.progress[state.scale]?.both;
+    return track === "ascending" && mixed?.step === finalStep(state.scale)
+      ? next
+      : null;
+  }
+  return track === state.sound ? next : null;
 }

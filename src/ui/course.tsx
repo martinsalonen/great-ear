@@ -50,9 +50,9 @@ export function Course({
 
 /**
  * What the course brings next (#14): the step's next round, and what the
- * next step adds or, after the last step, which level follows. Null for what
- * there isn't; with nothing left, it says nothing. Not a live region: the
- * step line and the news already say what changes.
+ * next step adds or, after the last step, which level follows. A missing
+ * part is null. The level, step and result lines announce changes as they
+ * happen, so these upcoming rounds stay outside the live regions.
  */
 export function CourseNext({
   round,

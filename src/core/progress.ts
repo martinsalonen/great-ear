@@ -58,24 +58,8 @@ export const NEWEST_ANSWERS = 5;
  */
 export const NEWEST_SHARE = 1 / 3;
 
-/**
- * Progress is kept apart for each way of practising: ascending,
- * descending, both mixed, and harmonic. Hearing intervals go up doesn't
- * mean hearing them go down.
- */
-export type Track = DirectionMode | "harmonic";
-
-export const TRACKS: readonly Track[] = [
-  "ascending",
-  "descending",
-  "both",
-  "harmonic",
-];
-
-/** The track that practising this way counts towards. */
-export function trackOf(sound: Sound, mode: DirectionMode): Track {
-  return sound === "harmonic" ? "harmonic" : mode;
-}
+/** The three old direction tracks are kept for version 1 saves. */
+export type Track = Sound | DirectionMode;
 
 /** One answer, as progress remembers it. */
 export interface RecentAnswer {
@@ -91,7 +75,7 @@ export interface StepProgress {
    */
   step: number;
   /**
-   * Which of the step's octave drills (`DRILLS`) it's at, from 0 (#137).
+   * Which of the step's drills (`drillsFor`) it's at, from 0 (#137).
    * Missing is 0; complete is always 0.
    */
   drill?: number;
@@ -111,6 +95,8 @@ export interface StepProgress {
    * on an ordinary step. It lasts through the step's drills.
    */
   focus?: IntervalName | null;
+  /** A migrated learner may have passed the descending drill first. */
+  skipDescending?: boolean;
 }
 
 /** Every group's progress, each way. Anything missing is at step 1. */
@@ -156,29 +142,42 @@ export function lastStep(scale: Scale): number {
  * the octave it's practised in: a fixed one, or null where the octave
  * changes by itself.
  */
-export interface DrillRotation {
+export interface Drill {
   root: 1 | 5;
   octave: "manual" | 1;
   register: Octave | null;
+  /** Only melodic drills set a direction. */
+  mode?: DirectionMode;
 }
 
-/**
- * Every interval step is drilled in each octave before the next interval
- * comes in (#137): the middle one, with the root changing every 5
- * questions (#125), too often to learn the notes and answer by how high
- * the second one is, but a few in a row to settle into each interval's
- * sound; then the low and high ones, with the root changing every
- * question; then the root and octave both changing every question. An
- * interval sounds different in each register, so each is drilled on its
- * own before they're mixed, as the directions are. Each drill is passed
- * like a step used to be.
- */
-export const DRILLS: readonly DrillRotation[] = [
-  { root: 5, octave: "manual", register: 3 },
-  { root: 1, octave: "manual", register: 2 },
-  { root: 1, octave: "manual", register: 4 },
-  { root: 1, octave: 1, register: null },
+/** Harmonic practice and the original course use one drill per register. */
+const middle = { root: 5, octave: "manual", register: 3 } as const;
+const low = { root: 1, octave: "manual", register: 2 } as const;
+const high = { root: 1, octave: "manual", register: 4 } as const;
+const all = { root: 1, octave: 1, register: null } as const;
+
+export const DRILLS: readonly Drill[] = [middle, low, high, all];
+
+// Introduce both directions before changing register. The opening pair
+// keeps its four rounds so the third interval comes just as soon (#5).
+const directions: readonly Drill[] = [
+  { ...middle, mode: "ascending" },
+  { ...middle, mode: "descending" },
+  { ...middle, mode: "both" },
 ];
+const varied = { ...all, mode: "both" } as const;
+const opening = [...directions, varied];
+const melodic: readonly Drill[] = [
+  ...directions,
+  { ...low, mode: "both" },
+  { ...high, mode: "both" },
+  varied,
+];
+
+export function drillsFor(sound: Sound, step: number): readonly Drill[] {
+  if (sound === "harmonic") return DRILLS;
+  return step === 1 ? opening : melodic;
+}
 
 /**
  * The last step of a group's ladder: complete, after the top interval
@@ -189,50 +188,58 @@ export function finalStep(scale: Scale): number {
 }
 
 /** The drill a step's progress is at: 0 if it's missing, or complete. */
-export function drillOf(progress: StepProgress, scale: Scale): number {
+export function drillOf(
+  progress: StepProgress,
+  scale: Scale,
+  sound: Sound,
+): number {
   if (progress.step >= finalStep(scale)) return 0;
-  return clampDrill(progress.drill ?? 0);
+  const last = drillsFor(sound, progress.step).length - 1;
+  return Math.min(Math.max(0, Math.round(progress.drill ?? 0)), last);
 }
 
-/**
- * How often the root and octave change, and in which octave: as the drill
- * says. Complete keeps the last drill's, everything changing.
- */
+/** A completed group keeps the last round, with all registers mixed. */
 export function rotationAt(
   scale: Scale,
   progress: StepProgress,
-): DrillRotation {
-  const last = DRILLS[DRILLS.length - 1] as DrillRotation;
-  if (progress.step >= finalStep(scale)) return last;
-  return DRILLS[drillOf(progress, scale)] ?? last;
+  sound: Sound,
+): Drill {
+  const drills = drillsFor(sound, progress.step);
+  return progress.step >= finalStep(scale)
+    ? drills[drills.length - 1]!
+    : drills[drillOf(progress, scale, sound)]!;
 }
 
-/**
- * The places on a group's ladder, counted from 1: each step's drills in
- * turn, then complete. ‹ and › move one place at a time.
- */
-export function finalPlace(scale: Scale): number {
-  return lastStep(scale) * DRILLS.length + 1;
+/** Places count from one, with a final place for the completed group. */
+export function finalPlace(scale: Scale, sound: Sound): number {
+  return placeOf({ ...START, step: finalStep(scale) }, scale, sound);
 }
 
-/** Where a step's progress is on the ladder, from 1 to `finalPlace`. */
-export function placeOf(progress: StepProgress, scale: Scale): number {
-  if (progress.step >= finalStep(scale)) return finalPlace(scale);
-  const step = Math.max(1, Math.round(progress.step));
-  return (step - 1) * DRILLS.length + drillOf(progress, scale) + 1;
+export function placeOf(
+  progress: StepProgress,
+  scale: Scale,
+  sound: Sound,
+): number {
+  const step = clampStep(scale, progress.step);
+  let place = 1;
+  for (let i = 1; i < step; i++) place += drillsFor(sound, i).length;
+  return place + drillOf({ ...progress, step }, scale, sound);
 }
 
-/** The step and drill at a place on the ladder, kept within it. */
+/** The inverse of placeOf, including the shorter opening step. */
 export function atPlace(
   scale: Scale,
   place: number,
+  sound: Sound,
 ): { step: number; drill: number } {
-  const at = Math.min(Math.max(1, Math.round(place)), finalPlace(scale));
-  if (at === finalPlace(scale)) return { step: finalStep(scale), drill: 0 };
-  return {
-    step: Math.floor((at - 1) / DRILLS.length) + 1,
-    drill: (at - 1) % DRILLS.length,
-  };
+  let left = Math.max(0, Math.round(place) - 1);
+  const end = finalStep(scale);
+  for (let step = 1; step < end; step++) {
+    const count = drillsFor(sound, step).length;
+    if (left < count) return { step, drill: left };
+    left -= count;
+  }
+  return { step: end, drill: 0 };
 }
 
 /**
@@ -270,10 +277,6 @@ export function stepNewest(
 
 function clampStep(scale: Scale, step: number): number {
   return Math.min(Math.max(1, Math.round(step)), finalStep(scale));
-}
-
-function clampDrill(drill: number): number {
-  return Math.min(Math.max(0, Math.round(drill)), DRILLS.length - 1);
 }
 
 /** Where you are in a group, practising one way. */
@@ -353,20 +356,36 @@ export function towardsMoveUp(progress: StepProgress, scale: Scale): number {
   return 1 - Math.min(left, TO_MOVE_UP) / TO_MOVE_UP;
 }
 
+/** A learner who previously passed descending first can go straight
+ * from ascending to mixed practice on this step. */
+export function nextDrill(
+  progress: StepProgress,
+  scale: Scale,
+  sound: Sound,
+): number {
+  const drill = drillOf(progress, scale, sound);
+  return sound === "melodic" && drill === 0 && progress.skipDescending
+    ? 2
+    : drill + 1;
+}
+
 /**
  * Adds an answer to the points. If that earns the next drill,
  * the result is that drill of the same step with no answers yet; after the
- * step's last drill, the next step's first, and `added` names the interval
+ * step's last drill, the next step's first unfinished drill. `added` names the interval
  * it brings in, if it brings one (complete doesn't).
  */
 export function recordAnswer(
   progress: StepProgress,
   scale: Scale,
   answer: RecentAnswer,
+  sound: Sound,
+  group?: Progress[Scale],
 ): { progress: StepProgress; added: IntervalName | null } {
   const step = clampStep(scale, progress.step);
-  const drill = drillOf({ ...progress, step }, scale);
+  const drill = drillOf({ ...progress, step }, scale, sound);
   const updated: StepProgress = {
+    ...progress,
     step,
     drill,
     points: scored(progress.points, answer.correct),
@@ -375,36 +394,69 @@ export function recordAnswer(
       (answer.correct && answer.interval === stepNewest(progress, scale)
         ? 1
         : 0),
-    // A focus lasts through its step's drills.
-    ...(progress.focus !== undefined && { focus: progress.focus }),
   };
   if (!readyToMoveUp(updated, scale)) {
     return { progress: updated, added: null };
   }
-  if (drill < DRILLS.length - 1) {
+  const next = nextDrill(updated, scale, sound);
+  if (next < drillsFor(sound, step).length) {
     return {
       progress: {
-        ...goToStep(scale, step, drill + 1),
+        ...goToStep(scale, step, sound, next),
         ...(progress.focus !== undefined && { focus: progress.focus }),
       },
       added: null,
     };
   }
   return {
-    progress: goToStep(scale, step + 1),
+    progress: startStep(scale, step + 1, sound, group),
     added: newestInterval(scale, step + 1),
   };
+}
+
+/** Start at the first unfinished round unless the learner chose one
+ * explicitly. Version 1 recorded the two directions separately, so one
+ * can be several steps ahead. Revisiting ascending still gives credit
+ * for a previously passed descending round. */
+export function startStep(
+  scale: Scale,
+  step: number,
+  sound: Sound,
+  group: Progress[Scale],
+  manualDrill?: number,
+): StepProgress {
+  const first = goToStep(scale, step, sound, manualDrill);
+  if (
+    sound !== "melodic" ||
+    !group ||
+    first.drill ||
+    first.step >= finalStep(scale)
+  )
+    return first;
+  const passedMiddle = (at?: StepProgress) =>
+    at &&
+    (at.step > first.step || (at.step === first.step && (at.drill ?? 0) > 0));
+  const downDone = passedMiddle(group.descending);
+  if (manualDrill === undefined && passedMiddle(group.ascending)) {
+    return { ...first, drill: downDone ? 2 : 1 };
+  }
+  return downDone ? { ...first, skipDescending: true } : first;
 }
 
 /**
  * Goes to a step's drill, the first by default, from no answers, within
  * the ladder.
  */
-export function goToStep(scale: Scale, step: number, drill = 0): StepProgress {
+export function goToStep(
+  scale: Scale,
+  step: number,
+  sound: Sound,
+  drill = 0,
+): StepProgress {
   const at = clampStep(scale, step);
   return {
     step: at,
-    drill: at >= finalStep(scale) ? 0 : clampDrill(drill),
+    drill: drillOf({ ...START, step: at, drill }, scale, sound),
     points: 0,
     newest: 0,
   };
@@ -417,65 +469,38 @@ export function goToStep(scale: Scale, step: number, drill = 0): StepProgress {
  */
 export const COURSE_GROUPS: readonly Scale[] = ["major", "minor", "chromatic"];
 
-/**
- * Melodically, each group is practised going up, then down, then both
- * mixed, before the next group (#137): hearing intervals go down, and
- * telling up from down, are skills of their own.
- */
-export const COURSE_DIRECTIONS: readonly DirectionMode[] = [
-  "ascending",
-  "descending",
-  "both",
-];
-
-/** One level of the course: a group, practised one way. */
+/** The direction of a melodic question comes from its drill, not its level. */
 export interface Level {
   scale: Scale;
-  track: Track;
+  track: Sound;
+}
+
+export function courseFor(track: Sound): Level[] {
+  return COURSE_GROUPS.map((scale) => ({ scale, track }));
 }
 
 /**
- * The course's levels, in order, for practising melodically (any direction)
- * or harmonically. Harmonic has no direction, so its levels are the groups.
- */
-export function courseFor(track: Track): Level[] {
-  if (track === "harmonic") {
-    return COURSE_GROUPS.map((scale) => ({ scale, track }));
-  }
-  return COURSE_GROUPS.flatMap((scale) =>
-    COURSE_DIRECTIONS.map((direction) => ({ scale, track: direction })),
-  );
-}
-
-/** Where a group and way is in its course, from 0, or -1 if it isn't. */
-function levelIndex(scale: Scale, track: Track): number {
-  return courseFor(track).findIndex(
-    (level) => level.scale === scale && level.track === track,
-  );
-}
-
-/**
- * The melodic level a group and way is, as "level 2 of 9", or null: off
+ * The melodic level a group and way is, as "level 2 of 3", or null: off
  * the course, or harmonic, where the groups need no numbers.
  */
 export function levelOf(
   scale: Scale,
-  track: Track,
+  track: Sound,
 ): { number: number; of: number } | null {
   if (track === "harmonic") return null;
-  const at = levelIndex(scale, track);
-  return at >= 0 ? { number: at + 1, of: courseFor(track).length } : null;
+  const at = COURSE_GROUPS.indexOf(scale);
+  return at >= 0 ? { number: at + 1, of: COURSE_GROUPS.length } : null;
 }
 
 /** The level after this one in the course, or null after the last or off it. */
-export function nextLevel(scale: Scale, track: Track): Level | null {
-  const at = levelIndex(scale, track);
+export function nextLevel(scale: Scale, track: Sound): Level | null {
+  const at = COURSE_GROUPS.indexOf(scale);
   return at >= 0 ? (courseFor(track)[at + 1] ?? null) : null;
 }
 
 /** The level before this one in the course, or null at the first or off it. */
-export function previousLevel(scale: Scale, track: Track): Level | null {
-  const at = levelIndex(scale, track);
+export function previousLevel(scale: Scale, track: Sound): Level | null {
+  const at = COURSE_GROUPS.indexOf(scale);
   return at > 0 ? (courseFor(track)[at - 1] ?? null) : null;
 }
 
@@ -563,8 +588,8 @@ export function masteredGroups(
  * Major and Minor, Chromatic starts at step 6 (Major's first six and the
  * minor 3rd) rather than at step 10, which mixed the major and minor 3rds,
  * 6ths and 7ths all at once. The new interval is the step's focus: null
- * when nothing is new, and left out when more than one is, as on a
- * direction's step 1.
+ * when nothing is new, and left out when more than one is, as on the
+ * opening step.
  */
 export function startOf(
   scale: Scale,
