@@ -1,0 +1,293 @@
+import { expect, test, type Page } from "@playwright/test";
+import { nowPlaying, stepLine } from "./find";
+
+const path = "/musical-memory";
+const key = "great-ear:musical-memory";
+const answers = (page: Page) =>
+  page.getByRole("group", { name: "Answers" }).getByRole("button");
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const totals = (page: Page) => page.getByTestId("totals");
+const ready = (page: Page) =>
+  expect(answers(page).first()).toBeEnabled({ timeout: 12000 });
+const saved = (page: Page) =>
+  page.evaluate((key) => localStorage.getItem(key), key);
+
+test.beforeEach(async ({ page }) => {
+  // The generated questions change slot 1 from do to re.
+  await page.addInitScript(() => {
+    Math.random = () => 0.001;
+  });
+});
+
+async function openAt(page: Page, drill: number, points = 0) {
+  await page.goto("/");
+  await page.evaluate(
+    ({ key, drill, points }) => {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 1,
+          progress: { drill, points, example: false, answered: 7, correct: 7 },
+        }),
+      );
+      localStorage.setItem(
+        "great-ear:melodies",
+        '{"version":1,"progress":{"step":4}}',
+      );
+    },
+    { key, drill, points },
+  );
+  await page.goto(path);
+}
+
+test("unscored example hides pitches, lights the same positions and compares the change", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /^Musical memory/ }).click();
+  await expect(page.getByText("Example · Unscored")).toBeVisible();
+  await expect(answers(page)).toHaveText(["1", "2", "3", "4"]);
+  await expect(answers(page).nth(2)).toHaveAccessibleName("Note 3");
+  await expect(button(page, "Compare")).toHaveCount(0);
+  await page.evaluate(() => {
+    const source = AudioBufferSourceNode.prototype;
+    const start = source.start;
+    source.start = function (...args) {
+      // The piano samples are three seconds long. Exclude the short
+      // buffers used by Web Audio feature checks on the first load.
+      if (this.buffer && Math.abs(this.buffer.duration - 3) < 0.1) {
+        document.body.dataset.starts = String(
+          Number(document.body.dataset.starts ?? 0) + 1,
+        );
+      }
+      start.apply(this, args);
+    };
+  });
+  const starts = () => page.locator("body").getAttribute("data-starts");
+  await page.keyboard.press("a");
+  for (const label of ["First tune", "Second tune"]) {
+    await expect(nowPlaying(page)).toHaveText(label);
+    await expect(answers(page).first()).toHaveClass(/sounding/);
+    await page.keyboard.press("3");
+    await expect(answers(page).nth(2)).toBeDisabled();
+    await expect(page.getByRole("img", { name: /tune,/ })).toHaveCount(0);
+  }
+  await ready(page);
+  expect(await starts()).toBe("8");
+  await page.keyboard.press("Digit2");
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "You chose 2. Note 3 was higher the second time." }),
+  ).toBeVisible();
+  await expect(answers(page).nth(1)).toHaveAccessibleName(
+    "Note 2, your choice, incorrect",
+  );
+  await expect(answers(page).nth(2)).toHaveAccessibleName("Note 3, correct");
+  await expect(
+    page.getByRole("img", { name: /^First tune, 1 do, 2 re, 3 mi/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: /^Second tune, 1 do, 2 re, 5 so/ }),
+  ).toBeVisible();
+  await expect(totals(page)).toContainText("0 of 0");
+  await page.keyboard.press("c");
+  await expect(nowPlaying(page)).toHaveText("First tune");
+  expect(await starts()).toBe("14");
+  await expect(answers(page).nth(1)).toHaveClass(/sounding/);
+  await button(page, "Replay").click();
+  await expect(answers(page).first()).toHaveClass(/sounding/);
+  expect(await starts()).toBe("22");
+  await button(page, "Next").click();
+  await expect(stepLine(page)).toContainText("Practice · 0/8 points");
+  await expect(page.locator(".memory-plot")).toHaveCount(0);
+  await ready(page);
+  await page.keyboard.press("Numpad1");
+  await expect(totals(page)).toContainText("1 of 1");
+  await page.reload();
+  await expect(stepLine(page)).toContainText("Practice · 1/8 points");
+  await expect(answers(page).first()).toBeDisabled();
+});
+
+test("Practice allows replays, scores once and restores the independent result", async ({
+  page,
+}) => {
+  await openAt(page, 0, 5);
+  await button(page, "Play").click();
+  await ready(page);
+  await button(page, "Replay").click();
+  await expect(answers(page).first()).toBeDisabled();
+  await ready(page);
+  await expect(button(page, "Replay")).toBeEnabled();
+  await button(page, "Step up").focus();
+  await page.keyboard.press("Tab");
+  await expect(answers(page).first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(stepLine(page)).toContainText("2/8 points");
+  await page.keyboard.press("1");
+  await expect(totals(page)).toContainText("7 of 8");
+  await button(page, "Replay").focus();
+  await page.keyboard.press("Tab");
+  await expect(button(page, "Compare")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(nowPlaying(page)).toHaveText("First tune");
+  await page.reload();
+  await expect(stepLine(page)).toContainText("Practice · 2/8 points");
+  await expect(totals(page)).toContainText("7 of 8");
+  await button(page, "Reset stats").click();
+  await button(page, "Reset").click();
+  await expect(totals(page)).toContainText("0 of 0");
+  await expect(stepLine(page)).toContainText("2/8 points");
+  expect(
+    await page.evaluate(() => localStorage.getItem("great-ear:melodies")),
+  ).toBe('{"version":1,"progress":{"step":4}}');
+});
+
+test("One listen retries after a failed load and an interrupted second tune, then advances", async ({
+  page,
+}) => {
+  await openAt(page, 1, 7);
+  const initial = await saved(page);
+  await page.route("**/*.mp3", (route) => route.abort());
+  await button(page, "Play").click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await page.unroute("**/*.mp3");
+  await page.keyboard.press("a");
+  await expect(nowPlaying(page)).toHaveText("Second tune", { timeout: 8000 });
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await expect(page.getByRole("alert")).toContainText("interrupted");
+  await expect(answers(page).first()).toBeDisabled();
+  expect(await saved(page)).toBe(initial);
+  await button(page, "Play").click();
+  // The old end cue and wall timer would both fire during this attempt.
+  await expect(nowPlaying(page)).toHaveText("Second tune");
+  await expect(answers(page).first()).toBeDisabled();
+  await ready(page);
+  await expect(button(page, "Replay")).toBeDisabled();
+  await page.keyboard.press("a");
+  await expect(answers(page).first()).toBeEnabled();
+  await page.keyboard.press("1");
+  await expect(stepLine(page)).toHaveText(
+    "Step 2 of 3 · Practice · 0/8 points",
+  );
+  await expect(answers(page)).toHaveCount(4);
+  await expect(answers(page).first()).toHaveAccessibleName(
+    "Note 1, your choice, correct",
+  );
+  await expect(button(page, "Replay")).toBeEnabled();
+  await button(page, "Compare").click();
+  await expect(nowPlaying(page)).toHaveText("First tune");
+  await expect(totals(page)).toContainText("8 of 8");
+  await button(page, "Next").click();
+  await expect(answers(page)).toHaveCount(5);
+  await expect(nowPlaying(page)).toHaveText("First tune");
+  await page.reload();
+  await expect(answers(page)).toHaveCount(5);
+  await expect(stepLine(page)).toContainText("Practice · 0/8 points");
+});
+
+test("suspending the audio clock lets One listen start over without a penalty", async ({
+  page,
+}) => {
+  await openAt(page, 1, 4);
+  await page.evaluate(() => {
+    let suspend: () => Promise<void>;
+    const create = AudioContext.prototype.createBufferSource;
+    AudioContext.prototype.createBufferSource = function () {
+      suspend = () => this.suspend();
+      return create.call(this);
+    };
+    window.addEventListener("pause-piano", () => void suspend());
+  });
+  await button(page, "Play").click();
+  await expect(nowPlaying(page)).toHaveText("First tune");
+  await page.evaluate(() => window.dispatchEvent(new Event("pause-piano")));
+  await expect(page.getByRole("alert")).toContainText("interrupted");
+  await expect(answers(page).first()).toBeDisabled();
+  await expect(stepLine(page)).toContainText("4/8 points");
+  await button(page, "Play").click();
+  await ready(page);
+  await expect(button(page, "Replay")).toBeDisabled();
+  await expect(totals(page)).toContainText("7 of 7");
+});
+
+test("leaving during a pending load discards the old question and never overwrites newer data", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(
+    (key) => localStorage.setItem(key, '{"version":99}'),
+    key,
+  );
+  await page.goto(path);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*.mp3", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const sample = page.waitForRequest(/\.mp3$/);
+  await button(page, "Play").click();
+  await sample;
+  await page.getByRole("link", { name: "← All exercises" }).click();
+  await page.getByRole("link", { name: /^Musical memory/ }).click();
+  release();
+  await button(page, "Play").click();
+  await ready(page);
+  await page.keyboard.press("3");
+  await button(page, "Step up").click();
+  await expect(stepLine(page)).toContainText("One listen");
+  expect(await saved(page)).toBe('{"version":99}');
+});
+
+test.describe("six positions on a short phone", () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
+  test("keeps numbers, both plots and controls aligned and reachable with large text", async ({
+    page,
+  }) => {
+    await openAt(page, 5, 7);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "24px";
+    });
+    await button(page, "Play").tap();
+    await ready(page);
+    await expect(answers(page)).toHaveCount(6);
+    await answers(page).first().tap();
+    await expect(stepLine(page)).toHaveText("Major complete");
+    await expect(page.locator(".memory-plot .changed")).toHaveCount(2);
+    const layout = await page.evaluate(() => {
+      const boxes = (s: string) =>
+        Array.from(document.querySelectorAll(s), (el) =>
+          el.getBoundingClientRect().toJSON(),
+        );
+      return {
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        buttons: boxes(".memory-positions button"),
+        dots: boxes(".memory-plot .dot"),
+        bar: boxes(".action-bar")[0],
+        actions: boxes(".action-bar button"),
+      };
+    });
+    expect(layout.overflow).toBe(0);
+    expect(layout.buttons).toHaveLength(6);
+    expect(layout.dots).toHaveLength(12);
+    for (const [i, b] of layout.buttons.entries()) {
+      expect(b.top).toBeGreaterThanOrEqual(0);
+      expect(b.top).toBe(layout.buttons[0].top);
+      expect(b.bottom).toBeLessThan(layout.bar.top);
+      for (const dot of [layout.dots[i], layout.dots[i + 6]]) {
+        expect(dot.x + dot.width / 2).toBeCloseTo(b.x + b.width / 2, 0);
+        expect(dot.bottom).toBeLessThan(layout.bar.top);
+      }
+    }
+    for (const action of layout.actions)
+      expect(action.bottom).toBeLessThanOrEqual(568);
+    await button(page, "Next").tap();
+    await expect(nowPlaying(page)).toHaveText("First tune");
+    await expect(answers(page).first()).toBeDisabled();
+  });
+});
