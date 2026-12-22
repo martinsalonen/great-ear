@@ -854,10 +854,9 @@ export function ProgressionQuiz() {
           </button>
         ))}
       </div>
-      {/* In the first question, its room is kept after a right answer, so the
-          buttons don't move. After a wrong one, the second row of chords
-          takes it. */}
-      <div className={twoRows || answeredOne ? undefined : "hint-slot"}>
+      {/* Leave room for the second row of chords. On the first question
+          the listening tip uses that space. */}
+      <div className={twoRows ? undefined : "hint-slot"}>
         {!lastResult && !answeredOne && (
           <p className="hint">
             Use the first chord as home. Listen to the bass: it's the chord's
