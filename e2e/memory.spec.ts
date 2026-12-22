@@ -68,12 +68,18 @@ test("unscored example hides pitches, lights the same positions and compares the
   await page.keyboard.press("a");
   for (const label of ["First tune", "Second tune"]) {
     await expect(nowPlaying(page)).toHaveText(label);
+    await expect(
+      page.locator('[role="status"], [aria-live]').filter({ hasText: label }),
+    ).toHaveCount(0);
     await expect(answers(page).first()).toHaveClass(/sounding/);
     await page.keyboard.press("3");
     await expect(answers(page).nth(2)).toBeDisabled();
     await expect(page.getByRole("img", { name: /tune,/ })).toHaveCount(0);
   }
   await ready(page);
+  await expect(nowPlaying(page).getByRole("status")).toHaveText(
+    "Choose a position",
+  );
   expect(await starts()).toBe("8");
   await page.keyboard.press("Digit2");
   await expect(
@@ -126,6 +132,7 @@ test("Practice allows replays, scores once and restores the independent result",
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(stepLine(page)).toContainText("2/8 points");
+  await expect(button(page, "Next")).toBeFocused();
   await page.keyboard.press("1");
   await expect(totals(page)).toContainText("7 of 8");
   await button(page, "Replay").focus();
@@ -133,6 +140,7 @@ test("Practice allows replays, scores once and restores the independent result",
   await expect(button(page, "Compare")).toBeFocused();
   await page.keyboard.press("Space");
   await expect(nowPlaying(page)).toHaveText("First tune");
+  await expect(page.locator(".memory-plot")).toHaveCount(2);
   await page.reload();
   await expect(stepLine(page)).toContainText("Practice · 2/8 points");
   await expect(totals(page)).toContainText("7 of 8");
@@ -143,6 +151,112 @@ test("Practice allows replays, scores once and restores the independent result",
   expect(
     await page.evaluate(() => localStorage.getItem("great-ear:melodies")),
   ).toBe('{"version":1,"progress":{"step":4}}');
+});
+
+test("the play shortcut works as soon as the exercise appears", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector(".memory-page")) return;
+      observer.disconnect();
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          code: "KeyA",
+          key: "a",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await page.goto(path);
+  await expect(nowPlaying(page)).toHaveText("First tune");
+});
+
+// All note envelopes are scheduled up front. A stop adds a new ramp to
+// zero on the sampler itself, cutting short the last note's natural decay.
+async function observeRamps(page: Page) {
+  await page.evaluate(() => {
+    const ramp = AudioParam.prototype.linearRampToValueAtTime;
+    let count = 0;
+    AudioParam.prototype.linearRampToValueAtTime = function (value, time) {
+      if (value === 0) document.body.dataset.ramps = String(++count);
+      return ramp.call(this, value, time);
+    };
+  });
+  return () => page.locator("body").getAttribute("data-ramps");
+}
+
+for (const action of ["Compare", "Replay"]) {
+  test(`Play and ${action} release naturally, then Space advances after a click`, async ({
+    page,
+  }) => {
+    await openAt(page, 0);
+    const ramps = await observeRamps(page);
+    await button(page, "Play").click();
+    await expect(nowPlaying(page)).toHaveText("First tune");
+    const playRamps = await ramps();
+    await ready(page);
+    expect(await ramps()).toBe(playRamps);
+    await answers(page).first().click();
+    await button(page, action).click();
+    await expect(nowPlaying(page)).toHaveText("First tune");
+    const reviewRamps = await ramps();
+    await expect(nowPlaying(page)).toHaveText("", { timeout: 10000 });
+    expect(await ramps()).toBe(reviewRamps);
+    await expect(button(page, action)).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(page.locator(".memory-plot")).toHaveCount(0);
+    await expect(nowPlaying(page)).toHaveText("First tune");
+  });
+}
+
+test("hiding the page fades the piano and preserves the One listen hearing", async ({
+  page,
+}) => {
+  await openAt(page, 1, 4);
+  const initial = await saved(page);
+  const ramps = await observeRamps(page);
+  await button(page, "Play").click();
+  await expect(nowPlaying(page)).toHaveText("First tune");
+  const before = Number(await ramps());
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByRole("alert")).toContainText("interrupted");
+  expect(Number(await ramps())).toBe(before + 1);
+  await expect(answers(page).first()).toBeDisabled();
+  expect(await saved(page)).toBe(initial);
+  await button(page, "Play").click();
+  await ready(page);
+  await expect(button(page, "Replay")).toBeDisabled();
+});
+
+test("the backup timer waits for a slow but advancing audio clock", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const proto = BaseAudioContext.prototype;
+    const time = Object.getOwnPropertyDescriptor(proto, "currentTime")!.get!;
+    Object.defineProperty(proto, "currentTime", {
+      get() {
+        return time.call(this) * 0.8;
+      },
+    });
+  });
+  await openAt(page, 1);
+  await button(page, "Play").click();
+  await expect(nowPlaying(page)).toHaveText("Second tune", { timeout: 9000 });
+  await ready(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(button(page, "Replay")).toBeDisabled();
 });
 
 test("One listen retries after a failed load and an interrupted second tune, then advances", async ({
@@ -246,6 +360,59 @@ test("leaving during a pending load discards the old question and never overwrit
 
 test.describe("six positions on a short phone", () => {
   test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
+
+  test("a miss at 200% text shows both plots before scrolling to the controls", async ({
+    page,
+  }) => {
+    await openAt(page, 5, 6);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "32px";
+    });
+    await button(page, "Play").tap();
+    await ready(page);
+    await answers(page).last().tap();
+    await expect(stepLine(page)).toContainText("One listen · 3/8 points");
+    await expect(totals(page)).toContainText("7 of 8");
+    const result = page.getByRole("status").filter({
+      hasText: "You chose 6. Note 1 was higher the second time.",
+    });
+    await expect(result).toBeInViewport({ ratio: 1 });
+    await test.info().attach("Six notes at 200% text", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    const plots = page.locator(".memory-plot");
+    await expect(plots).toHaveCount(2);
+    for (const plot of await plots.all()) {
+      await expect(plot).toBeInViewport({ ratio: 1 });
+      const box = (await plot.boundingBox())!;
+      expect(box.y + box.height).toBeLessThan(
+        (await page.locator(".action-bar").boundingBox())!.y,
+      );
+    }
+    for (const slot of await answers(page).all()) {
+      expect((await slot.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+    for (const name of ["Replay", "Compare", "Next"]) {
+      const action = button(page, name);
+      await action.scrollIntoViewIfNeeded();
+      await expect(action).toBeInViewport({ ratio: 1 });
+      expect(
+        await action.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+    }
+    await button(page, "Compare").tap();
+    await expect(nowPlaying(page)).toHaveText("First tune");
+    await expect(plots.last()).toBeInViewport({ ratio: 1 });
+    await expect(stepLine(page)).toContainText("3/8 points");
+    await button(page, "Next").tap();
+    await expect(plots).toHaveCount(0);
+    await expect(stepLine(page)).toContainText("3/8 points");
+  });
+
   test("keeps numbers, both plots and controls aligned and reachable with large text", async ({
     page,
   }) => {

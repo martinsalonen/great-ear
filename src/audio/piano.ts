@@ -42,9 +42,16 @@ export interface Piano {
   /**
    * Stops any earlier playback, then plays the events, timed from now. Each
    * cue runs on the screen's next frame once the audio reaches its time, so
-   * what's shown keeps in step with what's heard.
+   * what's shown keeps in step with what's heard. The returned stop only
+   * silences this playback, even if another has since started.
    */
-  play(events: NoteEvent[], cues?: readonly Cue[]): void;
+  play(
+    events: NoteEvent[],
+    cues?: readonly Cue[],
+  ): {
+    start: number;
+    stop: () => void;
+  };
   /** Fades out the note that's sounding and cancels the ones still to come. */
   stop(): void;
 }
@@ -130,6 +137,12 @@ async function createPiano(): Promise<Piano> {
       // on the audio clock, the clock the notes are scheduled on.
       const draw = Tone.getDraw();
       for (const { time, run } of cues) draw.schedule(run, start + time);
+      return {
+        start,
+        stop: () => {
+          if (current === sampler) stop();
+        },
+      };
     },
     stop,
   };

@@ -170,6 +170,8 @@ export function MemoryQuiz() {
   const { play, clear, cue, error } = useMemoryPlayback(setQuiz);
   const [confirming, setConfirming] = useState(false);
   const entry = useRef<HTMLDivElement>(null);
+  const focusNext = useRef(false);
+  const pointerAction = useRef<Element | null>(null);
   const answered = chosen !== null;
   const canAnswer = canAnswerMemory(quiz);
   const correct = chosen === question.changed;
@@ -181,6 +183,13 @@ export function MemoryQuiz() {
   useEffect(() => save(saveMemory(progress), MEMORY_KEY), [progress]);
   useLayoutEffect(() => {
     if (busy || answered) entry.current?.scrollIntoView({ block: "nearest" });
+    if (answered && focusNext.current) {
+      focusNext.current = false;
+      entry.current
+        ?.closest(".memory-page")
+        ?.querySelector<HTMLButtonElement>(".next")
+        ?.focus();
+    }
   }, [busy, answered]);
 
   function step(by: 1 | -1) {
@@ -189,6 +198,8 @@ export function MemoryQuiz() {
   }
 
   function pick(position: number) {
+    // Disabling a keyboard-focused answer would drop focus onto the body.
+    focusNext.current = !!entry.current?.querySelector("button:focus-visible");
     setQuiz((state) => answerMemory(state, position));
   }
 
@@ -197,12 +208,18 @@ export function MemoryQuiz() {
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === "Tab") pointerAction.current = null;
     const shortcut = progressionShortcutFor(event);
     if (!shortcut || event.defaultPrevented || shortcut.kind === "back") return;
     const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input,textarea,select")) return;
+    // A pointer click leaves focus on Replay or Compare. Space still
+    // means Next there, but activates a button reached with Tab.
+    const control = target?.closest("button,summary,a");
     if (
-      target?.closest("input,textarea,select") ||
-      (shortcut.kind === "next" && target?.closest("button,summary,a"))
+      shortcut.kind === "next" &&
+      control &&
+      !(answered && event.code === "Space" && control === pointerAction.current)
     )
       return;
     switch (shortcut.kind) {
@@ -221,10 +238,20 @@ export function MemoryQuiz() {
     }
     event.preventDefault();
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const keydown = (event: KeyboardEvent) => onKey(event);
+    const pointerdown = (event: PointerEvent) => {
+      pointerAction.current =
+        event.target instanceof Element
+          ? event.target.closest(".memory-page .action-bar button")
+          : null;
+    };
     document.addEventListener("keydown", keydown);
-    return () => document.removeEventListener("keydown", keydown);
+    document.addEventListener("pointerdown", pointerdown);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("pointerdown", pointerdown);
+    };
   }, []);
 
   const announcement =
@@ -269,14 +296,9 @@ export function MemoryQuiz() {
           {correct ? "Correct!" : `You chose ${chosen! + 1}.`} Note{" "}
           {changed + 1} was {direction} the second time.
         </ResultSlot>
-        <p className="now-playing" role="status">
-          {cue
-            ? labels[cue.row]
-            : busy
-              ? "Loading piano…"
-              : canAnswer
-                ? "Choose a position"
-                : ""}
+        <p className="now-playing">
+          <span role="status">{canAnswer && "Choose a position"}</span>
+          {cue ? labels[cue.row] : busy && "Loading piano…"}
         </p>
         <div className="memory-positions" role="group" aria-label="Answers">
           {question.first.map((_, i) => {

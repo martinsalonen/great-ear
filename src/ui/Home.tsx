@@ -31,7 +31,8 @@ const EXERCISES = [
   {
     route: "memory",
     title: "Musical memory",
-    description: "Hear a tune twice and pick the note that changed.",
+    description:
+      "Hear two versions of a tune and tap the position of the note that changed.",
   },
 ] as const;
 
