@@ -1204,6 +1204,38 @@ test("resumes a version 1 descending drill and keeps the earned mixed round on r
   });
 });
 
+test("the hint skips a passed round and arrows announce each direction (#5)", async ({
+  page,
+}) => {
+  await seedProgress(page, {
+    step: 2,
+    drill: 0,
+    points: 0,
+    newest: 0,
+    skipDescending: true,
+  });
+  await page.goto("/#/intervals");
+  await expect(find.courseNext(page)).toHaveText([
+    "Next round: both directions",
+    "Step 3 adds Perfect 4th",
+  ]);
+  // Earned moves skip descending here, but the arrows visit every round.
+  const up = page.getByRole("button", { name: "Step up" });
+  const down = page.getByRole("button", { name: "Step down" });
+  const level = page
+    .getByRole("status")
+    .filter({ hasText: /^Level 1 of 3 · Major/ });
+  await up.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major descending");
+  await up.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major both ways");
+  await down.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major descending");
+  await down.click();
+  await expect(level).toHaveText("Level 1 of 3 · Major ascending");
+  await expect(find.stepLine(page)).toHaveText("Step 2 of 6 · 0/12 points");
+});
+
 test("earns descending without changing the level or interval set (#5)", async ({
   page,
 }) => {

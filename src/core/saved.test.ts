@@ -21,6 +21,7 @@ import {
   changeSound,
   changeStep,
   currentProgress,
+  nextQuestion,
   resetTally,
   setProgressive,
   startQuiz,
@@ -461,6 +462,118 @@ describe("moving from separate directions to one melodic course (#5)", () => {
       newest: 0,
     });
     expect(moved.mode).toBe("both");
+  });
+
+  it.each([
+    {
+      major: { ascending: at(5) },
+      rounds: 30,
+      up: [5, 6],
+      down: [1, 2, 3, 4, 5, 6],
+    },
+    {
+      major: { ascending: at(7) },
+      rounds: 28,
+      up: [],
+      down: [1, 2, 3, 4, 5, 6],
+    },
+    {
+      major: { ascending: at(7), descending: at(2) },
+      rounds: 25,
+      up: [],
+      down: [2, 3, 4, 5, 6],
+    },
+    {
+      major: { ascending: at(7), descending: at(3) },
+      rounds: 20,
+      up: [],
+      down: [3, 4, 5, 6],
+    },
+    {
+      major: { descending: at(4, 1) },
+      rounds: 30,
+      up: [1, 2, 3, 4, 5, 6],
+      down: [5, 6],
+    },
+  ])(
+    "credits every passed middle round, leaving $rounds rounds for $major",
+    ({ major, rounds, up, down }) => {
+      let state = old(major);
+      const directions = {
+        ascending: [] as number[],
+        descending: [] as number[],
+      };
+      for (let i = 0; i < rounds; i++) {
+        expect(state.scale).toBe("major");
+        const progress = currentProgress(state);
+        if (state.mode !== "both") {
+          expect(state.question.direction).toBe(state.mode);
+          directions[state.mode].push(progress.step);
+        }
+        // Reload each round one correct answer from passing it.
+        const saved = toSaved(state);
+        const restored = fromSaved(
+          {
+            ...saved,
+            progress: {
+              major: {
+                ...saved.progress.major,
+                melodic: { ...progress, points: 11, newest: 5 },
+              },
+            },
+          },
+          fixed(0),
+        );
+        if (!restored) throw new Error("Missing version 2 save");
+        state = nextQuestion(
+          answerQuestion(restored, restored.question.interval),
+          fixed(0),
+        );
+      }
+      expect(directions).toEqual({ ascending: up, descending: down });
+      expect(state.scale).toBe("minor");
+      expect(state.progress.major).toMatchObject(major);
+    },
+  );
+
+  it("keeps middle-round credit after visiting the passed round by hand", () => {
+    const state = old({ ascending: at(2), descending: at(4) });
+    const down = stepBy(state, 1, fixed(0));
+    expect(down.mode).toBe("descending");
+    expect(currentProgress(stepBy(down, -1, fixed(0)))).toMatchObject({
+      step: 2,
+      drill: 0,
+      skipDescending: true,
+    });
+  });
+
+  it("credits earlier practice when entering Minor further up the ladder", () => {
+    const state = fromSaved(
+      {
+        version: 1,
+        settings: { progressive: true, mode: "both" },
+        progress: {
+          major: { both: { ...at(6, 3), newest: 5 } },
+          minor: { ascending: at(5) },
+        },
+      },
+      fixed(0),
+    );
+    if (!state) throw new Error("Missing version 1 save");
+    expect(state.progress.minor?.melodic?.step).toBe(1);
+    const minor = nextQuestion(
+      answerQuestion(state, state.question.interval),
+      fixed(0),
+    );
+    expect(minor.scale).toBe("minor");
+    expect(currentProgress(minor)).toEqual({
+      step: 4,
+      drill: 1,
+      points: 0,
+      newest: 0,
+      focus: "3m",
+    });
+    expect(minor.question.direction).toBe("descending");
   });
 
   it("maps every mixed drill, dropping points only from the two missing opening drills", () => {

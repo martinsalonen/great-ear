@@ -24,7 +24,6 @@ import {
   atPlace,
   drillOf,
   finalPlace,
-  goToStep,
   finalStep,
   masteredGroups,
   NEWEST_SHARE,
@@ -35,6 +34,7 @@ import {
   recordAnswer,
   rotationAt,
   startOf,
+  startStep,
   stepIntervals,
   stepNewest,
   withProgress,
@@ -364,6 +364,7 @@ export function answerQuestion(
     state.scale,
     { interval: asked, correct },
     track,
+    state.progress[state.scale],
   );
   const completed =
     progress.step > was.step && progress.step >= finalStep(state.scale);
@@ -407,7 +408,7 @@ function moveOn(
     existing.step >= start
       ? state.progress
       : withProgress(state.progress, scale, track, {
-          ...goToStep(scale, start, track),
+          ...startStep(scale, start, track, state.progress[scale]),
           ...focus,
         });
   return followLadder(
@@ -486,7 +487,14 @@ export function changeStep(
   random: () => number = Math.random,
 ): QuizState {
   if (!state.progressive) return state;
-  return goToPlace(state, goToStep(state.scale, step, state.sound), random);
+  const first = startStep(
+    state.scale,
+    step,
+    state.sound,
+    state.progress[state.scale],
+    0,
+  );
+  return goToPlace(state, first, random);
 }
 
 /**
@@ -530,7 +538,7 @@ export function stepBy(
   }
   const { step, drill } = atPlace(state.scale, place, track);
   const next: StepProgress = {
-    ...goToStep(state.scale, step, track, drill),
+    ...startStep(state.scale, step, track, state.progress[state.scale], drill),
     // A focus lasts through its step's drills.
     ...(step === at.step && at.focus !== undefined && { focus: at.focus }),
   };

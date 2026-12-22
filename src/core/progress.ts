@@ -372,7 +372,7 @@ export function nextDrill(
 /**
  * Adds an answer to the points. If that earns the next drill,
  * the result is that drill of the same step with no answers yet; after the
- * step's last drill, the next step's first, and `added` names the interval
+ * step's last drill, the next step's first unfinished drill. `added` names the interval
  * it brings in, if it brings one (complete doesn't).
  */
 export function recordAnswer(
@@ -380,6 +380,7 @@ export function recordAnswer(
   scale: Scale,
   answer: RecentAnswer,
   sound: Sound,
+  group?: Progress[Scale],
 ): { progress: StepProgress; added: IntervalName | null } {
   const step = clampStep(scale, progress.step);
   const drill = drillOf({ ...progress, step }, scale, sound);
@@ -408,9 +409,38 @@ export function recordAnswer(
     };
   }
   return {
-    progress: goToStep(scale, step + 1, sound),
+    progress: startStep(scale, step + 1, sound, group),
     added: newestInterval(scale, step + 1),
   };
+}
+
+/** Start at the first unfinished round unless the learner chose one
+ * explicitly. Version 1 recorded the two directions separately, so one
+ * can be several steps ahead. Revisiting ascending still gives credit
+ * for a previously passed descending round. */
+export function startStep(
+  scale: Scale,
+  step: number,
+  sound: Sound,
+  group: Progress[Scale],
+  manualDrill?: number,
+): StepProgress {
+  const first = goToStep(scale, step, sound, manualDrill);
+  if (
+    sound !== "melodic" ||
+    !group ||
+    first.drill ||
+    first.step >= finalStep(scale)
+  )
+    return first;
+  const passedMiddle = (at?: StepProgress) =>
+    at &&
+    (at.step > first.step || (at.step === first.step && (at.drill ?? 0) > 0));
+  const downDone = passedMiddle(group.descending);
+  if (manualDrill === undefined && passedMiddle(group.ascending)) {
+    return { ...first, drill: downDone ? 2 : 1 };
+  }
+  return downDone ? { ...first, skipDescending: true } : first;
 }
 
 /**

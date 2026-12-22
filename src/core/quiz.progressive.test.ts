@@ -411,6 +411,20 @@ describe("the course", () => {
     ).toBeNull();
   });
 
+  it("keeps the minor third as the focus when navigating Minor's entry step", () => {
+    let state = answerRight(oneFromComplete());
+    for (const by of [1, -1] as const) {
+      for (let i = 1; i < 6; i++) {
+        state = stepBy(state, by, fixed(0));
+        expect(currentProgress(state)).toMatchObject({
+          step: 4,
+          drill: by === 1 ? i : 5 - i,
+          focus: "3m",
+        });
+      }
+    }
+  });
+
   it("asks the new interval more often there", () => {
     const next = nextQuestion(
       answerQuestion(oneFromComplete(), oneFromComplete().question.interval),

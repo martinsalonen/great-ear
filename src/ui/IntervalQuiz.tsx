@@ -1107,7 +1107,10 @@ export function IntervalQuiz() {
         onResume={() => applySettings(setProgressive(quiz, true))}
         disabled={busy}
       >
-        <p className="level-line">
+        <p
+          className="level-line"
+          role={sound === "melodic" ? "status" : undefined}
+        >
           {level && `Level ${level.number} of ${level.of} · `}
           {levelName({ scale, track: sound })}
           {sound === "melodic" &&
