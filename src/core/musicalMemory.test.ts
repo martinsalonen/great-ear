@@ -82,6 +82,30 @@ describe("Musical memory pairs", () => {
     expect(replacements([1, 2, 3, 2], 1)).toContain(3);
   });
 
+  it.each([
+    { direction: "fall", tune: [3, 3, 2, 1] },
+    { direction: "rise", tune: [2, 2, 3, 4] },
+  ] as const)("distinguishes a repeat from a $direction", ({ tune }) => {
+    // Every replacement breaks the opening repeat, so none gets a shape bonus.
+    const replacements = memoryReplacements(tune, 1);
+    expect(replacements.length).toBeGreaterThan(1);
+    const weights = replacements.map(({ notes }) =>
+      notes.reduce<number>((weight, note, i) => {
+        const choices = melodyProbabilities(
+          rules,
+          notes.length,
+          notes.slice(0, i),
+          empty,
+        );
+        return weight * choices.find((c) => c.degree === note)!.probability;
+      }, 1),
+    );
+    const total = weights.reduce((a, b) => a + b);
+    replacements.forEach(({ probability }, i) => {
+      expect(probability).toBeCloseTo(weights[i]! / total, 12);
+    });
+  });
+
   it("draws from the probabilities of the complete replacement tunes", () => {
     const original: Tune = [1, 3, 5, 4];
     // Only 2 and 4 preserve both rises. Include the probability of 4
@@ -138,7 +162,7 @@ describe("Musical memory pairs", () => {
   );
 
   it.each(lengths)(
-    "samples positions and presentation order fairly at length %i",
+    "samples positions uniformly and balances pitch direction at length %i",
     (length) => {
       let seed = 91;
       function random() {
