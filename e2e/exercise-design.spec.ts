@@ -157,6 +157,49 @@ function coversCenter(
   );
 }
 
+// Chrome can activate Next on a tap in the gap between buttons, even
+// when elementFromPoint finds neither button. Try the tap for real.
+for (const [path, correct] of [
+  ["intervals", true],
+  ["degrees", false],
+] as const) {
+  for (const size of [16, 24]) {
+    test(`${path} keeps feedback when tapping Replay's old centre with ${size}px text`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        Math.random = () => 0.001;
+      });
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openExercise(page, path);
+      const setSize = await textSize(page);
+      await setSize(size);
+      const answers = (await playOpeningQuestion(page, path)).getByRole(
+        "button",
+      );
+      if (size === 24) {
+        // A prompt near the top can become the browser's scroll anchor.
+        await find.resultSlot(page).evaluate((el) => el.scrollIntoView());
+      }
+      const bar = find.actionBar(page);
+      const replay = bar.getByRole("button", { name: /^Replay/ });
+      await expect(replay).toBeInViewport({ ratio: 1 });
+      const old = (await replay.boundingBox())!;
+      const y = await page.evaluate(() => scrollY);
+      await (correct ? answers.first() : answers.last()).tap();
+      const feedback = correct
+        ? find.rightResult(page)
+        : find.wrongResult(page);
+      await expect(feedback).toBeVisible();
+      await expect(bar.getByRole("button", { name: /^Next/ })).toBeVisible();
+      await page.touchscreen.tap(old.x + old.width / 2, old.y + old.height / 2);
+      await expect(feedback).toBeVisible();
+      expect(await page.evaluate(() => scrollY)).toBe(y);
+      expect(await replay.evaluate(coversCenter, old)).toBe(true);
+    });
+  }
+}
+
 // One wrong answer per exercise. Reuse it across sizes so that the
 // comparison rows and the listening tools are identical in each layout.
 for (const path of exercises) {

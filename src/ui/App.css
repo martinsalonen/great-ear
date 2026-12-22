@@ -2216,6 +2216,9 @@ main .progression-page h2 {
 .result-slot p {
   grid-area: 1 / 1;
   margin: 0;
+  /* The centred prompt shrinks to nothing on answer. Anchoring to it
+     scrolls the page by half its height and moves Replay under the thumb. */
+  overflow-anchor: none;
 }
 
 .result-slot .intro {
@@ -2599,10 +2602,14 @@ main .progression-page h2 {
   display: none;
 }
 
-/* Share the spare width between Replay and Next. The middle of a
-   full-width Replay must never turn into Next after a tap. */
 .action-row > :first-child {
   flex: 1;
+}
+
+/* With just Replay and Next, keep the old centre of Replay inside it.
+   Chrome can send a tap in the gap between equal buttons to Next. */
+.action-row > :first-child:not(:has(+ .tonal)) {
+  flex-grow: 3;
 }
 
 /* Leave the full row for Replay, Compare and Next even with larger text
