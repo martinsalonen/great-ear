@@ -56,6 +56,7 @@ export const CHORDS_KEY = `${PREFIX}chords`;
 export const PROGRESSIONS_KEY = `${PREFIX}progressions`;
 
 export const MELODIES_KEY = `${PREFIX}melodies`;
+export const MEMORY_KEY = `${PREFIX}musical-memory`;
 
 /** A stored text's data, or undefined if it's missing or damaged. */
 function parsed(text: string | null): unknown {

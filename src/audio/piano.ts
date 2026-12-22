@@ -134,3 +134,11 @@ async function createPiano(): Promise<Piano> {
     stop,
   };
 }
+
+/** One listen needs to detect interruptions even after the samples have
+ * loaded. Resume a previously suspended clock on the next Play gesture. */
+export async function loadMonitoredPiano() {
+  const clock = Tone.getContext().rawContext;
+  if (loaded && clock.state !== "running") await Tone.start();
+  return { piano: await loadPiano(), clock };
+}

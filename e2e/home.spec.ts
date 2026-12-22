@@ -8,9 +8,9 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
   await page.goto("/");
   const playable = page.getByRole("region", { name: "Exercises" });
   const exercises = playable.getByRole("listitem");
-  await expect(exercises).toHaveCount(5);
+  await expect(exercises).toHaveCount(6);
   await expect(playable.getByText("Coming soon")).toHaveCount(0);
-  await expect(playable.getByRole("link")).toHaveCount(5);
+  await expect(playable.getByRole("link")).toHaveCount(6);
 
   await page.getByRole("link", { name: /^Intervals/ }).click();
   await expect(page).toHaveURL("/intervals");
@@ -19,7 +19,7 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
 
   await page.getByRole("link", { name: "← All exercises" }).click();
   await expect(page).toHaveTitle("Great Ear");
-  await expect(exercises).toHaveCount(5);
+  await expect(exercises).toHaveCount(6);
 
   // The browser's back button returns to the quiz.
   await page.goBack();
@@ -66,7 +66,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("button", { name: /^Play( question)?$/ }),
       ).toHaveCSS("background-color", ink);
-      if (new URL(page.url()).pathname === "/melodies") {
+      if (
+        ["/melodies", "/musical-memory"].includes(new URL(page.url()).pathname)
+      ) {
         // The Major course has no Free practice switch.
         await expect(
           page.locator("details", { hasText: "How to play" }),
@@ -80,7 +82,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       }
       await page.getByRole("link", { name: "← All exercises" }).click();
     }
-    expect(colours.size).toBe(5);
+    expect(colours.size).toBe(6);
   });
 }
 
@@ -104,6 +106,7 @@ for (const [width, size] of [
       ["/progressions", "Chord progressions"],
       ["/degrees", "Scale degrees"],
       ["/melodies", "Melodies"],
+      ["/musical-memory", "Musical memory"],
     ] as const) {
       await page.goto(path);
       const heading = page.getByRole("heading", { name: title, exact: true });
@@ -140,7 +143,6 @@ test("keeps upcoming exercises separate and invites ideas by email", async ({
   const upcoming = page.getByRole("region", { name: "Coming soon" });
   const list = upcoming.getByRole("list");
   await expect(list.getByRole("listitem")).toHaveText([
-    /^Musical memory/,
     /^Tuning/,
     /^Scales/,
     /^Rhythm/,
@@ -155,6 +157,10 @@ test("keeps upcoming exercises separate and invites ideas by email", async ({
   await page.getByRole("link", { name: /^Functional ear training/ }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: /^Melodies/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: /^Musical memory/ }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(email).toBeFocused();
 });

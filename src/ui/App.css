@@ -34,6 +34,8 @@
   --degrees-ink: #486c26;
   --melodies-bg: #d7e9ff;
   --melodies-ink: #235d99;
+  --memory-bg: #fbe0eb;
+  --memory-ink: #96385d;
 
   --radius-s: 0.75rem;
   --radius-m: 1rem;
@@ -74,6 +76,8 @@
     --degrees-ink: #bdda83;
     --melodies-bg: #1b3857;
     --melodies-ink: #a5ceff;
+    --memory-bg: #522439;
+    --memory-ink: #ffb4d2;
   }
 }
 
@@ -1371,6 +1375,12 @@ tbody tr > * {
   --exercise-ink: var(--degrees-ink);
 }
 
+.exercise-memory,
+.memory-page {
+  --exercise-bg: var(--memory-bg);
+  --exercise-ink: var(--memory-ink);
+}
+
 .exercise-melodies,
 .melody-page {
   --exercise-bg: var(--melodies-bg);
@@ -1830,6 +1840,7 @@ footer p {
 .chord-page,
 .progression-page,
 .melody-page,
+.memory-page,
 .degree-page {
   --primary: var(--exercise-ink);
   --primary-container: var(--exercise-bg);
@@ -1887,7 +1898,7 @@ main:not(.page-home) .exercise-heading h2 {
 }
 
 @container (width < 28rem) {
-  :is(.progression-page, .degree-page) .exercise-mode {
+  :is(.progression-page, .degree-page, .memory-page) .exercise-mode {
     display: none;
   }
 }
@@ -1931,7 +1942,8 @@ main .degree-page h2 {
   font-size: clamp(1.45rem, 9vw, 1.85rem);
 }
 
-main .progression-page h2 {
+main .progression-page h2,
+main .memory-page h2 {
   font-size: clamp(1.35rem, 7vw, 1.85rem);
 }
 
@@ -3042,16 +3054,17 @@ main .progression-page h2 {
 
 /* Melodies keeps the same space for seven notes as for eight. On a
    short phone the whole entry area can scroll clear of the bar's fade. */
-.melody-page .settings {
+:is(.melody-page, .memory-page) .settings {
   background: var(--primary-container);
 }
 
-.melody-page .settings p {
+:is(.melody-page, .memory-page) .settings p {
   font-size: 0.95rem;
   margin: 0 0 0.75rem;
 }
 
-.melody-entry {
+.melody-entry,
+.memory-entry {
   display: flow-root;
   scroll-margin-block: 0.25rem calc(var(--bar-height, 4rem) + 1rem);
 }
@@ -3157,5 +3170,131 @@ main .progression-page h2 {
   .melody-page .answers.tiles .answer {
     min-height: max(44px, 3.65rem);
     padding: 0.7rem 0 0;
+  }
+}
+
+/* One position row for both hearings. Its columns and both tune plots
+   share centres even with six notes on a narrow phone. */
+.memory-entry .now-playing {
+  text-align: center;
+  font-size: 0.875rem;
+  margin-bottom: 0.35rem;
+}
+
+.memory-positions,
+.memory-plot {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.memory-positions .slot {
+  margin-inline: min(0.2rem, 0.75cqi);
+  padding: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  opacity: 1;
+}
+
+.memory-positions .slot:enabled,
+.memory-positions .slot.sounding:not(.right, .picked) {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-container);
+}
+
+.memory-positions .slot .mark {
+  font-size: 0.65rem;
+  top: 0;
+  right: 0.1rem;
+}
+
+.memory-entry .slots-label {
+  margin-top: 0.3rem;
+}
+
+.memory-plot {
+  height: clamp(44px, 8vh, 4.5rem);
+  position: relative;
+  color: var(--on-var);
+  background: var(--surface);
+  border-radius: var(--radius-s);
+}
+
+.memory-plot svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+.memory-plot > span {
+  position: relative;
+}
+
+.memory-plot .changed {
+  color: var(--on-ok-container);
+  background: color-mix(in srgb, var(--ok-container) 55%, transparent);
+  border-radius: var(--radius-s);
+}
+
+.memory-plot .dot {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.memory-plot .changed .dot {
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  outline: 2px solid currentColor;
+}
+
+.memory-plot .dot.sounding {
+  box-shadow:
+    0 0 0 4px var(--surface),
+    0 0 0 6px var(--primary);
+}
+
+@container (width < 18rem) {
+  .memory-page .action-bar .action-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Reserve Next's row before the answer. The scroll margin above
+       the sticky bar must already cover both rows when the plots appear. */
+    grid-template-rows: repeat(2, max(44px, 2rem));
+  }
+
+  .memory-page .action-row > :only-child,
+  .memory-page .action-row > .next {
+    grid-column: 1 / -1;
+  }
+
+  .memory-entry .result-slot {
+    min-height: 3.5rem;
+    margin-block: 0.25rem;
+  }
+
+  .memory-entry .now-playing {
+    font-size: 0.8rem;
+    margin-block: 0.1rem;
+  }
+
+  .memory-entry .slots-label {
+    font-size: 0.75rem;
+    line-height: 1.15;
+    margin-top: 0.15rem;
+  }
+
+  .memory-positions .slot {
+    min-height: max(44px, 2.5rem);
+    font-size: 1rem;
+  }
+
+  .memory-page .action-bar .controls button {
+    min-height: max(44px, 2rem);
   }
 }

@@ -7,10 +7,6 @@ export function ComingSoon() {
       <h2 id="coming-soon-heading">Coming soon</h2>
       <ul role="list">
         <li>
-          <strong>Musical memory</strong>
-          Hear a tune twice and pick the note that changed.
-        </li>
-        <li>
           <strong>Tuning</strong>
           Decide whether the second note is higher, lower or the same pitch as
           the first.
