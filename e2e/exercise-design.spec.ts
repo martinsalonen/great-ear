@@ -452,60 +452,100 @@ async function openHarmonic(page: Page, scale = "major", step = 1) {
   await openExercise(page, "intervals");
 }
 
-test("double-tapping Play on a short phone keeps the harmonic preview open", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 664 });
-  await openHarmonic(page);
-  const bar = find.actionBar(page);
-  const play = bar.getByRole("button", { name: "Play", exact: true });
-  await expect(play).toBeInViewport({ ratio: 1 });
-  const box = (await play.boundingBox())!;
-  const tap = () =>
-    page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await tap();
-  await page.waitForTimeout(120); // Reproduce two taps at the same spot.
-  await tap();
-  await expect(page.getByRole("group", { name: "Examples" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Answers" })).toHaveCount(0);
-  await expect(find.nowPlaying(page)).toContainText(/Lower note|Upper note/);
-  await bar.getByRole("button", { name: "Start questions" }).tap();
-  await expect(page.getByRole("group", { name: "Answers" })).toBeVisible();
-});
-
-for (const size of [16, 24, 32]) {
-  test(`Chromatic step 11 keeps a correct answer and the listening tools accessible with ${size}px text`, async ({
+for (const [width, height, gap, singleCount] of [
+  [390, 664, 120, false],
+  [390, 664, 120, true],
+  [390, 664, 300, true],
+  [360, 640, 120, true],
+  [360, 640, 300, true],
+] as const) {
+  test(`double-tapping Play at ${width}px, ${gap}ms apart with ${singleCount ? "both counts set to one" : "native counts"}, keeps the preview open`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
-    await openHarmonic(page, "chromatic", 11);
-    const setSize = await textSize(page);
-    await setSize(size);
+    if (singleCount) {
+      // Some browsers report each touch as a separate single click.
+      await page.addInitScript(() => {
+        Object.defineProperty(UIEvent.prototype, "detail", { get: () => 1 });
+      });
+    }
+    await page.setViewportSize({ width, height });
+    await openHarmonic(page);
     const bar = find.actionBar(page);
-    await bar.getByRole("button", { name: "Play", exact: true }).tap();
-    const cards = page
-      .getByRole("group", { name: "Answers" })
-      .getByRole("button");
-    await expect(cards).toHaveCount(12);
-    const correct = cards.filter({ hasText: "Major 2nd" });
-    await expect(correct).toBeEnabled();
-    await expect(correct).toBeInViewport({ ratio: 1 });
-    await correct.tap();
-    await expect(find.rightResult(page)).toBeVisible();
-    await expect(bar.getByRole("button", { name: "Split notes" })).toHaveCount(
-      0,
-    );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(360);
-    const replay = bar.getByRole("button", { name: "Replay", exact: true });
-    await replay.tap();
-    await expect(find.nowPlaying(page)).toContainText("the one asked");
-    await bar.getByRole("button", { name: "Next" }).tap();
-    await expect(find.result(page)).toHaveCount(0);
-    await expect(cards.first()).toBeEnabled();
-    await expect(cards.first()).toBeInViewport({ ratio: 1 });
+    const play = bar.getByRole("button", { name: "Play", exact: true });
+    await expect(play).toBeInViewport({ ratio: 1 });
+    const box = (await play.boundingBox())!;
+    const tap = () =>
+      page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await page.waitForTimeout(gap); // Reproduce two taps at the same spot.
+    await tap();
+    await expect(page.getByRole("group", { name: "Examples" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Answers" })).toHaveCount(0);
+    await expect(find.nowPlaying(page)).toContainText(/Lower note|Upper note/);
+    await bar.getByRole("button", { name: "Start questions" }).tap();
+    await expect(page.getByRole("group", { name: "Answers" })).toBeVisible();
   });
+}
+
+async function checkHarmonicLabels(page: Page) {
+  const clipped = await page
+    .locator(".answers button, .answer-label, .action-bar button")
+    .evaluateAll((els) =>
+      els
+        .filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth + 1 ||
+            el.scrollHeight > el.clientHeight + 1,
+        )
+        .map((el) => el.textContent),
+    );
+  expect(clipped).toEqual([]);
+}
+
+for (const size of [16, 24, 32]) {
+  for (const correct of [true, false]) {
+    test(`Chromatic step 11 keeps the listening tools accessible after a ${correct ? "correct" : "wrong"} answer with ${size}px text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openHarmonic(page, "chromatic", 11);
+      const setSize = await textSize(page);
+      await setSize(size);
+      const bar = find.actionBar(page);
+      await bar.getByRole("button", { name: "Play", exact: true }).tap();
+      const cards = page
+        .getByRole("group", { name: "Answers" })
+        .getByRole("button");
+      await expect(cards).toHaveCount(12);
+      const choice = cards.filter({
+        hasText: correct ? "Major 2nd" : "Minor 2nd",
+      });
+      await expect(choice).toBeEnabled();
+      await expect(choice).toBeInViewport({ ratio: 1 });
+      const replay = bar.getByRole("button", { name: "Replay", exact: true });
+      const before = (await replay.boundingBox())!;
+      await choice.tap();
+      await expect(
+        correct ? find.rightResult(page) : find.wrongResult(page),
+      ).toBeVisible();
+      expect((await replay.boundingBox())!.y).toBeCloseTo(before.y, 0);
+      await checkHarmonicLabels(page);
+      for (const name of ["Split notes", "Compare"]) {
+        await expect(bar.getByRole("button", { name })).toHaveCount(
+          correct ? 0 : 1,
+        );
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(360);
+      await replay.tap();
+      await expect(find.nowPlaying(page)).toContainText("the one asked");
+      await bar.getByRole("button", { name: "Next" }).tap();
+      await expect(find.result(page)).toHaveCount(0);
+      await expect(cards.first()).toBeEnabled();
+      await expect(cards.first()).toBeInViewport({ ratio: 1 });
+    });
+  }
 }
 
 // The guided harmonic course has a third listening tool after a mistake.
@@ -531,18 +571,7 @@ for (const [width, height, size] of [
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(width);
-      const overflow = await bar
-        .locator("button")
-        .evaluateAll((els) =>
-          els
-            .filter(
-              (el) =>
-                el.scrollWidth > el.clientWidth + 1 ||
-                el.scrollHeight > el.clientHeight + 1,
-            )
-            .map((el) => el.textContent),
-        );
-      expect(overflow).toEqual([]);
+      await checkHarmonicLabels(page);
       const cards = (await page.locator(".answers").boundingBox())!;
       expect(cards.y + cards.height).toBeLessThanOrEqual(
         (await bar.boundingBox())!.y,

@@ -6,6 +6,9 @@ const play = (page: Page) =>
   bar(page).getByRole("button", { name: "Play", exact: true });
 const start = (page: Page) =>
   bar(page).getByRole("button", { name: "Start questions" });
+// A deliberate, immediate skip uses a different spot from Play's centre.
+const skipOpening = (page: Page) =>
+  start(page).click({ position: { x: 32, y: 20 } });
 const next = (page: Page) => bar(page).getByRole("button", { name: "Next" });
 const split = (page: Page) =>
   bar(page).getByRole("button", { name: "Split notes" });
@@ -77,12 +80,23 @@ test("the unscored opening previews both sounds, hides the answer and waits for 
   await expect(examples(page)).toHaveCount(0);
 });
 
+test("A can start the question immediately after tapping Play", async ({
+  page,
+}) => {
+  await open(page);
+  await play(page).click();
+  await expect(start(page)).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(examples(page)).toHaveCount(0);
+  await expect(answers(page).first()).toBeEnabled();
+});
+
 test("Split notes follows the correct pitches and can be interrupted without scoring", async ({
   page,
 }) => {
   await open(page);
   await play(page).click();
-  await start(page).click();
+  await skipOpening(page);
   await expect(split(page)).toHaveCount(0);
   await answers(page).last().click();
   await expect(find.wrongResult(page)).toBeVisible();
@@ -272,7 +286,7 @@ test("retrying a failed Start plays the question after skipping the opening", as
   await open(page);
   await play(page).click();
   await expect(page.getByRole("alert")).toContainText("Couldn't load");
-  await start(page).click();
+  await skipOpening(page);
   await expect(examples(page)).toHaveCount(0);
   await expect(page.getByRole("alert")).toContainText("Couldn't load");
   await expect(answers(page).first()).toBeDisabled();
@@ -297,7 +311,7 @@ test("Start questions works while samples are loading and cancels all preview no
   await open(page);
   await play(page).click();
   await expect(page.getByText("Loading piano…")).toBeVisible();
-  await start(page).click();
+  await skipOpening(page);
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(answers(page).first()).toBeDisabled();
   resume();

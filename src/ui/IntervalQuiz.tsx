@@ -546,6 +546,8 @@ function clearTimers(timers: { current: number[] }) {
   timers.current = [];
 }
 
+type PreviewTap = { time: number; x: number; y: number };
+
 export function IntervalQuiz() {
   // Carries on from the last visit's settings and stats on this device, or
   // starts afresh. A first visit, with nothing saved at all, starts in
@@ -568,6 +570,7 @@ export function IntervalQuiz() {
   const [preview, setPreview] = useState<{
     lesson: HarmonicPreview;
     rest: IntervalQuestion;
+    opener?: PreviewTap;
   } | null>(null);
   const [openingPlayed, setOpeningPlayed] = useState(false);
   const [caption, setCaption] = useState<string | null>(null);
@@ -713,8 +716,11 @@ export function IntervalQuiz() {
     );
   }
 
-  function showPreview(lesson: HarmonicPreview, card?: IntervalQuestion) {
-    setPreview({ lesson, rest: card ?? lesson.examples[1] });
+  function showPreview(
+    lesson: HarmonicPreview,
+    { card, opener }: { card?: IntervalQuestion; opener?: PreviewTap } = {},
+  ) {
+    setPreview({ lesson, rest: card ?? lesson.examples[1], opener });
     demonstrate(previewNotes(lesson, card), () => {
       if (lesson.opening && quiz.scale === "major") setOpeningPlayed(true);
     });
@@ -786,12 +792,24 @@ export function IntervalQuiz() {
   function replay(event?: MouseEvent<HTMLButtonElement>) {
     if (preview) {
       // On short phones Start questions can occupy Play's old position.
-      if (event && event.detail > 1) return;
+      // Some browsers count both taps as single clicks. Keyboard activation
+      // has no tap location and can always start the question immediately.
+      const from = preview.opener;
+      if (
+        from &&
+        event?.detail &&
+        event.timeStamp - from.time < 500 &&
+        Math.hypot(event.clientX - from.x, event.clientY - from.y) < 24
+      )
+        return;
       setPreview(null);
       // A deliberate skip counts even if loading the question fails.
       if (openOnPlay) setOpeningPlayed(true);
     } else if (lesson && openOnPlay) {
-      showPreview(lesson);
+      const opener = event?.detail
+        ? { time: event.timeStamp, x: event.clientX, y: event.clientY }
+        : undefined;
+      showPreview(lesson, { opener });
       return;
     }
     play([quiz.question], "interval", quiz.lastResult !== null);
@@ -1147,7 +1165,7 @@ export function IntervalQuiz() {
                     ALL_INTERVALS.find((i) => i.name === example.interval)
                       ?.short
                   }
-                  onClick={() => showPreview(preview.lesson, example)}
+                  onClick={() => showPreview(preview.lesson, { card: example })}
                 >
                   <PlayIcon />
                   <span className="answer-label">
