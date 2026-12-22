@@ -56,7 +56,7 @@ export function firstHarmonicLesson(state: QuizState): boolean {
     state.sound === "harmonic" &&
     state.scale === "major" &&
     progress.step === 1 &&
-    drillOf(progress, state.scale) === 0 &&
+    drillOf(progress, state.scale, state.sound) === 0 &&
     !Object.values(state.tally.harmonic).some(({ answered }) => answered > 0)
   );
 }

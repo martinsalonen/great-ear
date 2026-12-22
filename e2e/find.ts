@@ -10,7 +10,7 @@ import type { Locator, Page } from "@playwright/test";
 
 /**
  * The step line in progressive practice: "Step 1 of 6 · …", or "Major
- * ascending complete" at the end of a level. It's one of several status
+ * complete" at the end of a level. It's one of several status
  * lines, told apart by its wording: the announcements around it start
  * with "New:" or "Level", or end in "!" or ".".
  */
@@ -20,7 +20,7 @@ export function stepLine(page: Page): Locator {
     .filter({ hasText: /^Step \d+ of \d+|^[^!.:]+ complete$/ });
 }
 
-/** The level line in progressive practice: "Level 1 of 9 · Major ascending". */
+/** The level line in progressive practice: "Level 1 of 3 · Major ascending". */
 export function levelLine(page: Page): Locator {
   return page.getByText(/^Level \d+ of \d+ · /);
 }

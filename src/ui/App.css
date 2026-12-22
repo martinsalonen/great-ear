@@ -2077,7 +2077,7 @@ main .progression-page h2 {
     min-height: 44px;
   }
 
-  /* Even "Level 8 of 9 · Chromatic descending" fits on one line
+  /* Even "Level 3 of 3 · Chromatic descending" fits on one line
      while the buttons flank both the level and the counts. */
   .page-intervals .level-line,
   .quiz-page .step-line p {

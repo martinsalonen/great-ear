@@ -41,7 +41,7 @@ import {
   rightToMoveUp,
   rotationAt,
   stepIntervals,
-  trackOf,
+  drillsFor,
   withProgress,
   type Progress,
   type RecentAnswer,
@@ -107,13 +107,13 @@ describe("steps", () => {
     expect(stepIntervals("major", 99)).toEqual(ladder("major"));
     // Past Major's 6 interval steps, each with its drills, comes complete:
     // 7 (#137).
-    expect(goToStep("major", 99)).toEqual({
+    expect(goToStep("major", 99, "harmonic")).toEqual({
       step: 7,
       drill: 0,
       points: 0,
       newest: 0,
     });
-    expect(goToStep("major", -3)).toEqual({
+    expect(goToStep("major", -3, "harmonic")).toEqual({
       step: 1,
       drill: 0,
       points: 0,
@@ -134,17 +134,23 @@ describe("progress for each group and way", () => {
       {},
       "major",
       "ascending",
-      goToStep("major", 3),
+      goToStep("major", 3, "harmonic"),
     );
     expect(progressFor(progress, "major", "ascending").step).toBe(3);
     expect(progressFor(progress, "major", "descending").step).toBe(1);
     expect(progressFor(progress, "minor", "ascending").step).toBe(1);
   });
 
-  it("names the way a setting practises", () => {
-    expect(trackOf("melodic", "ascending")).toBe("ascending");
-    expect(trackOf("melodic", "both")).toBe("both");
-    expect(trackOf("harmonic", "descending")).toBe("harmonic");
+  it("keeps the active melodic course apart from the old directions", () => {
+    const progress = withProgress({}, "major", "melodic", {
+      step: 3,
+      drill: 4,
+      points: 2,
+      newest: 1,
+    });
+    expect(progressFor(progress, "major", "melodic").drill).toBe(4);
+    expect(progressFor(progress, "major", "ascending").step).toBe(1);
+    expect(progressFor(progress, "major", "harmonic").step).toBe(1);
   });
 });
 
@@ -159,7 +165,7 @@ describe("moving up", () => {
     progress: StepProgress,
     interval: RecentAnswer["interval"],
     correct = true,
-  ) => recordAnswer(progress, "major", { interval, correct });
+  ) => recordAnswer(progress, "major", { interval, correct }, "harmonic");
 
   it(`scores ${RIGHT_POINTS} for a right answer and -${WRONG_POINTS} for a wrong one, from 0 to ${TO_MOVE_UP} (#137)`, () => {
     expect(scored(3, true)).toBe(4);
@@ -186,7 +192,7 @@ describe("moving up", () => {
   it("counts the newest interval's answers from the start of the drill", () => {
     // Major's 3rd, the newest at step 2, three times among the first
     // answers, then twice more much later: 5 since the drill began.
-    let progress = goToStep("major", 2);
+    let progress = goToStep("major", 2, "harmonic");
     for (const interval of ["3M", "3M", "3M"] as const) {
       progress = record(progress, interval).progress;
     }
@@ -202,7 +208,7 @@ describe("moving up", () => {
   });
 
   it("counts only right answers on the newest interval (#137)", () => {
-    let progress = goToStep("major", 2);
+    let progress = goToStep("major", 2, "harmonic");
     for (const correct of [true, false, true]) {
       progress = record(progress, "3M", correct).progress;
     }
@@ -256,23 +262,35 @@ describe("what's still needed to move up (#129)", () => {
   });
 
   it(`needs ${TO_MOVE_UP} at a fresh drill`, () => {
-    expect(rightToMoveUp(goToStep("major", 2), "major")).toBe(TO_MOVE_UP);
+    expect(rightToMoveUp(goToStep("major", 2, "harmonic"), "major")).toBe(
+      TO_MOVE_UP,
+    );
   });
 
   it("counts down by one with every right answer, and a mistake puts some back (#137)", () => {
     let progress = step2(0);
     for (let more = TO_MOVE_UP; more > 1; more--) {
       expect(rightToMoveUp(progress, "major")).toBe(more);
-      progress = recordAnswer(progress, "major", {
-        interval: "5P",
-        correct: true,
-      }).progress;
+      progress = recordAnswer(
+        progress,
+        "major",
+        {
+          interval: "5P",
+          correct: true,
+        },
+        "harmonic",
+      ).progress;
     }
     expect(rightToMoveUp(progress, "major")).toBe(1);
-    progress = recordAnswer(progress, "major", {
-      interval: "5P",
-      correct: false,
-    }).progress;
+    progress = recordAnswer(
+      progress,
+      "major",
+      {
+        interval: "5P",
+        correct: false,
+      },
+      "harmonic",
+    ).progress;
     expect(rightToMoveUp(progress, "major")).toBe(1 + WRONG_POINTS);
   });
 
@@ -283,7 +301,9 @@ describe("what's still needed to move up (#129)", () => {
     expect(newestToMoveUp(step2(TO_MOVE_UP, NEWEST_ANSWERS + 4), "major")).toBe(
       0,
     );
-    expect(newestToMoveUp(goToStep("major", 2), "major")).toBe(NEWEST_ANSWERS);
+    expect(newestToMoveUp(goToStep("major", 2, "harmonic"), "major")).toBe(
+      NEWEST_ANSWERS,
+    );
   });
 
   it("asks nothing of a newest interval when nothing at the step is new", () => {
@@ -320,72 +340,146 @@ describe("the bar's fill towards moving up (#137)", () => {
   });
 
   it("starts empty, and fills with the points", () => {
-    expect(towardsMoveUp(goToStep("major", 2), "major")).toBe(0);
+    expect(towardsMoveUp(goToStep("major", 2, "harmonic"), "major")).toBe(0);
     expect(towardsMoveUp(at(6, NEWEST_ANSWERS), "major")).toBe(0.5);
   });
 
   it("moves with every right answer, and back with a mistake", () => {
     let progress = at(6, NEWEST_ANSWERS);
-    progress = recordAnswer(progress, "major", {
-      interval: "5P",
-      correct: true,
-    }).progress;
+    progress = recordAnswer(
+      progress,
+      "major",
+      {
+        interval: "5P",
+        correct: true,
+      },
+      "harmonic",
+    ).progress;
     expect(towardsMoveUp(progress, "major")).toBeCloseTo(7 / TO_MOVE_UP, 10);
-    progress = recordAnswer(progress, "major", {
-      interval: "5P",
-      correct: false,
-    }).progress;
+    progress = recordAnswer(
+      progress,
+      "major",
+      {
+        interval: "5P",
+        correct: false,
+      },
+      "harmonic",
+    ).progress;
     expect(towardsMoveUp(progress, "major")).toBeCloseTo(4 / TO_MOVE_UP, 10);
   });
 
   it("moves only with the newest interval once it's all that's missing", () => {
     let progress = at(TO_MOVE_UP, 2);
     expect(towardsMoveUp(progress, "major")).toBe(1 - 3 / TO_MOVE_UP);
-    progress = recordAnswer(progress, "major", {
-      interval: "5P",
-      correct: true,
-    }).progress;
+    progress = recordAnswer(
+      progress,
+      "major",
+      {
+        interval: "5P",
+        correct: true,
+      },
+      "harmonic",
+    ).progress;
     expect(towardsMoveUp(progress, "major")).toBe(1 - 3 / TO_MOVE_UP);
-    progress = recordAnswer(progress, "major", {
-      interval: "3M",
-      correct: true,
-    }).progress;
+    progress = recordAnswer(
+      progress,
+      "major",
+      {
+        interval: "3M",
+        correct: true,
+      },
+      "harmonic",
+    ).progress;
     expect(towardsMoveUp(progress, "major")).toBe(1 - 2 / TO_MOVE_UP);
   });
 
   it("is full once the group is complete", () => {
-    expect(towardsMoveUp(goToStep("major", 99), "major")).toBe(1);
+    expect(towardsMoveUp(goToStep("major", 99, "harmonic"), "major")).toBe(1);
+  });
+});
+
+describe("melodic drills (#5)", () => {
+  it("uses both directions in the middle before changing octave", () => {
+    const rounds = [
+      { mode: "ascending", root: 5, octave: "manual", register: 3 },
+      { mode: "descending", root: 5, octave: "manual", register: 3 },
+      { mode: "both", root: 5, octave: "manual", register: 3 },
+      { mode: "both", root: 1, octave: "manual", register: 2 },
+      { mode: "both", root: 1, octave: "manual", register: 4 },
+      { mode: "both", root: 1, octave: 1, register: null },
+    ];
+    expect(drillsFor("melodic", 1)).toEqual([...rounds.slice(0, 3), rounds[5]]);
+    expect(drillsFor("melodic", 2)).toEqual(rounds);
+    expect(
+      rotationAt("major", goToStep("major", 99, "melodic"), "melodic"),
+    ).toEqual(rounds[5]);
+  });
+
+  it("visits every drill exactly once, including across the shorter opening", () => {
+    for (const scale of SCALES) {
+      let place = 1;
+      for (let step = 1; step <= lastStep(scale); step++) {
+        for (let drill = 0; drill < (step === 1 ? 4 : 6); drill++) {
+          const at = goToStep(scale, step, "melodic", drill);
+          expect(placeOf(at, scale, "melodic")).toBe(place);
+          expect(atPlace(scale, place, "melodic")).toEqual({ step, drill });
+          const { progress, added } = recordAnswer(
+            { ...at, points: 11, newest: 5 },
+            scale,
+            { interval: "5P", correct: true },
+            "melodic",
+          );
+          expect(placeOf(progress, scale, "melodic")).toBe(++place);
+          expect(added).toBe(
+            progress.step === step ? null : newestInterval(scale, step + 1),
+          );
+        }
+      }
+      expect(finalPlace(scale, "melodic")).toBe(place);
+      expect(atPlace(scale, place, "melodic")).toEqual({
+        step: finalStep(scale),
+        drill: 0,
+      });
+    }
   });
 });
 
 describe("octave drills (#137)", () => {
   it("come one after another in every step, then the next step", () => {
     expect(finalStep("major")).toBe(6 + 1);
-    expect(finalPlace("major")).toBe(6 * DRILLS.length + 1);
+    expect(finalPlace("major", "harmonic")).toBe(6 * DRILLS.length + 1);
     // Step 1's four drills, step 2's first, then complete.
-    expect([1, 2, 3, 4, 5, 25].map((place) => atPlace("major", place))).toEqual(
-      [
-        { step: 1, drill: 0 },
-        { step: 1, drill: 1 },
-        { step: 1, drill: 2 },
-        { step: 1, drill: 3 },
-        { step: 2, drill: 0 },
-        { step: 7, drill: 0 },
-      ],
-    );
-    expect(placeOf({ ...goToStep("major", 2, 3) }, "major")).toBe(8);
-    expect(placeOf(goToStep("major", 99), "major")).toBe(25);
+    expect(
+      [1, 2, 3, 4, 5, 25].map((place) => atPlace("major", place, "harmonic")),
+    ).toEqual([
+      { step: 1, drill: 0 },
+      { step: 1, drill: 1 },
+      { step: 1, drill: 2 },
+      { step: 1, drill: 3 },
+      { step: 2, drill: 0 },
+      { step: 7, drill: 0 },
+    ]);
+    expect(
+      placeOf({ ...goToStep("major", 2, "harmonic", 3) }, "major", "harmonic"),
+    ).toBe(8);
+    expect(
+      placeOf(goToStep("major", 99, "harmonic"), "major", "harmonic"),
+    ).toBe(25);
     // A drill is kept within the step's, and complete has none.
-    expect(goToStep("major", 2, 9).drill).toBe(3);
-    expect(drillOf({ step: 7, drill: 2, points: 0, newest: 0 }, "major")).toBe(
-      0,
-    );
+    expect(goToStep("major", 2, "harmonic", 9).drill).toBe(3);
+    expect(
+      drillOf({ step: 7, drill: 2, points: 0, newest: 0 }, "major", "harmonic"),
+    ).toBe(0);
   });
 
   it("are the middle octave with the root every 5 questions, the low and high octaves with it every question, then every octave", () => {
     expect(
       [0, 1, 2, 3].map((drill) =>
-        rotationAt("major", goToStep("major", 3, drill)),
+        rotationAt(
+          "major",
+          goToStep("major", 3, "harmonic", drill),
+          "harmonic",
+        ),
       ),
     ).toEqual([
       { root: 5, octave: "manual", register: 3 },
@@ -394,7 +488,9 @@ describe("octave drills (#137)", () => {
       { root: 1, octave: 1, register: null },
     ]);
     // Complete keeps the last drill's.
-    expect(rotationAt("major", goToStep("major", 99))).toEqual({
+    expect(
+      rotationAt("major", goToStep("major", 99, "harmonic"), "harmonic"),
+    ).toEqual({
       root: 1,
       octave: 1,
       register: null,
@@ -403,15 +499,20 @@ describe("octave drills (#137)", () => {
 
   it(`are passed with ${TO_MOVE_UP} points, keeping a focus`, () => {
     const ready: StepProgress = {
-      ...goToStep("minor", 4, 1),
+      ...goToStep("minor", 4, "harmonic", 1),
       points: TO_MOVE_UP - 1,
       newest: NEWEST_ANSWERS,
       focus: "3m",
     };
-    const { progress, added } = recordAnswer(ready, "minor", {
-      interval: "5P",
-      correct: true,
-    });
+    const { progress, added } = recordAnswer(
+      ready,
+      "minor",
+      {
+        interval: "5P",
+        correct: true,
+      },
+      "harmonic",
+    );
     expect(added).toBeNull();
     expect(progress).toEqual({
       step: 4,
@@ -424,13 +525,18 @@ describe("octave drills (#137)", () => {
 
   it("complete the group from the top step's last drill", () => {
     const ready: StepProgress = {
-      ...goToStep("major", 6, 3),
+      ...goToStep("major", 6, "harmonic", 3),
       points: TO_MOVE_UP - 1,
       newest: NEWEST_ANSWERS,
     };
     expect(
-      recordAnswer(ready, "major", { interval: "5P", correct: true }),
-    ).toEqual({ progress: goToStep("major", 7), added: null });
+      recordAnswer(
+        ready,
+        "major",
+        { interval: "5P", correct: true },
+        "harmonic",
+      ),
+    ).toEqual({ progress: goToStep("major", 7, "harmonic"), added: null });
     expect(stepIntervals("major", 7)).toEqual(ladder("major"));
     expect(newestInterval("major", 7)).toBeNull();
   });
@@ -440,83 +546,37 @@ describe("octave drills (#137)", () => {
 function completed(track: Track, ...scales: readonly Scale[]): Progress {
   return scales.reduce(
     (progress, scale) =>
-      withProgress(progress, scale, track, goToStep(scale, 99)),
+      withProgress(progress, scale, track, goToStep(scale, 99, "harmonic")),
     {} as Progress,
   );
 }
 
 describe("the course", () => {
-  it("goes through Major, Minor and Chromatic, each up, down, then both", () => {
-    const levels = courseFor("ascending").map(
-      ({ scale, track }) => `${scale} ${track}`,
-    );
-    expect(levels).toEqual([
-      "major ascending",
-      "major descending",
-      "major both",
-      "minor ascending",
-      "minor descending",
-      "minor both",
-      "chromatic ascending",
-      "chromatic descending",
-      "chromatic both",
-    ]);
-    // The same course, whichever direction you're on.
-    expect(courseFor("both")).toEqual(courseFor("ascending"));
-    expect(nextLevel("major", "ascending")).toEqual({
-      scale: "major",
-      track: "descending",
-    });
-    expect(nextLevel("major", "descending")).toEqual({
-      scale: "major",
-      track: "both",
-    });
-    expect(nextLevel("major", "both")).toEqual({
-      scale: "minor",
-      track: "ascending",
-    });
-    expect(nextLevel("chromatic", "both")).toBeNull();
-    // Groups outside the course don't lead anywhere.
-    expect(nextLevel("mixolydian", "ascending")).toBeNull();
-    expect(nextLevel("blues", "both")).toBeNull();
-  });
-
-  it("goes back a level at a time, to the first", () => {
-    expect(previousLevel("major", "descending")).toEqual({
-      scale: "major",
-      track: "ascending",
-    });
-    expect(previousLevel("minor", "ascending")).toEqual({
-      scale: "major",
-      track: "both",
-    });
-    expect(previousLevel("minor", "harmonic")).toEqual({
-      scale: "major",
-      track: "harmonic",
-    });
-    expect(previousLevel("major", "ascending")).toBeNull();
-    expect(previousLevel("major", "harmonic")).toBeNull();
-    expect(previousLevel("dorian", "both")).toBeNull();
-  });
-
-  it("goes through the groups alone harmonically, which has no direction", () => {
-    expect(courseFor("harmonic")).toEqual([
-      { scale: "major", track: "harmonic" },
-      { scale: "minor", track: "harmonic" },
-      { scale: "chromatic", track: "harmonic" },
-    ]);
-    expect(nextLevel("major", "harmonic")).toEqual({
-      scale: "minor",
-      track: "harmonic",
-    });
-    expect(nextLevel("chromatic", "harmonic")).toBeNull();
-  });
+  it.each(["melodic", "harmonic"] as const)(
+    "moves through the three groups in order for %s",
+    (track) => {
+      const levels = ["major", "minor", "chromatic"].map((scale) => ({
+        scale,
+        track,
+      }));
+      expect(courseFor(track)).toEqual(levels);
+      expect(nextLevel("major", track)).toEqual(levels[1]);
+      expect(nextLevel("minor", track)).toEqual(levels[2]);
+      expect(nextLevel("chromatic", track)).toBeNull();
+      expect(previousLevel("chromatic", track)).toEqual(levels[1]);
+      expect(previousLevel("minor", track)).toEqual(levels[0]);
+      expect(previousLevel("major", track)).toBeNull();
+      expect(nextLevel("mixolydian", track)).toBeNull();
+      expect(nextLevel("blues", track)).toBeNull();
+      expect(previousLevel("dorian", track)).toBeNull();
+    },
+  );
 
   it("numbers the melodic levels only", () => {
-    expect(levelOf("major", "ascending")).toEqual({ number: 1, of: 9 });
-    expect(levelOf("major", "descending")).toEqual({ number: 2, of: 9 });
-    expect(levelOf("chromatic", "both")).toEqual({ number: 9, of: 9 });
-    expect(levelOf("dorian", "ascending")).toBeNull();
+    expect(levelOf("major", "melodic")).toEqual({ number: 1, of: 3 });
+    expect(levelOf("minor", "melodic")).toEqual({ number: 2, of: 3 });
+    expect(levelOf("chromatic", "melodic")).toEqual({ number: 3, of: 3 });
+    expect(levelOf("dorian", "melodic")).toBeNull();
     expect(levelOf("major", "harmonic")).toBeNull();
   });
 
@@ -530,9 +590,19 @@ describe("the course", () => {
     expect(masteredIntervals(major, "descending")).toEqual([]);
     // Not yet complete: ascending's top step isn't passed, and both
     // mixed's stages aren't done.
-    const atTop = withProgress({}, "major", "ascending", goToStep("major", 6));
+    const atTop = withProgress(
+      {},
+      "major",
+      "ascending",
+      goToStep("major", 6, "harmonic"),
+    );
     expect(masteredIntervals(atTop, "ascending")).toEqual([]);
-    const atStage = withProgress({}, "major", "both", goToStep("major", 6, 3));
+    const atStage = withProgress(
+      {},
+      "major",
+      "both",
+      goToStep("major", 6, "harmonic", 3),
+    );
     expect(masteredIntervals(atStage, "both")).toEqual([]);
   });
 
@@ -562,7 +632,7 @@ describe("the course", () => {
     expect(masteredGroups(up, "both")).toEqual([]);
     const upAndDown = {
       ...up,
-      major: { ...up.major, descending: goToStep("major", 99) },
+      major: { ...up.major, descending: goToStep("major", 99, "harmonic") },
     };
     expect(masteredGroups(upAndDown, "both")).toEqual([ladder("major")]);
     // So both mixed starts at the top step, with nothing new.
@@ -580,7 +650,7 @@ describe("the course", () => {
       ...up,
       major: {
         ...up.major,
-        descending: goToStep("major", 99),
+        descending: goToStep("major", 99, "harmonic"),
       },
     };
     expect(knownIntervals(upAndDown, "both").sort()).toEqual(
@@ -624,17 +694,22 @@ describe("the course", () => {
   it("practises a step's focus, not its last interval, when it has one", () => {
     // Minor's step 4 ends with the major 2nd, but the minor 3rd is new.
     const step4: StepProgress = {
-      ...goToStep("minor", 4),
+      ...goToStep("minor", 4, "harmonic"),
       focus: "3m",
     };
     expect(stepNewest(step4, "minor")).toBe("3m");
-    expect(stepNewest(goToStep("minor", 4), "minor")).toBe("2M");
+    expect(stepNewest(goToStep("minor", 4, "harmonic"), "minor")).toBe("2M");
     let progress = step4;
     for (const interval of ["2M", "3m", "3m"] as const) {
-      progress = recordAnswer(progress, "minor", {
-        interval,
-        correct: true,
-      }).progress;
+      progress = recordAnswer(
+        progress,
+        "minor",
+        {
+          interval,
+          correct: true,
+        },
+        "harmonic",
+      ).progress;
     }
     // Only the minor 3rd's answers count, and the focus stays.
     expect(progress.newest).toBe(2);

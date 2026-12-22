@@ -3,7 +3,7 @@ import { intervalQuestion, rootNote, type IntervalName } from "./intervals";
 import {
   NEWEST_ANSWERS,
   NEWEST_SHARE,
-  goToStep,
+  drillsFor,
   lastStep,
   withProgress,
 } from "./progress";
@@ -11,6 +11,8 @@ import {
   answerQuestion,
   changeScale,
   changeStep,
+  currentProgress,
+  stepBy,
   newestBoost,
   nextQuestion,
   resetTally,
@@ -227,12 +229,13 @@ describe("in progressive practice", () => {
   });
 
   it("keeps asking it twice as often once it has them, in every drill (#137)", () => {
-    const state = step3();
-    for (const drill of [0, 2]) {
+    let state = step3();
+    for (const { mode } of drillsFor("melodic", 3)) {
+      expect(state.mode).toBe(mode);
       const done: QuizState = {
         ...state,
-        progress: withProgress(state.progress, "major", "ascending", {
-          ...goToStep("major", 3, drill),
+        progress: withProgress(state.progress, "major", "melodic", {
+          ...currentProgress(state),
           newest: NEWEST_ANSWERS,
         }),
       };
@@ -241,6 +244,7 @@ describe("in progressive practice", () => {
       const other = counts.get("3M") ?? 0;
       expect(newest / other).toBeGreaterThan(1.8);
       expect(newest / other).toBeLessThan(2.2);
+      state = stepBy(state, 1, fixed(0));
     }
   });
 

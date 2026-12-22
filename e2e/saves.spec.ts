@@ -7,7 +7,7 @@ import * as find from "./find";
  * newer version is back.
  */
 const exercises = [
-  { route: "intervals", newer: 2 },
+  { route: "intervals", newer: 3 },
   { route: "degrees", newer: 2 },
   { route: "chords", newer: 2 },
   { route: "progressions", newer: 3 },

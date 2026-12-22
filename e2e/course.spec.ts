@@ -25,7 +25,7 @@ async function openAt(
   await page.evaluate(([key, save]) => localStorage.setItem(key, save), [
     `great-ear:${exercise}`,
     JSON.stringify({
-      version: exercise === "progressions" ? 2 : 1,
+      version: exercise === "progressions" || exercise === "intervals" ? 2 : 1,
       settings: { ...settings, progressive: true },
       progressive: true,
       progress,
@@ -51,56 +51,56 @@ const places: [
     "intervals",
     "a step's first round",
     {},
-    { major: { ascending: at(1) } },
-    ["Next round: low octave", "Step 2 adds Major 3rd"],
+    { major: { melodic: at(1) } },
+    ["Next round: descending", "Step 2 adds Major 3rd"],
   ],
   [
     "intervals",
     "a step's last round",
     {},
-    { major: { ascending: at(1, 3) } },
+    { major: { melodic: at(1, 3) } },
     ["Next: step 2 adds Major 3rd"],
   ],
   [
     "intervals",
     "a level's last step",
     {},
-    { major: { ascending: at(6, 1) } },
-    ["Next round: high octave", "Level 2: Major descending"],
+    { major: { melodic: at(6, 3) } },
+    ["Next round: high octave", "Level 2: Minor"],
   ],
   [
     "intervals",
     "a level's last round",
     {},
-    { major: { ascending: at(6, 3) } },
-    ["Next: level 2, Major descending"],
+    { major: { melodic: at(6, 5) } },
+    ["Next: level 2, Minor"],
   ],
   [
     "intervals",
     "a completed level",
     {},
-    { major: { ascending: at(7) } },
-    ["Next: level 2, Major descending"],
+    { major: { melodic: at(7) } },
+    ["Next: level 2, Minor"],
   ],
   [
     "intervals",
     "the last level's last step",
     { scale: "chromatic", mode: "both" },
-    { chromatic: { both: at(11, 2) } },
+    { chromatic: { melodic: at(11, 4) } },
     ["Next round: every octave"],
   ],
   [
     "intervals",
     "the last level's last round",
     { scale: "chromatic", mode: "both" },
-    { chromatic: { both: at(11, 3) } },
+    { chromatic: { melodic: at(11, 5) } },
     [],
   ],
   [
     "intervals",
     "the end of the course",
     { scale: "chromatic", mode: "both" },
-    { chromatic: { both: at(12) } },
+    { chromatic: { melodic: at(12) } },
     [],
   ],
   [
@@ -114,7 +114,7 @@ const places: [
     "intervals",
     "a group outside the course",
     { scale: "dorian" },
-    { dorian: { ascending: at(6, 3) } },
+    { dorian: { melodic: at(6, 5) } },
     [],
   ],
   [
@@ -292,8 +292,8 @@ const news: [
   [
     "intervals",
     {},
-    (points) => ({ major: { ascending: { ...at(1), points, newest: 5 } } }),
-    "New: low octave, roots change every question",
+    (points) => ({ major: { melodic: { ...at(1), points, newest: 5 } } }),
+    "New: descending",
   ],
   [
     "degrees",
@@ -389,7 +389,7 @@ for (const [width, height, size] of [
     await page.goto("/#/intervals");
     const level = find.levelLine(page);
     const settings = find.settingsSummary(page);
-    await expect(level).toHaveText("Level 1 of 9 · Major ascending");
+    await expect(level).toHaveText("Level 1 of 3 · Major ascending");
     const before = await answersTop(page);
     await expectAnswersClear(page);
 
@@ -398,14 +398,12 @@ for (const [width, height, size] of [
       .getByRole("combobox", { name: "More scales" })
       .selectOption({ label: "Chromatic" });
     await settings.click();
-    await expect(level).toHaveText("Level 7 of 9 · Chromatic ascending");
+    await expect(level).toHaveText("Level 3 of 3 · Chromatic ascending");
     expect(await answersTop(page)).toBeCloseTo(before, 0);
     await expectAnswersClear(page);
 
-    await settings.click();
-    await page.getByRole("radio", { name: "Descending" }).check();
-    await settings.click();
-    await expect(level).toHaveText("Level 8 of 9 · Chromatic descending");
+    await page.getByRole("button", { name: "Step up" }).click();
+    await expect(level).toHaveText("Level 3 of 3 · Chromatic descending");
     expect(await answersTop(page)).toBeCloseTo(before, 0);
     await expectAnswersClear(page);
   });
