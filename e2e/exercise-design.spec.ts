@@ -554,6 +554,9 @@ for (const [width, height, size] of [
   [360, 640, 16],
   [390, 844, 16],
   [320, 640, 24],
+  // With 1rem page padding on each side, the bar reaches 12rem at 336px.
+  [335, 800, 24],
+  [336, 800, 24],
   [360, 800, 24],
   [320, 740, 32],
   [360, 800, 32],
@@ -594,12 +597,20 @@ for (const [width, height, size] of [
     await expect(find.wrongResult(page)).toBeVisible();
     await layout();
     const next = bar.getByRole("button", { name: "Next" });
-    expect((await replay.boundingBox())!.y).toBeCloseTo(before.y, 0);
+    const split = bar.getByRole("button", { name: "Split notes" });
+    const after = (await replay.boundingBox())!;
+    expect(after.y).toBeCloseTo(before.y, 0);
+    const splitRow = (await split.boundingBox())!.y;
+    if (size === 24 && width < 336) {
+      expect(splitRow).toBeGreaterThanOrEqual(after.y + after.height);
+    } else if (size === 24) {
+      expect(splitRow).toBeCloseTo(after.y, 0);
+    }
     expect((await next.boundingBox())!.width).toBe(
       (await bar.boundingBox())!.width,
     );
     if (size < 32) await expect(next).toBeInViewport({ ratio: 1 });
-    await bar.getByRole("button", { name: "Split notes" }).tap();
+    await split.tap();
     await expect(find.nowPlaying(page)).toContainText("Lower note");
     await next.tap();
     await expect(find.keyboard(page)).toHaveCount(0);
