@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type MouseEventHandler, type ReactNode } from "react";
 import { useScrollRoomForBar } from "./barRoom";
 import { ExerciseIcon, type Exercise } from "./ExerciseIcons";
 import { PlayIcon } from "./PlayIcon";
@@ -104,6 +104,7 @@ export function ActionBar({
 
 /** Keep Play mounted as it becomes Replay, so keyboard focus stays with it. */
 export function QuestionActions({
+  children,
   heard,
   disabled,
   onPlay,
@@ -114,9 +115,10 @@ export function QuestionActions({
   compareLabel = "Compare",
   nextLabel = "Next",
 }: {
+  children?: ReactNode;
   heard: boolean;
   disabled?: boolean;
-  onPlay: () => void;
+  onPlay: MouseEventHandler<HTMLButtonElement>;
   onCompare?: () => void;
   onNext?: () => void;
   playLabel?: string;
@@ -136,6 +138,7 @@ export function QuestionActions({
       >
         {heard ? replayLabel : playLabel}
       </button>
+      {children}
       {onCompare && (
         <button
           type="button"

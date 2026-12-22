@@ -1,0 +1,322 @@
+import { expect, test, type Page } from "@playwright/test";
+import * as find from "./find";
+
+const bar = find.actionBar;
+const play = (page: Page) =>
+  bar(page).getByRole("button", { name: "Play", exact: true });
+const start = (page: Page) =>
+  bar(page).getByRole("button", { name: "Start questions" });
+// A deliberate, immediate skip uses a different spot from Play's centre.
+const skipOpening = (page: Page) =>
+  start(page).click({ position: { x: 32, y: 20 } });
+const next = (page: Page) => bar(page).getByRole("button", { name: "Next" });
+const split = (page: Page) =>
+  bar(page).getByRole("button", { name: "Split notes" });
+const examples = (page: Page) =>
+  page.getByRole("group", { name: "Examples" }).getByRole("button");
+const answers = (page: Page) =>
+  page.getByRole("group", { name: "Answers" }).getByRole("button");
+const saved = (page: Page) =>
+  page.evaluate(() => localStorage.getItem("great-ear:intervals"));
+
+async function open(page: Page, scale = "major", progress = {}, extra = {}) {
+  await page.addInitScript(() => {
+    Math.random = () => 0.001;
+  });
+  await page.goto("/");
+  await page.evaluate(
+    (data) => localStorage.setItem("great-ear:intervals", data),
+    JSON.stringify({
+      version: 1,
+      settings: {
+        scale,
+        sound: "harmonic",
+        progressive: true,
+        key: { root: "C", octave: 3 },
+      },
+      progress,
+      ...extra,
+    }),
+  );
+  await page.goto("/intervals");
+  await expect(play(page)).toBeVisible();
+}
+
+test("the unscored opening previews both sounds, hides the answer and waits for Start", async ({
+  page,
+}) => {
+  await open(page);
+  const initial = await saved(page);
+  await play(page).click();
+  await expect(examples(page)).toHaveText(["Perfect 5th", "Octave"]);
+  await expect(answers(page)).toHaveCount(0);
+  await expect(find.keyboard(page).locator("[role=button]")).toHaveCount(0);
+  const marked = find.keyboard(page).locator("g:has(.mark)");
+  await expect(marked).toHaveAttribute("data-midi", "54"); // F♯3, not C3.
+  await page.keyboard.press("5");
+  await expect(find.nowPlaying(page)).toHaveText("Octave · Together", {
+    timeout: 8000,
+  });
+  await expect(find.nowPlaying(page)).toHaveText(
+    "Tap an example to hear it again.",
+  );
+  await expect(find.litKeyNames(page)).toHaveText(["F♯", "F♯"]);
+  await expect(marked).toHaveAttribute("data-midi", "54");
+  await page.keyboard.press("8");
+  await examples(page).first().click();
+  await expect(find.nowPlaying(page)).toHaveText("Perfect 5th · Together");
+  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  expect(await saved(page)).toBe(initial);
+  await page.keyboard.press("a");
+  await expect(examples(page)).toHaveCount(0);
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(answers(page).first()).toBeEnabled();
+  await answers(page).first().click();
+  await expect(find.rightResult(page)).toContainText("Perfect 5th (C3 + G3)");
+  await expect(marked).toHaveAttribute("data-midi", "48");
+  await expect(split(page)).toHaveCount(0);
+  await next(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(examples(page)).toHaveCount(0);
+});
+
+test("A can start the question immediately after tapping Play", async ({
+  page,
+}) => {
+  await open(page);
+  await play(page).click();
+  await expect(start(page)).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(examples(page)).toHaveCount(0);
+  await expect(answers(page).first()).toBeEnabled();
+});
+
+test("Split notes follows the correct pitches and can be interrupted without scoring", async ({
+  page,
+}) => {
+  await open(page);
+  await play(page).click();
+  await skipOpening(page);
+  await expect(split(page)).toHaveCount(0);
+  await answers(page).last().click();
+  await expect(find.wrongResult(page)).toBeVisible();
+  const after = await saved(page);
+  await split(page).click();
+  for (const [phase, keys] of [
+    ["Lower note", ["C"]],
+    ["Upper note", ["G"]],
+    ["Together", ["C", "G"]],
+  ] as const) {
+    await expect(find.nowPlaying(page)).toHaveText("Perfect 5th · " + phase);
+    await expect(find.litKeyNames(page)).toHaveText([...keys]);
+  }
+  await expect(find.nowPlaying(page)).toHaveText("");
+  await page.keyboard.press("s");
+  await expect(find.nowPlaying(page)).toContainText("Lower note");
+  await page.keyboard.press("c");
+  await expect(find.nowPlaying(page)).toContainText("your choice");
+  await bar(page).getByRole("button", { name: "Replay" }).click();
+  await expect(find.nowPlaying(page)).toContainText("the one asked");
+  expect(await saved(page)).toBe(after);
+  await split(page).click();
+  await next(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(split(page)).toHaveCount(0);
+  await expect(page.getByTestId("totals")).toContainText(
+    "1 answered, 0 correct",
+  );
+});
+
+const almostDone = (step: number, drill = 3) => ({
+  harmonic: { step, drill, points: 11, newest: 5 },
+});
+for (const [scale, progress, correct, expected] of [
+  [
+    "major",
+    { major: almostDone(1) },
+    "Perfect 5th",
+    ["Perfect 5th", "Major 3rd"],
+  ],
+  ["major", { major: almostDone(6) }, "Major 2nd", ["Major 2nd", "Minor 3rd"]],
+  [
+    "minor",
+    { major: almostDone(7), minor: almostDone(6) },
+    "Major 2nd",
+    ["Major 3rd", "Minor 3rd"],
+  ],
+] as const) {
+  test(`earning a move from ${scale} previews ${expected.join(" and ")} only on Next`, async ({
+    page,
+  }) => {
+    await open(page, scale, progress);
+    await play(page).click();
+    await answers(page).getByText(correct, { exact: true }).click();
+    await expect(find.rightResult(page)).toBeVisible();
+    await expect(examples(page)).toHaveCount(0);
+    await next(page).click();
+    await expect(examples(page)).toHaveText([...expected]);
+    await expect(find.nowPlaying(page)).toHaveText(expected[0] + " · Together");
+    await expect(find.nowPlaying(page)).toHaveText(
+      expected[1] + " · Lower note",
+    );
+    await start(page).click();
+    await expect(answers(page).first()).toBeEnabled();
+    await expect(find.keyboard(page)).toHaveCount(0);
+    await expect(page.getByTestId("totals")).toContainText(
+      "1 answered, 1 correct",
+    );
+  });
+}
+
+for (const [drill, points, newest] of [
+  [2, 9, 4],
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+] as const) {
+  test(`entering Minor resumes drill ${drill} with ${points} points and ${newest} focus answers without a preview`, async ({
+    page,
+  }) => {
+    const minor = { harmonic: { step: 6, drill, points, newest } };
+    await open(page, "major", { major: almostDone(6), minor });
+    await play(page).click();
+    await answers(page).first().click();
+    await expect(find.rightResult(page)).toContainText("Major complete");
+    await next(page).click();
+    await expect(examples(page)).toHaveCount(0);
+    await expect(answers(page).first()).toBeEnabled();
+    await expect(find.settingsSummary(page)).toContainText("Minor");
+    if (drill === 2)
+      await expect(find.stepLine(page)).toContainText("high octave");
+    expect(JSON.parse((await saved(page))!).progress.minor).toEqual(minor);
+  });
+}
+
+test("a saved move to Minor previews its focus after reloading", async ({
+  page,
+}) => {
+  await open(page, "major", { major: almostDone(6) });
+  await play(page).click();
+  await answers(page).first().click();
+  await expect(find.rightResult(page)).toContainText("Major complete");
+  await page.reload();
+  await play(page).click();
+  await answers(page).first().click();
+  await next(page).click();
+  await expect(examples(page)).toHaveText(["Major 2nd", "Minor 3rd"]);
+});
+
+test("moving to the low octave skips the introduction and help uses the new register", async ({
+  page,
+}) => {
+  await open(
+    page,
+    "major",
+    { major: almostDone(1, 0) },
+    { tally: { harmonic: { "8P": { answered: 5, correct: 5 } } } },
+  );
+  await play(page).click();
+  await answers(page).first().click();
+  await next(page).click();
+  await expect(find.stepLine(page)).toContainText("low octave");
+  await expect(examples(page)).toHaveCount(0);
+  await answers(page).last().click();
+  // The low drill changes the root on every question, starting here on D♭2.
+  await expect(find.wrongResult(page)).toContainText("D♭2 + A♭2");
+  await split(page).click();
+  await expect(find.nowPlaying(page)).toContainText("Lower note");
+  await expect(find.keyboard(page).locator("g.lit")).toHaveAttribute(
+    "data-midi",
+    "37",
+  );
+});
+
+test("an on-demand preview ends on manual navigation, even if the question stays", async ({
+  page,
+}) => {
+  await open(page, "major", { major: almostDone(3, 0) });
+  const preview = bar(page).getByRole("button", {
+    name: "Preview",
+    exact: true,
+  });
+  await preview.click();
+  await expect(examples(page)).toHaveText(["Major 3rd", "Perfect 4th"]);
+  await page.getByRole("button", { name: "Step up" }).click({ timeout: 10000 });
+  await expect(examples(page)).toHaveCount(0);
+  await expect(find.stepLine(page)).toContainText("low octave");
+  await play(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(preview).toHaveCount(0);
+  await page.reload();
+  await preview.click();
+  await find.settingsSummary(page).click();
+  await page
+    .getByRole("radio", { name: "Free", exact: true })
+    .check({ timeout: 10000 });
+  await expect(examples(page)).toHaveCount(0);
+  await find.settingsSummary(page).click();
+  await expect(preview).toHaveCount(0);
+  await play(page).click();
+  await answers(page).last().click();
+  await expect(find.wrongResult(page)).toBeVisible();
+  await expect(split(page)).toHaveCount(0);
+});
+
+test("failed piano loading leaves the preview available to retry", async ({
+  page,
+}) => {
+  await page.route("**/*.mp3", (route) => route.abort());
+  await open(page);
+  await play(page).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(answers(page)).toHaveCount(0);
+  await page.unroute("**/*.mp3");
+  await bar(page).getByRole("button", { name: "Replay preview" }).click();
+  await expect(find.nowPlaying(page)).toContainText("Together");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await start(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+});
+
+test("retrying a failed Start plays the question after skipping the opening", async ({
+  page,
+}) => {
+  await page.route("**/*.mp3", (route) => route.abort());
+  await open(page);
+  await play(page).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await skipOpening(page);
+  await expect(examples(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(answers(page).first()).toBeDisabled();
+  await page.unroute("**/*.mp3");
+  await play(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(examples(page)).toHaveCount(0);
+  await expect(page.getByTestId("totals")).toContainText("0 answered");
+});
+
+test("Start questions works while samples are loading and cancels all preview notes", async ({
+  page,
+}) => {
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/*.mp3", async (route) => {
+    await waiting;
+    await route.continue();
+  });
+  await open(page);
+  await play(page).click();
+  await expect(page.getByText("Loading piano…")).toBeVisible();
+  await skipOpening(page);
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(answers(page).first()).toBeDisabled();
+  resume();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(examples(page)).toHaveCount(0);
+  await expect(page.getByTestId("totals")).toContainText("0 answered");
+});
