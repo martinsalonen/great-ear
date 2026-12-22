@@ -536,6 +536,23 @@ describe("moving from separate directions to one melodic course (#5)", () => {
     },
   );
 
+  it("lets both arrows revisit an ascending round passed before migration", () => {
+    let state = old({ ascending: at(7), descending: at(2) });
+    expect(currentProgress(state)).toMatchObject({ step: 2, drill: 1 });
+    // Cross the boundary with the shorter opening step in both directions.
+    for (const [by, step, drill, mode] of [
+      [-1, 2, 0, "ascending"],
+      [-1, 1, 3, "both"],
+      [1, 2, 0, "ascending"],
+      [1, 2, 1, "descending"],
+    ] as const) {
+      state = stepBy(state, by, fixed(0));
+      expect(currentProgress(state)).toMatchObject({ step, drill });
+      expect(state.mode).toBe(mode);
+      if (mode !== "both") expect(state.question.direction).toBe(mode);
+    }
+  });
+
   it("keeps middle-round credit after visiting the passed round by hand", () => {
     const state = old({ ascending: at(2), descending: at(4) });
     const down = stepBy(state, 1, fixed(0));
