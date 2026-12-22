@@ -81,11 +81,14 @@ import type { KeyNote } from "../core/schedule";
 import { accuracy } from "../core/stats";
 import { latestCues } from "../audio/cues";
 import { audioModule } from "./audioModule";
-import { useScrollRoomForBar } from "./barRoom";
 import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
-import { ExerciseIcon } from "./ExerciseIcons";
+import {
+  ActionBar,
+  AnswerTile,
+  ExerciseHeading,
+  QuestionActions,
+} from "./Exercise";
 import { Keyboard, KeyboardRoom, type LitKey } from "./Keyboard";
-import { PlayIcon } from "./PlayIcon";
 import { chordShortcutFor } from "./shortcuts";
 import {
   CHORDS_KEY,
@@ -263,9 +266,6 @@ export function ChordQuiz() {
   // even while the newer one waits for the piano (#169).
   const latestOnly = useRef(latestCues());
   const endTimer = useRef<number | null>(null);
-  // The button bar: answers scrolled into view stop above it (#29).
-  const bar = useRef<HTMLDivElement>(null);
-  useScrollRoomForBar(bar);
   // Folded until the learner opens them, so the question comes first; then
   // as they were left.
   const [settingsOpen, setSettingsOpen] = useState(
@@ -544,10 +544,12 @@ export function ChordQuiz() {
 
   return (
     <section aria-labelledby="chords-heading" className="quiz-page chord-page">
-      <h2 id="chords-heading">
-        <ExerciseIcon exercise="chords" />
+      <ExerciseHeading
+        exercise="chords"
+        mode={settings.sound === "together" ? "Together" : "Broken"}
+      >
         Chords
-      </h2>
+      </ExerciseHeading>
 
       <details
         className="settings"
@@ -784,6 +786,7 @@ export function ChordQuiz() {
         correct={lastResult?.correct}
         news={news}
         instructions={!started && "Listen to the chord and name its quality."}
+        prompt="Which chord do you hear?"
       >
         {lastResult && (
           <>
@@ -797,44 +800,21 @@ export function ChordQuiz() {
         )}
       </ResultSlot>
 
-      <div className="answers" role="group" aria-label="Answers">
-        {settings.chosen.map((quality, index) => {
-          const mark = !lastResult
-            ? null
-            : quality === asked
-              ? "✓"
-              : quality === lastResult.chosen
-                ? "✗"
-                : null;
-          const className = [
-            "answer",
-            mark === "✓" ? "right" : mark === "✗" ? "picked" : null,
-          ]
-            .filter(Boolean)
-            .join(" ");
-          return (
-            <button
-              key={quality}
-              type="button"
-              className={className}
-              onClick={() => (lastResult ? hear(quality) : answer(quality))}
-              disabled={!heard}
-              aria-pressed={lastResult?.chosen === quality}
-              aria-keyshortcuts={String(index + 1)}
-            >
-              <span className="answer-label" data-key={String(index + 1)}>
-                {lastResult && <PlayIcon />}
-                {QUALITY_INFO[quality].label}
-              </span>
-              {mark && (
-                <span className="mark" aria-hidden="true">
-                  {" "}
-                  {mark}
-                </span>
-              )}
-            </button>
-          );
-        })}
+      <div className="answers named" role="group" aria-label="Answers">
+        {settings.chosen.map((quality, index) => (
+          <AnswerTile
+            key={quality}
+            value={quality}
+            symbol={QUALITY_INFO[quality].symbol || "M"}
+            shortcut={String(index + 1)}
+            result={lastResult && { asked, chosen: lastResult.chosen }}
+            sounding={sounding?.quality === quality}
+            disabled={!heard}
+            onPick={lastResult ? hear : answer}
+          >
+            {QUALITY_INFO[quality].label}
+          </AnswerTile>
+        ))}
       </div>
 
       {status === "loading" && <p role="status">Loading piano…</p>}
@@ -858,8 +838,8 @@ export function ChordQuiz() {
       {/* The buttons in a bar that stays at the bottom of the screen while
           the exercise is in view. Compare and Next join it after an
           answer, so nothing on the page moves to make room for them. */}
-      {!lastResult && <KeyboardRoom />}
-      <div className="action-bar keyboard-bar" ref={bar}>
+      {!lastResult && <KeyboardRoom playing={busy} />}
+      <ActionBar keyboard>
         {lastResult && (
           // After an answer the keyboard joins the bar, as Compare and Next
           // do, so it's in view next to Replay and Compare (#23, #29).
@@ -888,40 +868,17 @@ export function ChordQuiz() {
             </p>
           </div>
         )}
-        <div className="controls action-row">
-          <button
-            type="button"
-            className={heard ? "tonal" : "filled"}
-            onClick={playQuestion}
-            data-key="A"
-            aria-keyshortcuts="A"
-          >
-            {heard ? "Replay" : "Play"}
-          </button>
-          {lastResult && !lastResult.correct && (
-            <button
-              type="button"
-              className="tonal"
-              onClick={() => compare(lastResult.chosen)}
-              data-key="C"
-              aria-keyshortcuts="C"
-            >
-              Compare
-            </button>
-          )}
-          {lastResult && (
-            <button
-              type="button"
-              className="filled"
-              onClick={next}
-              data-key="Space"
-              aria-keyshortcuts="Space Enter"
-            >
-              Next
-            </button>
-          )}
-        </div>
-      </div>
+        <QuestionActions
+          heard={heard}
+          onPlay={playQuestion}
+          onCompare={
+            lastResult && !lastResult.correct
+              ? () => compare(lastResult.chosen)
+              : undefined
+          }
+          onNext={lastResult ? next : undefined}
+        />
+      </ActionBar>
 
       <h3>Your stats</h3>
       <p data-testid="totals">

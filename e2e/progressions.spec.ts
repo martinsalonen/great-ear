@@ -330,6 +330,9 @@ test.describe("six-chord minor progressions on a phone (#78)", () => {
   test.use({ isMobile: true, hasTouch: true });
 
   for (const [width, standard] of [
+    [320, 32],
+    [360, 32],
+    [390, 32],
     [320, 24],
     [360, 24],
     [320, 20],

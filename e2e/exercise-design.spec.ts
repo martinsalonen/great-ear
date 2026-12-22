@@ -1,0 +1,432 @@
+import { expect, test, type Page } from "@playwright/test";
+import * as find from "./find";
+
+test.use({ hasTouch: true });
+
+test("the opening pair fills the row and Replay stays put above Next", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/intervals");
+  await find.settingsSummary(page).click();
+  await page.getByRole("radio", { name: /Harmonic/ }).check();
+  await find.settingsSummary(page).click();
+  const answers = page.getByRole("group", { name: "Answers" });
+  const fifth = answers.getByRole("button", {
+    name: "Perfect 5th",
+    exact: true,
+  });
+  const octave = answers.getByRole("button", { name: "Octave", exact: true });
+  await expect(page.locator(".exercise-mode")).toHaveText("Harmonic");
+  await expect(page.locator(".exercise-mode")).toBeVisible();
+  await expect(fifth).toHaveAttribute("data-symbol", "P5");
+  await expect(octave).toHaveAttribute("data-symbol", "P8");
+  const bar = find.actionBar(page);
+  await bar.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(fifth).toBeEnabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+  const replay = bar.getByRole("button", { name: "Replay" });
+  const before = await replay.boundingBox();
+  await fifth.click();
+  const next = bar.getByRole("button", { name: "Next" });
+  await expect(next).toBeVisible();
+  expect((await replay.boundingBox())?.y).toBe(before?.y);
+  expect((await next.boundingBox())?.width).toBe(
+    (await bar.boundingBox())?.width,
+  );
+  expect((await next.boundingBox())!.y).toBeGreaterThan(
+    before!.y + before!.height,
+  );
+
+  // With the play icons and marks in the cards, the pair should still
+  // share the full width on desktop.
+  await page.setViewportSize({ width: 1280, height: 960 });
+  const row = (await answers.boundingBox())!;
+  const last = (await octave.boundingBox())!;
+  expect(last.x + last.width).toBeCloseTo(row.x + row.width, 0);
+  expect(last.y).toBe((await fifth.boundingBox())?.y);
+});
+
+const exercises = [
+  "intervals",
+  "chords",
+  "degrees",
+  "progressions",
+  "melodies",
+];
+
+// Use the wide CI font for these measurements on macOS too.
+async function openExercise(page: Page, path: string) {
+  for (const file of ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf"]) {
+    await page.route("**/" + file, (route) =>
+      route.fulfill({ path: "e2e/fonts/" + file }),
+    );
+  }
+  await page.goto("/" + path);
+  await page.evaluate(async () => {
+    for (const [name, weight] of [
+      ["DejaVuSans", "400"],
+      ["DejaVuSans-Bold", "700"],
+    ] as const) {
+      const face = new FontFace("Wide", "url(/" + name + ".ttf)", { weight });
+      document.fonts.add(await face.load());
+    }
+    document.documentElement.style.fontFamily = "Wide";
+  });
+}
+
+// The browser's text setting also scales rem breakpoints in media queries.
+async function textSize(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  return async (standard: number) => {
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard } });
+    await expect(page.locator("html")).toHaveCSS("font-size", standard + "px");
+  };
+}
+
+for (const size of [24, 32]) {
+  test(`all exercises and open settings fit a 360px phone with ${size}px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const setSize = await textSize(page);
+    for (const path of exercises) {
+      await openExercise(page, path);
+      await setSize(size);
+      const overflow = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect.soft(await overflow(), path).toBe(0);
+      await page.locator("summary").click();
+      expect.soft(await overflow(), path + " settings").toBe(0);
+      const crowded = await page
+        .locator("details label")
+        .evaluateAll((labels) =>
+          labels
+            .filter((l) => l.scrollWidth > l.clientWidth + 1)
+            .map((l) => l.textContent),
+        );
+      expect.soft(crowded, path).toEqual([]);
+      if (path === "intervals") {
+        await find.settingsSummary(page).click();
+        const bar = find.actionBar(page);
+        await bar.getByRole("button", { name: "Play", exact: true }).click();
+        const answer = page.getByRole("button", {
+          name: "Perfect 5th",
+          exact: true,
+        });
+        await expect(answer).toBeEnabled();
+        await answer.click();
+        const next = bar.getByRole("button", { name: "Next" });
+        await expect(next).toBeVisible();
+        expect(await overflow()).toBe(0);
+        // A word can break across lines even when the button itself fits.
+        const lines = await next.evaluate((button) => {
+          const label = document.createRange();
+          label.selectNodeContents(button.firstChild!);
+          return label.getClientRects().length;
+        });
+        expect(lines).toBe(1);
+      }
+    }
+  });
+}
+
+async function playOpeningQuestion(page: Page, path: string) {
+  const play = find.actionBar(page).getByRole("button", { name: /^Play/ });
+  await play.tap();
+  if (path === "chords" || path === "progressions") {
+    // The first Play introduces the new chords.
+    const intro = find.nowPlaying(page).and(page.getByRole("status"));
+    await expect(intro).not.toHaveText("");
+    await expect(intro).toHaveText("", { timeout: 15000 });
+    await play.tap();
+  }
+  const answers = page.getByRole("group", { name: "Answers" });
+  await expect(answers.getByRole("button").last()).toBeEnabled({
+    timeout: 18000,
+  });
+  return answers;
+}
+
+function coversCenter(
+  button: Element,
+  old: { x: number; y: number; width: number; height: number },
+) {
+  return button.contains(
+    document.elementFromPoint(old.x + old.width / 2, old.y + old.height / 2),
+  );
+}
+
+// Chrome can activate Next on a tap in the gap between buttons, even
+// when elementFromPoint finds neither button. Try the tap for real.
+for (const [path, correct] of [
+  ["intervals", true],
+  ["degrees", false],
+] as const) {
+  for (const size of [16, 24]) {
+    test(`${path} keeps feedback when tapping Replay's old centre with ${size}px text`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        Math.random = () => 0.001;
+      });
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openExercise(page, path);
+      const setSize = await textSize(page);
+      await setSize(size);
+      const answers = (await playOpeningQuestion(page, path)).getByRole(
+        "button",
+      );
+      if (size === 24) {
+        // A prompt near the top can become the browser's scroll anchor.
+        await find.resultSlot(page).evaluate((el) => el.scrollIntoView());
+      }
+      const bar = find.actionBar(page);
+      const replay = bar.getByRole("button", { name: /^Replay/ });
+      await expect(replay).toBeInViewport({ ratio: 1 });
+      const old = (await replay.boundingBox())!;
+      const y = await page.evaluate(() => scrollY);
+      await (correct ? answers.first() : answers.last()).tap();
+      const feedback = correct
+        ? find.rightResult(page)
+        : find.wrongResult(page);
+      await expect(feedback).toBeVisible();
+      await expect(bar.getByRole("button", { name: /^Next/ })).toBeVisible();
+      await page.touchscreen.tap(old.x + old.width / 2, old.y + old.height / 2);
+      await expect(feedback).toBeVisible();
+      expect(await page.evaluate(() => scrollY)).toBe(y);
+      expect(await replay.evaluate(coversCenter, old)).toBe(true);
+    });
+  }
+}
+
+// One wrong answer per exercise. Reuse it across sizes so that the
+// comparison rows and the listening tools are identical in each layout.
+for (const path of exercises) {
+  test(`${path} keeps feedback clear and Next away from Replay after a mistake`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.001;
+    });
+    await page.setViewportSize({ width: 360, height: 760 });
+    await openExercise(page, path);
+    const bar = find.actionBar(page);
+    const replay = bar.getByRole("button", { name: /^Replay/ });
+    const next = bar.getByRole("button", { name: /^Next/ });
+    const answers = await playOpeningQuestion(page, path);
+    const last = answers.getByRole("button").last();
+    const sequence = path === "progressions" || path === "melodies";
+    if (sequence) await last.tap();
+    if (path === "melodies") await last.tap();
+
+    const setSize = await textSize(page);
+    const before = [];
+    for (const [width, height, size] of [
+      [360, 800, 24],
+      [390, 844, 24],
+      [360, 800, 32],
+      [1280, 960, 16],
+      [412, 835, 16],
+      [480, 752, 16],
+      [360, 800, 16],
+      [360, 780, 16],
+      [360, 832, 16],
+      [390, 844, 16],
+      [430, 760, 16],
+      [360, 752, 16],
+      [360, 760, 16],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await setSize(size);
+      // With enlarged text the heading and course scroll away first.
+      // At 200% the piano scrolls with the page below the answer cards.
+      const start = size === 32 && !sequence ? answers : find.resultSlot(page);
+      const y =
+        size === 16
+          ? 0
+          : await start.evaluate((el) =>
+              Math.floor(el.getBoundingClientRect().top + scrollY),
+            );
+      await page.evaluate((y) => window.scrollTo(0, y), y);
+      await expect(replay).toBeInViewport({ ratio: 1 });
+      before.push({
+        width,
+        height,
+        size,
+        y,
+        button: (await replay.boundingBox())!,
+      });
+    }
+
+    await last.tap();
+    await expect(find.resultSlot(page).locator(".wrong")).toBeVisible();
+    for (const { width, height, size, y, button } of before) {
+      await test.step(`${width}×${height} with ${size}px text`, async () => {
+        await page.setViewportSize({ width, height });
+        await setSize(size);
+        // Use the same scroll position, without scrolling feedback into view.
+        await page.evaluate((y) => window.scrollTo(0, y), y);
+        await expect(next).toBeInViewport({ ratio: 1 });
+        const top = (await bar.boundingBox())!.y;
+        const cards = (await answers.boundingBox())!;
+        expect(cards.y).toBeGreaterThanOrEqual(0);
+        expect(cards.y + cards.height).toBeLessThanOrEqual(top);
+        if (sequence) {
+          const lists = page.getByRole("list", {
+            name: /Your answer|The progression|Melody/,
+          });
+          await expect(lists).toHaveCount(2);
+          for (const list of await lists.all()) {
+            await expect(list).toBeInViewport({ ratio: 1 });
+            const row = (await list.boundingBox())!;
+            expect(row.y + row.height).toBeLessThanOrEqual(top);
+          }
+        }
+        expect(await next.evaluate(coversCenter, button)).toBe(false);
+        expect((await replay.boundingBox())!.y).toBeCloseTo(button.y, 0);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth,
+          ),
+        ).toBe(0);
+      });
+    }
+    // At 200% on the narrowest phones the site links and the controls
+    // may both need another line. Neither should widen the page.
+    await page.setViewportSize({ width: 320, height: 760 });
+    await setSize(32);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+  });
+}
+
+// Let the browser handle scroll anchoring when the piano replaces its
+// placeholder. Restoring scrollY after the tap would hide a jump.
+for (const path of ["intervals", "chords", "degrees"]) {
+  for (const [width, height, correct] of [
+    [360, 800, false],
+    [390, 844, true],
+  ] as const) {
+    test(`${path} keeps the page still on a ${correct ? "right" : "wrong"} tap with 200% text at ${width}px`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        Math.random = () => 0.001;
+      });
+      await page.setViewportSize({ width, height });
+      await openExercise(page, path);
+      const setSize = await textSize(page);
+      await setSize(32);
+      const bar = find.actionBar(page);
+      await bar.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+      const answers = (await playOpeningQuestion(page, path)).getByRole(
+        "button",
+      );
+      const answer = correct ? answers.first() : answers.last();
+      const replay = bar.getByRole("button", { name: /^Replay/ });
+      await expect(replay).toBeInViewport({ ratio: 1 });
+      const old = (await replay.boundingBox())!;
+      const box = (await answer.boundingBox())!;
+      await expect(answer).toBeInViewport({ ratio: 1 });
+      const y = await page.evaluate(() => scrollY);
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(
+        correct ? find.rightResult(page) : find.wrongResult(page),
+      ).toBeVisible();
+      const next = bar.getByRole("button", { name: /^Next/ });
+      expect(await next.evaluate(coversCenter, old)).toBe(false);
+      expect(await page.evaluate(() => scrollY)).toBe(y);
+      expect((await replay.boundingBox())!.y).toBeCloseTo(old.y, 0);
+    });
+  }
+}
+
+for (const length of [4, 5, 6]) {
+  test(`all seven Minor numerals stay whole and clear of the bar in Free practice with ${length} chords`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.001;
+    });
+    await page.setViewportSize({ width: 360, height: 760 });
+    await openExercise(page, "progressions");
+    await find.settingsSummary(page).tap();
+    for (const name of ["Free", "Minor", length + " chords"]) {
+      await page.getByRole("radio", { name, exact: true }).check();
+    }
+    await find.settingsSummary(page).tap();
+    const bar = find.actionBar(page);
+    await bar.getByRole("button", { name: "Play", exact: true }).tap();
+    const answers = page.getByRole("group", { name: "Answers" });
+    const tiles = answers.getByRole("button");
+    const rows = page.getByRole("list", {
+      name: /Your answer|The progression/,
+    });
+    await expect(tiles).toHaveText([
+      "i",
+      "♭III",
+      "iv",
+      "v",
+      "V",
+      "♭VI",
+      "♭VII",
+    ]);
+    await expect(tiles.last()).toBeEnabled();
+    const setSize = await textSize(page);
+    for (const answered of [false, true]) {
+      if (answered) {
+        for (let i = 1; i < length; i++) await tiles.last().tap();
+        await expect(find.wrongResult(page)).toBeVisible();
+        await expect(rows.getByRole("button")).toHaveCount(length * 2);
+      }
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await setSize(32);
+        // Measure only the numeral, excluding the play icon and feedback mark.
+        const problems = await tiles
+          .or(rows.getByRole("button"))
+          .evaluateAll((buttons) =>
+            buttons.flatMap((button) => {
+              const label = button.querySelector(".answer-label") ?? button;
+              const text = [...label.childNodes].find(
+                (node) => node.nodeType === Node.TEXT_NODE,
+              )!;
+              const range = document.createRange();
+              range.selectNodeContents(text);
+              const word = range.getBoundingClientRect();
+              const box = button.getBoundingClientRect();
+              const border = button.clientLeft;
+              return range.getClientRects().length !== 1 ||
+                word.left < box.left + border ||
+                word.right > box.right - border
+                ? [text.textContent]
+                : [];
+            }),
+          );
+        expect.soft(problems, `${width}px, answered ${answered}`).toEqual([]);
+      }
+      await setSize(16);
+      for (const [width, height] of [
+        [360, 752],
+        [360, 832],
+        [430, 760],
+        [412, 835],
+        [390, 844],
+        [360, 760],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => scrollTo(0, 0));
+        const cards = (await answers.boundingBox())!;
+        const top = (await bar.boundingBox())!.y;
+        expect
+          .soft(
+            cards.y + cards.height,
+            `${width}×${height}, answered ${answered}`,
+          )
+          .toBeLessThanOrEqual(top);
+      }
+    }
+  });
+}
