@@ -434,6 +434,80 @@ for (const length of [4, 5, 6]) {
   });
 }
 
+async function openHarmonic(page: Page, scale = "major", step = 1) {
+  await page.addInitScript(
+    ({ scale, step }) => {
+      Math.random = () => 0.001;
+      localStorage.setItem(
+        "great-ear:intervals",
+        JSON.stringify({
+          version: 1,
+          settings: { sound: "harmonic", progressive: true, scale },
+          progress: { [scale]: { harmonic: { step } } },
+        }),
+      );
+    },
+    { scale, step },
+  );
+  await openExercise(page, "intervals");
+}
+
+test("double-tapping Play on a short phone keeps the harmonic preview open", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await openHarmonic(page);
+  const bar = find.actionBar(page);
+  const play = bar.getByRole("button", { name: "Play", exact: true });
+  await expect(play).toBeInViewport({ ratio: 1 });
+  const box = (await play.boundingBox())!;
+  const tap = () =>
+    page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await tap();
+  await page.waitForTimeout(120); // Reproduce two taps at the same spot.
+  await tap();
+  await expect(page.getByRole("group", { name: "Examples" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Answers" })).toHaveCount(0);
+  await expect(find.nowPlaying(page)).toContainText(/Lower note|Upper note/);
+  await bar.getByRole("button", { name: "Start questions" }).tap();
+  await expect(page.getByRole("group", { name: "Answers" })).toBeVisible();
+});
+
+for (const size of [16, 24, 32]) {
+  test(`Chromatic step 11 keeps a correct answer and the listening tools accessible with ${size}px text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openHarmonic(page, "chromatic", 11);
+    const setSize = await textSize(page);
+    await setSize(size);
+    const bar = find.actionBar(page);
+    await bar.getByRole("button", { name: "Play", exact: true }).tap();
+    const cards = page
+      .getByRole("group", { name: "Answers" })
+      .getByRole("button");
+    await expect(cards).toHaveCount(12);
+    const correct = cards.filter({ hasText: "Major 2nd" });
+    await expect(correct).toBeEnabled();
+    await expect(correct).toBeInViewport({ ratio: 1 });
+    await correct.tap();
+    await expect(find.rightResult(page)).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Split notes" })).toHaveCount(
+      0,
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(360);
+    const replay = bar.getByRole("button", { name: "Replay", exact: true });
+    await replay.tap();
+    await expect(find.nowPlaying(page)).toContainText("the one asked");
+    await bar.getByRole("button", { name: "Next" }).tap();
+    await expect(find.result(page)).toHaveCount(0);
+    await expect(cards.first()).toBeEnabled();
+    await expect(cards.first()).toBeInViewport({ ratio: 1 });
+  });
+}
+
 // The guided harmonic course has a third listening tool after a mistake.
 // Check the actual touch positions at the browser's enlarged text sizes.
 for (const [width, height, size] of [
@@ -447,18 +521,8 @@ for (const [width, height, size] of [
   test(`harmonic preview and listening tools fit at ${width}px with ${size}px text`, async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      Math.random = () => 0.001;
-      localStorage.setItem(
-        "great-ear:intervals",
-        JSON.stringify({
-          version: 1,
-          settings: { sound: "harmonic", progressive: true },
-        }),
-      );
-    });
     await page.setViewportSize({ width, height });
-    await openExercise(page, "intervals");
+    await openHarmonic(page);
     const setSize = await textSize(page);
     await setSize(size);
     const bar = find.actionBar(page);
@@ -487,6 +551,8 @@ for (const [width, height, size] of [
     await bar.getByRole("button", { name: "Play", exact: true }).tap();
     await expect(find.nowPlaying(page)).toContainText("Together");
     await layout();
+    // Let the first note separate so Start is a distinct tap from Play.
+    await expect(find.nowPlaying(page)).toContainText(/Lower note|Upper note/);
     await bar.getByRole("button", { name: "Start questions" }).tap();
     const wrong = page
       .getByRole("group", { name: "Answers" })

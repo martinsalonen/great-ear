@@ -155,6 +155,30 @@ for (const [scale, progress, correct, expected] of [
   });
 }
 
+for (const [drill, points, newest] of [
+  [2, 9, 4],
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+] as const) {
+  test(`entering Minor resumes drill ${drill} with ${points} points and ${newest} focus answers without a preview`, async ({
+    page,
+  }) => {
+    const minor = { harmonic: { step: 6, drill, points, newest } };
+    await open(page, "major", { major: almostDone(6), minor });
+    await play(page).click();
+    await answers(page).first().click();
+    await expect(find.rightResult(page)).toContainText("Major complete");
+    await next(page).click();
+    await expect(examples(page)).toHaveCount(0);
+    await expect(answers(page).first()).toBeEnabled();
+    await expect(find.settingsSummary(page)).toContainText("Minor");
+    if (drill === 2)
+      await expect(find.stepLine(page)).toContainText("high octave");
+    expect(JSON.parse((await saved(page))!).progress.minor).toEqual(minor);
+  });
+}
+
 test("a saved move to Minor previews its focus after reloading", async ({
   page,
 }) => {
@@ -239,6 +263,24 @@ test("failed piano loading leaves the preview available to retry", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
   await start(page).click();
   await expect(answers(page).first()).toBeEnabled();
+});
+
+test("retrying a failed Start plays the question after skipping the opening", async ({
+  page,
+}) => {
+  await page.route("**/*.mp3", (route) => route.abort());
+  await open(page);
+  await play(page).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await start(page).click();
+  await expect(examples(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText("Couldn't load");
+  await expect(answers(page).first()).toBeDisabled();
+  await page.unroute("**/*.mp3");
+  await play(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(examples(page)).toHaveCount(0);
+  await expect(page.getByTestId("totals")).toContainText("0 answered");
 });
 
 test("Start questions works while samples are loading and cancels all preview notes", async ({

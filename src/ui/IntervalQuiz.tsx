@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
 } from "react";
 import { Note } from "tonal";
 import {
@@ -678,8 +679,6 @@ export function IntervalQuiz() {
       })),
       () => {
         if (!reveal) {
-          // Start questions can skip the opening while the samples load.
-          if (openOnPlay) setOpeningPlayed(true);
           setHeard(true);
           setFollowed(instructions(mode, sound));
         }
@@ -772,19 +771,25 @@ export function IntervalQuiz() {
     const state = nextQuestion(quiz);
     setQuiz(state);
     setHeard(false);
-    // Only a move earned by answering introduces an interval. A manual
-    // step past a group boundary also sets enteredLevel, so check the
-    // pending move on the previous question instead.
+    // A group change can resume a saved drill. Introduce the interval
+    // only at the start of a step earned by answering.
+    const at = currentProgress(state);
+    const fresh =
+      drillOf(at, state.scale) === 0 && at.points === 0 && at.newest === 0;
     const lesson =
-      quiz.introduced || quiz.courseNext ? previewFor(state) : null;
+      quiz.introduced || (quiz.courseNext && fresh) ? previewFor(state) : null;
     if (lesson) showPreview(lesson);
     else play([state.question]);
   }
 
   /** Play, then Replay: the notes show on the keyboard once answered. */
-  function replay() {
+  function replay(event?: MouseEvent<HTMLButtonElement>) {
     if (preview) {
+      // On short phones Start questions can occupy Play's old position.
+      if (event && event.detail > 1) return;
       setPreview(null);
+      // A deliberate skip counts even if loading the question fails.
+      if (openOnPlay) setOpeningPlayed(true);
     } else if (lesson && openOnPlay) {
       showPreview(lesson);
       return;

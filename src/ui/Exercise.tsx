@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, type MouseEventHandler, type ReactNode } from "react";
 import { useScrollRoomForBar } from "./barRoom";
 import { ExerciseIcon, type Exercise } from "./ExerciseIcons";
 import { PlayIcon } from "./PlayIcon";
@@ -118,7 +118,7 @@ export function QuestionActions({
   children?: ReactNode;
   heard: boolean;
   disabled?: boolean;
-  onPlay: () => void;
+  onPlay: MouseEventHandler<HTMLButtonElement>;
   onCompare?: () => void;
   onNext?: () => void;
   playLabel?: string;
