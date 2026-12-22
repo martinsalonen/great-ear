@@ -30,7 +30,7 @@ function blank(): MelodyPlayback {
 
 function phrase(
   playback: MelodyPlayback,
-  question: MelodyQuestion,
+  question: Pick<MelodyQuestion, "tonic">,
   tune: Tune,
   start: number,
   example = false,
@@ -80,7 +80,7 @@ export function questionPlayback({
 
 /** Replay the melody or the completed answer with exactly the same timing. */
 export function tunePlayback(
-  question: MelodyQuestion,
+  question: Pick<MelodyQuestion, "tonic" | "notes">,
   tune: Tune = question.notes,
 ): MelodyPlayback {
   const playback = blank();
