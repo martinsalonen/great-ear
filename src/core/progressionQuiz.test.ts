@@ -514,6 +514,55 @@ describe("the third level", () => {
     history: { major: { vi: ["vi", "IV"] }, minor: { VI: ["VI", "VII"] } },
   };
 
+  it.each([
+    ["major", "minor", { version: 1, progressive: false, progress: major }],
+    ["minor", "borrowed", { ...old, progressive: false }],
+  ] as const)(
+    "resumes a legacy Free save from %s",
+    (level, nextLevel, save) => {
+      const random = seeded();
+      const free = fromSavedProgressions(save, random)!;
+      const practised = nextProgressionQuestion(answerRight(free), random);
+      expect(currentProgressionLevel(practised)).toBeNull();
+      expect(practised.level).toBe(level);
+      expect(practised.introduced).toBeNull();
+      const resumed = setProgressionProgressive(practised, true, random);
+      expect(currentProgressionLevel(resumed)).toBe(level);
+      const next = nextProgressionQuestion(answerRight(resumed), random);
+      expect(next.level).toBe(nextLevel);
+      expect(next.introduced).toBe(1);
+    },
+  );
+
+  it.each([false, true])(
+    "advances through completed Minor after Major (re-earned %s)",
+    (reEarn) => {
+      const random = seeded();
+      let state = fromSavedProgressions(
+        { ...old, settings: { ...settings, mode: "major" } },
+        random,
+      )!;
+      if (reEarn) {
+        state = stepProgressionBy(state, -1, random);
+        for (let i = 0; i < 100; i++) {
+          state = answerRight(state);
+          if (state.reached === "complete") break;
+          state = nextProgressionQuestion(state, random);
+        }
+        expect(state.reached).toBe("complete");
+      } else {
+        state = answerRight(state);
+      }
+      const review = nextProgressionQuestion(state, random);
+      expect(review.level).toBe("minor");
+      expect(review.progress.minor).toEqual(minor);
+      expect(review.introduced).toBeNull();
+      const next = nextProgressionQuestion(answerRight(review), random);
+      expect(next.level).toBe("borrowed");
+      expect(next.introduced).toBe(1);
+    },
+  );
+
   it.each([false, true])(
     "keeps Minor's pending move through Free (reload %s)",
     (reload) => {

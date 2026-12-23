@@ -449,12 +449,14 @@ function moveOn(
   level: ProgressionLevel,
 ): ProgressionQuizState {
   const at = levelProgress(state.progress, level);
+  const done = at.step >= finalProgressionStep(level);
   return followCourse({
     ...state,
     level,
-    courseNext: null,
+    // Continue one level per Next. Manual stepping clears this for review.
+    courseNext: done ? nextProgressionLevel(level) : null,
     enteredLevel: level,
-    introduced: at.step < finalProgressionStep(level) ? at.step : null,
+    introduced: done ? null : at.step,
   });
 }
 
@@ -848,8 +850,9 @@ export function fromSavedProgressions(
   }
   const progressive = field(data, "progressive") === true;
   return startProgressionQuiz(random, settings, tally, {
-    // Older progressive saves moved on after reloading a completed level.
-    advance: version === 3 ? field(data, "advance") !== false : progressive,
+    // Only v3 records a deliberate stop for review. In Free the move waits
+    // until the learner resumes the course.
+    advance: version !== 3 || field(data, "advance") !== false,
     level:
       version === 3
         ? oneOf(PROGRESSION_LEVELS, field(data, "level"), settings.mode)
