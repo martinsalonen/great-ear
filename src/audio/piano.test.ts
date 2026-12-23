@@ -217,6 +217,22 @@ describe("cues", () => {
 });
 
 describe("stop", () => {
+  it("only lets a playback cancel its own sound and cues", async () => {
+    const { loadPiano } = await pianoModule();
+    const piano = await loadPiano();
+    const first = piano.play(events);
+    const second = piano.play(events);
+    expect(second.start).toBe(10.05);
+    tone.draw.cancel.mockClear();
+    first.stop();
+    const sampler = tone.samplers[1];
+    expect(sampler?.volume.linearRampTo).not.toHaveBeenCalled();
+    expect(tone.draw.cancel).not.toHaveBeenCalled();
+    second.stop();
+    expect(sampler?.volume.linearRampTo).toHaveBeenCalledTimes(1);
+    expect(tone.draw.cancel).toHaveBeenCalledWith(0);
+  });
+
   it("fades out over 50 ms, then disposes of the sampler", async () => {
     const { loadPiano, FADE_OUT } = await pianoModule();
     const piano = await loadPiano();

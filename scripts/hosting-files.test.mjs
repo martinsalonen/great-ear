@@ -26,7 +26,7 @@ function rules(text) {
   );
 }
 
-it("serves the app at exactly its seven other paths, without redirecting", () => {
+it("serves the app at exactly its eight other paths, without redirecting", () => {
   expect(redirectsFile().trim().split("\n").sort()).toEqual([
     "/about / 200",
     "/about/ / 200",
@@ -40,6 +40,8 @@ it("serves the app at exactly its seven other paths, without redirecting", () =>
     "/intervals/ / 200",
     "/melodies / 200",
     "/melodies/ / 200",
+    "/musical-memory / 200",
+    "/musical-memory/ / 200",
     "/progressions / 200",
     "/progressions/ / 200",
   ]);

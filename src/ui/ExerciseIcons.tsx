@@ -120,12 +120,28 @@ function MelodiesIcon() {
   );
 }
 
+function MemoryIcon() {
+  return (
+    <g transform="translate(0 1) scale(.8)">
+      <Note x={20} y={56} />
+      <Note x={76} y={40} />
+      <path
+        d="M56 59v18m-8-8 8 8 8-8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="4"
+      />
+    </g>
+  );
+}
+
 const ICONS = {
   intervals: IntervalsIcon,
   chords: ChordsIcon,
   progressions: ProgressionsIcon,
   degrees: DegreesIcon,
   melodies: MelodiesIcon,
+  memory: MemoryIcon,
 };
 
 export type Exercise = keyof typeof ICONS;

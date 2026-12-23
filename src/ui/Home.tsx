@@ -28,6 +28,12 @@ const EXERCISES = [
     title: "Melodies",
     description: "Hear a short tune, then tap the notes in order.",
   },
+  {
+    route: "memory",
+    title: "Musical memory",
+    description:
+      "Hear two versions of a tune and tap the position of the note that changed.",
+  },
 ] as const;
 
 export function Home() {

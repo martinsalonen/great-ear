@@ -6,6 +6,7 @@ export const ROUTE_PATHS = {
   chords: "/chords",
   progressions: "/progressions",
   melodies: "/melodies",
+  memory: "/musical-memory",
   about: "/about",
   changes: "/changes",
 };
@@ -26,6 +27,7 @@ export const ROUTE_TITLES: Record<Route, string> = {
   chords: "Chords · Great Ear",
   progressions: "Chord progressions · Great Ear",
   melodies: "Melodies · Great Ear",
+  memory: "Musical memory · Great Ear",
   about: "About · Great Ear",
   changes: "What's new · Great Ear",
 };
