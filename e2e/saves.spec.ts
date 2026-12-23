@@ -10,7 +10,7 @@ const exercises = [
   { route: "intervals", newer: 3 },
   { route: "degrees", newer: 2 },
   { route: "chords", newer: 2 },
-  { route: "progressions", newer: 3 },
+  { route: "progressions", newer: 4 },
 ];
 
 for (const { route, newer } of exercises) {

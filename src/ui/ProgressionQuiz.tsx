@@ -45,6 +45,7 @@ import {
 } from "../core/progressionQuiz";
 import {
   answerPlayback,
+  comparePlayback,
   endOf,
   numeralPlayback,
   phrasesPlayback,
@@ -55,13 +56,16 @@ import {
 import {
   HOME,
   LENGTHS,
+  LEVEL_NUMERALS,
   MODE_NUMERALS,
+  NUMERAL_INFO,
   chordName,
   keyLabel,
   numeralLabel,
   numeralName,
   type Mode,
   type Numeral,
+  type ProgressionLevel,
 } from "../core/progressions";
 import { ROTATIONS, type Rotation } from "../core/quiz";
 import { accuracy } from "../core/stats";
@@ -104,7 +108,11 @@ const MODE_OPTIONS: { value: Mode; label: string }[] = [
   { value: "minor", label: "Minor" },
 ];
 
-const LEVEL_LABELS: Record<Mode, string> = { major: "Major", minor: "Minor" };
+const LEVEL_LABELS: Record<ProgressionLevel, string> = {
+  major: "Major",
+  minor: "Minor",
+  borrowed: "Borrowed chords in major",
+};
 
 const ROTATION_LABELS: Record<string, string> = {
   manual: "Never",
@@ -135,7 +143,10 @@ function tallyText({ answered, correct }: ProgressionTally): string {
 }
 
 /** "Step 2 of 5 · new key · 4/24 points · ii: 1 of 5". */
-function stepText(level: Mode, progress: ProgressionStepProgress): string {
+function stepText(
+  level: ProgressionLevel,
+  progress: ProgressionStepProgress,
+): string {
   const { step, points } = progress;
   if (step >= finalProgressionStep(level)) {
     return `${LEVEL_LABELS[level]} complete`;
@@ -159,19 +170,19 @@ function stepText(level: Mode, progress: ProgressionStepProgress): string {
 }
 
 /** What comes after this drill, for `CourseNext`. */
-function nextUp(level: Mode, progress: ProgressionStepProgress) {
+function nextUp(level: ProgressionLevel, progress: ProgressionStepProgress) {
   const { step, drill } = progress;
   const complete = step >= finalProgressionStep(level);
   const last = complete || drill + 1 >= drillsAt(level, step);
   // What the step itself adds; steps count from 1.
-  const [adds] = STEP_CHORDS[level][step] ?? [];
+  const adds = STEP_CHORDS[level][step]?.map(numeralLabel).join(" and ");
   const after = adds ? null : nextProgressionLevel(level);
   return {
     round: last ? null : (NEXT_ROUNDS[drill + 1] ?? null),
-    step: adds ? { number: step + 1, adds: numeralLabel(adds) } : null,
+    step: adds ? { number: step + 1, adds } : null,
     level: after && {
       number: PROGRESSION_LEVELS.indexOf(after) + 1,
-      name: LEVEL_LABELS[after],
+      name: after === "borrowed" ? "Borrowed" : LEVEL_LABELS[after],
     },
   };
 }
@@ -255,6 +266,7 @@ export function ProgressionQuiz() {
       ...playback.chords.map((chord) => ({
         time: chord.start,
         run: () => {
+          if (chord.row) setSoundRow(chord.row);
           setSounding(chord.slot);
           setSoundAnswer(tapped ?? null);
           if (chord.label !== null) setPlayingText(chord.label);
@@ -297,6 +309,11 @@ export function ProgressionQuiz() {
   const step = currentProgressionStep(quiz);
   const chosen = chosenOf(settings);
   const { mode } = settings;
+  // Screen readers can pronounce IV and iv alike during the introduction.
+  const playingNumeral =
+    level === "borrowed"
+      ? chosen.find((n) => numeralLabel(n) === playingText)
+      : undefined;
   const home = HOME[question.mode];
   // Before the answer: the slot the next chord goes in, and the one named
   // last, which has the ×.
@@ -327,7 +344,7 @@ export function ProgressionQuiz() {
 
   /** A step's introduction: its phrases, each chord named. */
   function introduce(state: ProgressionQuizState, at: number) {
-    const intro = introductionAt(state.settings.mode, at);
+    const intro = introductionAt(state.level, at);
     if (!intro) return;
     // Introductions slow, so each chord can be heard (#170).
     void play(phrasesPlayback(state.question, intro.phrases, "slow"), {
@@ -342,7 +359,8 @@ export function ProgressionQuiz() {
   /** After a wrong answer: the progression as you answered it (#168). */
   function hearAnswer() {
     if (!lastResult) return;
-    void play(answerPlayback(question, lastResult.chosen, lastResult.speed));
+    const playback = level === "borrowed" ? comparePlayback : answerPlayback;
+    void play(playback(question, lastResult.chosen, lastResult.speed));
   }
 
   function next() {
@@ -432,7 +450,8 @@ export function ProgressionQuiz() {
   const yoursText = lastResult
     ? [home, ...lastResult.chosen].map(numeralLabel).join(" – ")
     : "";
-  const total = progressionTotals(tally, mode);
+  const group = level ?? mode;
+  const total = progressionTotals(tally, group);
   // Choices greyed out because the chords left couldn't make a progression.
   const someBlocked =
     !quiz.progressive &&
@@ -452,14 +471,20 @@ export function ProgressionQuiz() {
   ].join(" · ");
 
   // What just changed, for `ResultSlot`.
+  const introduction =
+    level && quiz.introduced !== null
+      ? introductionAt(level, quiz.introduced)
+      : undefined;
   const news =
     level && step
       ? [
           quiz.enteredLevel &&
             `Level ${PROGRESSION_LEVELS.indexOf(quiz.enteredLevel) + 1} of ${PROGRESSION_LEVELS.length}: ${LEVEL_LABELS[quiz.enteredLevel]}`,
-          quiz.introduced === null
-            ? null
-            : `New: ${introductionAt(level, quiz.introduced)?.text ?? ""}`,
+          introduction
+            ? level === "borrowed"
+              ? introduction.text
+              : `New: ${introduction.text}`
+            : null,
           quiz.reached === null
             ? null
             : quiz.reached === "complete"
@@ -473,8 +498,10 @@ export function ProgressionQuiz() {
   // With a result, a new chord is only named: its introduction comes next.
   const resultNews =
     level && quiz.introduced !== null
-      ? (STEP_CHORDS[level][quiz.introduced - 1] ?? []).map(
-          (numeral) => `New: ${numeralLabel(numeral)}`,
+      ? (STEP_CHORDS[level][quiz.introduced - 1] ?? []).map((numeral) =>
+          level === "borrowed" && numeral === "vi"
+            ? "vi returns"
+            : `New: ${numeralLabel(numeral)}`,
         )
       : news;
 
@@ -482,6 +509,7 @@ export function ProgressionQuiz() {
     <section
       aria-labelledby="progressions-heading"
       className="quiz-page progression-page"
+      data-level={level}
     >
       <ExerciseHeading exercise="progressions" mode={LEVEL_LABELS[mode]}>
         Chord progressions
@@ -511,98 +539,114 @@ export function ProgressionQuiz() {
           disabled={busy}
           hint={
             quiz.progressive
-              ? `Starts in major keys with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${PROGRESSION_WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each new chord needs ${NEWEST_ANSWERS} right in each. Levels: Major, then Minor.`
+              ? `Starts in major keys with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${PROGRESSION_WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each target needs ${NEWEST_ANSWERS} right per drill. Choosing it wrongly takes one off its count. After Major and Minor, Borrowed chords in major trains ♭VII, then IV and iv, then vi and ♭VI.`
               : undefined
           }
         />
 
-        <Segmented
-          legend="Key"
-          name="progression-mode"
-          options={MODE_OPTIONS}
-          value={mode}
-          onChange={(value) => update(changeMode(quiz, value))}
-          disabled={busy}
-        />
-
-        <fieldset className="segmented" disabled={busy}>
-          <legend>Chords</legend>
-          <div className="interval-chips" role="group" aria-label="Practise">
-            {MODE_NUMERALS[mode].map((numeral) => {
-              const checked = chosen.includes(numeral);
-              return (
-                <label key={numeral} className="chip">
-                  <input
-                    type="checkbox"
-                    aria-label={numeralName(numeral)}
-                    checked={checked}
-                    disabled={!canToggle(settings, numeral)}
-                    onChange={() => update(toggleNumeral(quiz, numeral))}
-                  />
-                  {numeralLabel(numeral)}
-                </label>
-              );
-            })}
-          </div>
+        {level === "borrowed" ? (
           <p className="segmented-hint">
-            {mode === "major"
-              ? "Upper case is a major chord, lower case minor, ° diminished. I always starts the progression."
-              : "Upper case is a major chord, lower case minor; ♭ means the chord's root is a semitone below the major scale's. i always starts the progression."}
+            I is home. A flat lowers the root by a semitone. After a mistake,
+            Compare plays your answer and then the progression. Switch to Free
+            to choose your own chords.
           </p>
-        </fieldset>
+        ) : (
+          <>
+            <Segmented
+              legend="Key"
+              name="progression-mode"
+              options={MODE_OPTIONS}
+              value={mode}
+              onChange={(value) => update(changeMode(quiz, value))}
+              disabled={busy}
+            />
 
-        <fieldset className="segmented" disabled={busy}>
-          <legend>Length</legend>
-          <div className="segments">
-            {LENGTHS.map((length) => (
-              <label key={length}>
-                <input
-                  type="radio"
-                  name="progression-length"
-                  value={length}
-                  checked={settings.length === length}
-                  disabled={!canUseLength(settings, length)}
-                  onChange={() =>
-                    update(changeProgressionSettings(quiz, { length }))
-                  }
-                />
-                {length} chords
-              </label>
-            ))}
-          </div>
-          {someBlocked && (
-            <p className="segmented-hint">
-              Greyed out: with those chords, a progression that long would have
-              a chord you could name without listening.
-            </p>
-          )}
-        </fieldset>
-
-        <div className="settings-row">
-          <fieldset className="key-picker" disabled={busy}>
-            <legend>Change automatically</legend>
-            <label>
-              Key changes
-              <select
-                value={String(settings.keyRotation)}
-                onChange={(event) => {
-                  const chosen = parseRotation(event.target.value);
-                  if (chosen !== undefined) {
-                    update(
-                      changeProgressionSettings(quiz, { keyRotation: chosen }),
-                    );
-                  }
-                }}
+            <fieldset className="segmented" disabled={busy}>
+              <legend>Chords</legend>
+              <div
+                className="interval-chips"
+                role="group"
+                aria-label="Practise"
               >
-                {ROTATIONS.map((r) => (
-                  <option key={r} value={String(r)}>
-                    {ROTATION_LABELS[String(r)]}
-                  </option>
+                {MODE_NUMERALS[mode].map((numeral) => {
+                  const checked = chosen.includes(numeral);
+                  return (
+                    <label key={numeral} className="chip">
+                      <input
+                        type="checkbox"
+                        aria-label={numeralName(numeral)}
+                        checked={checked}
+                        disabled={!canToggle(settings, numeral)}
+                        onChange={() => update(toggleNumeral(quiz, numeral))}
+                      />
+                      {numeralLabel(numeral)}
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="segmented-hint">
+                {mode === "major"
+                  ? "Upper case is a major chord, lower case minor, ° diminished. I always starts the progression."
+                  : "Upper case is a major chord, lower case minor; ♭ means the chord's root is a semitone below the major scale's. i always starts the progression."}
+              </p>
+            </fieldset>
+
+            <fieldset className="segmented" disabled={busy}>
+              <legend>Length</legend>
+              <div className="segments">
+                {LENGTHS.map((length) => (
+                  <label key={length}>
+                    <input
+                      type="radio"
+                      name="progression-length"
+                      value={length}
+                      checked={settings.length === length}
+                      disabled={!canUseLength(settings, length)}
+                      onChange={() =>
+                        update(changeProgressionSettings(quiz, { length }))
+                      }
+                    />
+                    {length} chords
+                  </label>
                 ))}
-              </select>
-            </label>
-          </fieldset>
-        </div>
+              </div>
+              {someBlocked && (
+                <p className="segmented-hint">
+                  Greyed out: with those chords, a progression that long would
+                  have a chord you could name without listening.
+                </p>
+              )}
+            </fieldset>
+
+            <div className="settings-row">
+              <fieldset className="key-picker" disabled={busy}>
+                <legend>Change automatically</legend>
+                <label>
+                  Key changes
+                  <select
+                    value={String(settings.keyRotation)}
+                    onChange={(event) => {
+                      const chosen = parseRotation(event.target.value);
+                      if (chosen !== undefined) {
+                        update(
+                          changeProgressionSettings(quiz, {
+                            keyRotation: chosen,
+                          }),
+                        );
+                      }
+                    }}
+                  >
+                    {ROTATIONS.map((r) => (
+                      <option key={r} value={String(r)}>
+                        {ROTATION_LABELS[String(r)]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </fieldset>
+            </div>
+          </>
+        )}
       </details>
 
       <Course
@@ -828,6 +872,11 @@ export function ProgressionQuiz() {
             name here. */}
         <span className={soundAnswer ? "visually-hidden" : undefined}>
           {playingText}
+          {playingNumeral && (
+            <span className="visually-hidden">
+              , {NUMERAL_INFO[playingNumeral].spoken}
+            </span>
+          )}
         </span>
       </p>
 
@@ -859,8 +908,10 @@ export function ProgressionQuiz() {
       <div className={twoRows ? undefined : "hint-slot"}>
         {!lastResult && !answeredOne && (
           <p className="hint">
-            Use the first chord as home. Listen to the bass: it's the chord's
-            root.
+            Use the first chord as home.{" "}
+            {level === "borrowed"
+              ? "Listen for the root in the bass and for major or minor above it."
+              : "Listen to the bass: it's the chord's root."}
             {entered.some(Boolean) &&
               " Tap ⌫ (or press Backspace) to remove the last chord."}
           </p>
@@ -871,7 +922,9 @@ export function ProgressionQuiz() {
           <p className="visually-hidden">
             {allRight
               ? "Tap a chord above to hear it again, or a numeral below to hear that chord."
-              : "Replay plays the progression, Your answer what you named. Tap any chord above, or a numeral below, to hear it."}
+              : level === "borrowed"
+                ? "Compare plays your answer, then the progression. Replay plays the progression alone."
+                : "Replay plays the progression, Your answer what you named. Tap any chord above, or a numeral below, to hear it."}
           </p>
         )}
       </div>
@@ -891,15 +944,16 @@ export function ProgressionQuiz() {
           heard={canAnswer}
           onPlay={playQuestion}
           onCompare={twoRows ? hearAnswer : undefined}
-          compareLabel="Your answer"
+          compareLabel={level === "borrowed" ? "Compare" : "Your answer"}
           onNext={lastResult ? next : undefined}
         />
       </ActionBar>
 
       <h3>Your stats</h3>
       <p data-testid="totals">
-        {total.answered} chords named in {mode} keys, {total.correct} right (
-        {accuracy(total.correct, total.answered)}%)
+        {total.answered} chords named in{" "}
+        {level === "borrowed" ? LEVEL_LABELS.borrowed : `${mode} keys`},{" "}
+        {total.correct} right ({accuracy(total.correct, total.answered)}%)
       </p>
       {total.answered > 0 && !confirmingReset && (
         <button
@@ -940,10 +994,10 @@ export function ProgressionQuiz() {
             </tr>
           </thead>
           <tbody>
-            {MODE_NUMERALS[mode].map((numeral) => (
+            {LEVEL_NUMERALS[group].map((numeral) => (
               <tr key={numeral}>
                 <th scope="row">{numeralLabel(numeral)}</th>
-                <td>{tallyText(tallyOf(tally, mode, numeral))}</td>
+                <td>{tallyText(tallyOf(tally, group, numeral))}</td>
               </tr>
             ))}
           </tbody>

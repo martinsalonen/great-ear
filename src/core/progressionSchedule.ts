@@ -80,6 +80,7 @@ export interface Playback {
     numeral: Numeral;
     slot: number | null;
     label: string | null;
+    row?: "mine" | "asked";
   }[];
 }
 
@@ -163,6 +164,7 @@ interface Part {
   slots?: readonly (number | null)[];
   /** What to show as the phrase starts. */
   label?: string;
+  row?: "mine" | "asked";
 }
 
 /** Phrases one after another, a pause between them, at a speed. */
@@ -184,6 +186,7 @@ function phrases(parts: readonly Part[], speed: Speed = "fast"): Playback {
         start,
         numeral: chord.numeral,
         slot: part.slots?.[index] ?? null,
+        ...(part.row && { row: part.row }),
         label: index === 0 ? (part.label ?? null) : null,
       });
     });
@@ -202,16 +205,15 @@ export function questionPlayback(
   label?: string,
   speed?: Speed,
 ): Playback {
-  return phrases(
-    [
-      {
-        chords: questionVoicing(question),
-        slots: question.chords.map((_, index) => index),
-        ...(label !== undefined && { label }),
-      },
-    ],
-    speed,
-  );
+  return phrases([questionPart(question, label)], speed);
+}
+
+function questionPart(question: ProgressionQuestion, label?: string): Part {
+  return {
+    chords: questionVoicing(question),
+    slots: question.chords.map((_, index) => index),
+    label,
+  };
 }
 
 /**
@@ -248,18 +250,35 @@ export function answerPlayback(
   chosen: readonly Numeral[],
   speed?: Speed,
 ): Playback {
-  const mine = voiced(
+  return phrases([answerPart(question, chosen)], speed);
+}
+
+function answerPart(
+  question: ProgressionQuestion,
+  chosen: readonly Numeral[],
+): Part {
+  const chords = voiced(
     keyOf(question),
     [question.chords[0] ?? HOME[question.mode], ...chosen],
     question.voicing,
   );
+  return {
+    chords,
+    slots: chords.map((_, index) => index),
+    label: "Your answer",
+  };
+}
+
+/** Both phrases start from the same voicing, on a single audio clock. */
+export function comparePlayback(
+  question: ProgressionQuestion,
+  chosen: readonly Numeral[],
+  speed: Speed,
+): Playback {
   return phrases(
     [
-      {
-        chords: mine,
-        slots: mine.map((_, index) => index),
-        label: "Your answer",
-      },
+      { ...answerPart(question, chosen), row: "mine" },
+      { ...questionPart(question, "The progression"), row: "asked" },
     ],
     speed,
   );

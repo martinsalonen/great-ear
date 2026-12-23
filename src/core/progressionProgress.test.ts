@@ -27,10 +27,12 @@ import { canFollow, type Numeral } from "./progressions";
 const right = (asked: Numeral): ChordAnswer => ({ asked, chosen: asked });
 
 describe("the course's levels and steps", () => {
-  it("has Major, then Minor", () => {
-    expect(PROGRESSION_LEVELS).toEqual(["major", "minor"]);
+  it("has Major, Minor, then Borrowed", () => {
+    expect(PROGRESSION_LEVELS).toEqual(["major", "minor", "borrowed"]);
     expect(nextProgressionLevel("major")).toBe("minor");
-    expect(nextProgressionLevel("minor")).toBeNull();
+    expect(nextProgressionLevel("minor")).toBe("borrowed");
+    expect(nextProgressionLevel("borrowed")).toBeNull();
+    expect(previousProgressionLevel("borrowed")).toBe("minor");
     expect(previousProgressionLevel("minor")).toBe("major");
   });
 
@@ -119,7 +121,12 @@ describe("the course's levels and steps", () => {
           const added = chordsAt(level, step).filter(
             (n) => !chordsAt(level, step - 1).includes(n),
           );
-          for (const numeral of added) expect(last).toContain(numeral);
+          for (const numeral of added) {
+            // Returning vi is the reference in the first phrase.
+            if (level === "borrowed" && numeral === "vi") {
+              expect(intro?.phrases[0]).toContain("vi");
+            } else expect(last).toContain(numeral);
+          }
         }
       }
       expect(
@@ -259,7 +266,7 @@ describe("moving on", () => {
         points: TO_MOVE_ON - 1,
         newest: Object.fromEntries(newestAt(level, last).map((n) => [n, 5])),
       };
-      const home: Numeral = level === "major" ? "I" : "i";
+      const home: Numeral = level === "minor" ? "i" : "I";
       const result = recordProgressionAnswers(level, ready, [right(home)]);
       expect(result.completed).toBe(true);
       expect(result.added).toBeNull();
@@ -272,5 +279,85 @@ describe("moving on", () => {
       expect(again.progress.step).toBe(finalProgressionStep(level));
       expect(again.completed).toBe(false);
     }
+  });
+});
+
+describe("Borrowed chords in major", () => {
+  it("keeps earlier choices and returns home in both examples", () => {
+    expect(chordsAt("borrowed", 1)).toEqual(["I", "IV", "V", "VII"]);
+    expect(chordsAt("borrowed", 2)).toEqual(["I", "IV", "iv", "V", "VII"]);
+    expect(chordsAt("borrowed", 3)).toEqual([
+      "I",
+      "IV",
+      "iv",
+      "V",
+      "vi",
+      "VI",
+      "VII",
+    ]);
+    expect(introductionAt("borrowed", 1)?.phrases).toEqual([
+      ["I", "V", "IV", "I"],
+      ["I", "VII", "IV", "I"],
+    ]);
+    expect(introductionAt("borrowed", 2)?.phrases).toEqual([
+      ["I", "IV", "I"],
+      ["I", "iv", "I"],
+    ]);
+    expect(introductionAt("borrowed", 3)?.phrases).toEqual([
+      ["I", "vi", "I"],
+      ["I", "VI", "I"],
+    ]);
+    expect(introductionAt("borrowed", 3)?.text).toContain(
+      "vi returns. New: ♭VI",
+    );
+  });
+
+  it("requires 24 points and all five net recognitions for every drill", () => {
+    const targets: Numeral[][] = [["VII"], ["IV", "iv"], ["vi", "VI"]];
+    targets.forEach((pair, i) => {
+      const step = i + 1;
+      expect(newestAt("borrowed", step)).toEqual(pair);
+      for (let drill = 0; drill < drillsAt("borrowed", step); drill++) {
+        const ready = {
+          ...goToProgressionStep("borrowed", step, drill),
+          points: 24,
+          newest: Object.fromEntries(pair.map((n) => [n, 5])),
+        };
+        expect(readyToMoveOn("borrowed", ready)).toBe(true);
+        expect(readyToMoveOn("borrowed", { ...ready, points: 23 })).toBe(false);
+        for (const target of pair) {
+          const other = pair.find((n) => n !== target) ?? "V";
+          const miss = { asked: other, chosen: target };
+          const { progress } = recordProgressionAnswers("borrowed", ready, [
+            miss,
+            right("I"),
+            right("V"),
+          ]);
+          expect(progress.points).toBe(24);
+          expect(progress.newest[target]).toBe(4);
+          expect(readyToMoveOn("borrowed", progress)).toBe(false);
+          if (pair.length < 2) continue;
+          // Always call the pair "target", even when it was "other".
+          // Get everything else right so that points alone would suffice.
+          let guessing = goToProgressionStep("borrowed", step, drill);
+          for (let round = 0; round < 24; round++) {
+            for (const answers of [
+              [right(target), miss],
+              [right("I"), right("V")],
+            ]) {
+              guessing = recordProgressionAnswers(
+                "borrowed",
+                guessing,
+                answers,
+              ).progress;
+            }
+          }
+          expect(guessing.points).toBe(24);
+          expect(guessing.newest[target]).toBe(0);
+          expect(guessing.drill).toBe(drill);
+          expect(guessing.step).toBe(step);
+        }
+      }
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { midiOf } from "./degrees";
+import { VOICINGS, midiOf } from "./degrees";
 import { TONICS } from "./intervals";
-import { chordsAt } from "./progressionProgress";
+import { chordsAt, introductionAt } from "./progressionProgress";
 import {
   BASS_VELOCITY,
   CHORD_SPACING,
@@ -12,6 +12,7 @@ import {
   SPEEDS,
   SPEED_SPACING,
   answerPlayback,
+  comparePlayback,
   endOf,
   numeralPlayback,
   phrasesPlayback,
@@ -24,6 +25,9 @@ import {
   MODES,
   MODE_NUMERALS,
   progressionQuestion,
+  chordName,
+  keyLabel,
+  triadNotes,
   type ProgressionQuestion,
 } from "./progressions";
 
@@ -319,6 +323,111 @@ describe("introducing a chord", () => {
       for (let step = 1; step <= 5; step++) {
         expect(chordsAt(mode, step).length).toBeGreaterThan(2);
       }
+    }
+  });
+});
+
+describe("borrowed chords against a major tonic", () => {
+  it("spells and plays iv, ♭VI and ♭VII in root position in every key", () => {
+    const names = {
+      C: ["Fm", "A♭", "B♭"],
+      Db: ["G♭m", "B𝄫", "C♭"],
+      D: ["Gm", "B♭", "C"],
+      Eb: ["A♭m", "C♭", "D♭"],
+      E: ["Am", "C", "D"],
+      F: ["B♭m", "D♭", "E♭"],
+      "F#": ["Bm", "D", "E"],
+      G: ["Cm", "E♭", "F"],
+      Ab: ["D♭m", "F♭", "G♭"],
+      A: ["Dm", "F", "G"],
+      Bb: ["E♭m", "G♭", "A♭"],
+      B: ["Em", "G", "A"],
+    };
+    const borrowed = ["iv", "VI", "VII"] as const;
+    for (const tonic of TONICS) {
+      const { mode } = progressionQuestion(
+        "borrowed",
+        tonic,
+        chordsAt("borrowed", 3),
+        5,
+        seeded(),
+      );
+      expect(keyLabel(mode, tonic)).toBe(
+        tonic.replace("b", "♭").replace("#", "♯") + " major",
+      );
+      expect(borrowed.map((n) => chordName(mode, tonic, n))).toEqual(
+        names[tonic],
+      );
+      for (const voicing of VOICINGS) {
+        const q = {
+          mode,
+          tonic,
+          chords: ["I", ...borrowed, "I"] as const,
+          voicing,
+        };
+        const { events } = questionPlayback(q);
+        q.chords.forEach((n, i) => {
+          const notes = events.slice(i * 4, i * 4 + 4);
+          const pitches = notes.map((e) => e.note.replace(/\d/gu, ""));
+          const triad = triadNotes(mode, tonic, n);
+          expect(pitches[0]).toBe(triad[0]);
+          expect(pitches.slice(1).sort()).toEqual(triad.sort());
+          expect(notes.map((e) => e.midi)).toEqual(
+            notes.map((e) => e.midi).sort((a, b) => a - b),
+          );
+          expect(notes.every((e) => e.midi >= 36 && e.midi <= 84)).toBe(true);
+        });
+      }
+    }
+    expect(triadNotes("major", "Db", "iv")).toEqual(["Gb", "Bbb", "Db"]);
+    expect(triadNotes("major", "Db", "VI")).toEqual(["Bbb", "Db", "Fb"]);
+  });
+
+  it("keeps the same bass and lowers only the third from IV to iv", () => {
+    const intro = introductionAt("borrowed", 2)!;
+    for (const voicing of VOICINGS) {
+      const { events } = phrasesPlayback(
+        { ...C, voicing },
+        intro.phrases,
+        "slow",
+      );
+      const notes = events.map((e) => e.note);
+      const major = notes.slice(0, 12);
+      expect(major.slice(4, 8)).toContain("F3");
+      expect(major.slice(4, 8).some((n) => n.startsWith("A"))).toBe(true);
+      expect(notes.slice(12)).toEqual(major.map((n) => n.replace(/^A/, "Ab")));
+    }
+  });
+
+  it("compares the learner's phrase then the exact replay at the original speed", () => {
+    const q: ProgressionQuestion = {
+      mode: "major",
+      tonic: "Db",
+      voicing: 2,
+      chords: ["I", "iv", "VII", "I"],
+    };
+    const chosen = ["IV", "VII", "I"] as const;
+    for (const speed of SPEEDS) {
+      const mine = answerPlayback(q, chosen, speed);
+      const asked = questionPlayback(q, "The progression", speed);
+      const both = comparePlayback(q, chosen, speed);
+      const start = endOf(mine) + PHRASE_GAP;
+      expect(both.events).toEqual([
+        ...mine.events,
+        ...asked.events.map((e) => ({ ...e, time: start + e.time })),
+      ]);
+      expect(both.chords).toEqual([
+        ...mine.chords.map((c) => ({ ...c, row: "mine" })),
+        ...asked.chords.map((c) => ({
+          ...c,
+          start: start + c.start,
+          row: "asked",
+        })),
+      ]);
+      expect(both.chords.filter((c) => c.label).map((c) => c.label)).toEqual([
+        "Your answer",
+        "The progression",
+      ]);
     }
   });
 });

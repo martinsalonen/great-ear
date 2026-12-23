@@ -24,13 +24,16 @@ import {
 import {
   HOME,
   LENGTHS,
+  LEVEL_NUMERALS,
   MODES,
   MODE_NUMERALS,
   canMake,
+  modeOf,
   progressionQuestion,
   type Length,
   type Mode,
   type Numeral,
+  type ProgressionLevel,
   type ProgressionQuestion,
 } from "./progressions";
 import type { Speed } from "./progressionSchedule";
@@ -96,21 +99,20 @@ export interface ProgressionTally {
 }
 
 /**
- * Answers per chord, apart for major and minor (#167): ♭VI in minor and
- * vi in major are different skills.
+ * Count answers separately for each level, including the borrowed triads.
  */
 export type ProgressionTallies = Record<
-  Mode,
+  ProgressionLevel,
   Partial<Record<Numeral, ProgressionTally>>
 >;
 
-/** A chord's answers in a mode. */
+/** A chord's answers in a level. */
 export function tallyOf(
   tally: ProgressionTallies,
-  mode: Mode,
+  level: ProgressionLevel,
   numeral: Numeral,
 ): ProgressionTally {
-  return tally[mode][numeral] ?? { answered: 0, correct: 0 };
+  return tally[level][numeral] ?? { answered: 0, correct: 0 };
 }
 
 /** A question's answer: a chord per slot after the given home chord. */
@@ -124,10 +126,11 @@ export interface ProgressionResult {
   speed: Speed;
 }
 
-/** Each chord's last answers per mode (weighting.ts). */
-export type ProgressionHistory = History<Mode, Numeral>;
+/** Each chord's last answers per level (weighting.ts). */
+export type ProgressionHistory = History<ProgressionLevel, Numeral>;
 
 export interface ProgressionQuizState {
+  /** Active drill or Free settings. Only freeSettings is persisted. */
   settings: ProgressionSettings;
   question: ProgressionQuestion;
   /** Questions in this key so far, the current one included. */
@@ -145,7 +148,9 @@ export interface ProgressionQuizState {
   named: readonly number[];
   lastResult: ProgressionResult | null;
   tally: ProgressionTallies;
-  /** Progressive practice: the mode is a level of the course. */
+  /** Keep the course position and Free practice choices across switches. */
+  level: ProgressionLevel;
+  freeSettings: ProgressionSettings;
   progressive: boolean;
   progress: ProgressionProgress;
   /** The step whose introduction plays at Next (or at the first Play). */
@@ -153,23 +158,27 @@ export interface ProgressionQuizState {
   /** The drill reached (from 1), or "complete", until the next answer. */
   reached: number | "complete" | null;
   /** The level the course moves on to at Next, once one is complete. */
-  courseNext: Mode | null;
+  courseNext: ProgressionLevel | null;
   /** The level just entered, until the next answer. */
-  enteredLevel: Mode | null;
+  enteredLevel: ProgressionLevel | null;
   history: ProgressionHistory;
 }
 
 export function emptyProgressionTallies(): ProgressionTallies {
-  return { major: {}, minor: {} };
+  return { major: {}, minor: {}, borrowed: {} };
 }
 
 export interface ProgressionCourse {
+  level: ProgressionLevel;
+  advance: boolean;
   progressive: boolean;
   progress: ProgressionProgress;
   history: ProgressionHistory;
 }
 
 const NO_COURSE: ProgressionCourse = {
+  level: "major",
+  advance: false,
   progressive: false,
   progress: {},
   history: {},
@@ -178,8 +187,8 @@ const NO_COURSE: ProgressionCourse = {
 /** The level being practised, in progressive practice; else null. */
 export function currentProgressionLevel(
   state: ProgressionQuizState,
-): Mode | null {
-  return state.progressive ? state.settings.mode : null;
+): ProgressionLevel | null {
+  return state.progressive ? state.level : null;
 }
 
 export function currentProgressionStep(
@@ -195,13 +204,13 @@ export function currentProgressionStep(
  * chord more often still.
  */
 function weights(state: ProgressionQuizState): (numeral: Numeral) => number {
-  const { mode } = state.settings;
+  const level = currentProgressionLevel(state) ?? state.settings.mode;
   const step = currentProgressionStep(state);
-  const newest = step ? newestAt(mode, step.step) : [];
+  const newest = step ? newestAt(level, step.step) : [];
   const boosted = newest.length === 1 ? newest[0] : undefined;
   const boost = newestBoost(chosenOf(state.settings).length);
   return (numeral) =>
-    weightOf(state.history, mode, numeral) * (numeral === boosted ? boost : 1);
+    weightOf(state.history, level, numeral) * (numeral === boosted ? boost : 1);
 }
 
 function ask(
@@ -211,7 +220,7 @@ function ask(
 ): ProgressionQuestion {
   const { mode, length } = state.settings;
   return progressionQuestion(
-    mode,
+    currentProgressionLevel(state) ?? mode,
     tonic,
     chosenOf(state.settings),
     length,
@@ -227,8 +236,15 @@ export function startProgressionQuiz(
   tally: ProgressionTallies = emptyProgressionTallies(),
   course: ProgressionCourse = NO_COURSE,
 ): ProgressionQuizState {
+  // An earned move survives a Free detour. The step arrows can also put
+  // someone on a completed level deliberately, to stay and review it.
+  const { level, progress } = course;
+  const done =
+    levelProgress(progress, level).step >= finalProgressionStep(level);
   const blank: ProgressionQuizState = {
     settings,
+    freeSettings: settings,
+    level,
     question: progressionQuestion(
       settings.mode,
       otherTonic(undefined, random),
@@ -242,24 +258,16 @@ export function startProgressionQuiz(
     lastResult: null,
     tally,
     progressive: false,
-    progress: course.progress,
+    progress,
     introduced: null,
     reached: null,
-    courseNext: null,
+    courseNext: course.advance && done ? nextProgressionLevel(level) : null,
     enteredLevel: null,
     history: course.history,
   };
-  if (!course.progressive) return blank;
-  const started = setProgressionProgressive(blank, true, random);
-  // A level completed before a reload moves on at the next Next, as it
-  // would have without one (#162's review).
-  const level = currentProgressionLevel(started);
-  if (!level) return started;
-  const done =
-    levelProgress(started.progress, level).step >= finalProgressionStep(level);
-  return done
-    ? { ...started, courseNext: nextProgressionLevel(level) }
-    : started;
+  return course.progressive
+    ? setProgressionProgressive(blank, true, random)
+    : blank;
 }
 
 /** A first visit: the course, with Major's step 1 introduced first. */
@@ -272,7 +280,7 @@ export function startProgressionCourse(
     emptyProgressionTallies(),
     { ...NO_COURSE, progressive: true },
   );
-  return { ...state, introduced: 1 };
+  return { ...state, freeSettings: state.settings, introduced: 1 };
 }
 
 /** How many chords are answered: all but the given home chord. */
@@ -347,10 +355,11 @@ function answerProgression(
   state: ProgressionQuizState,
   chosen: readonly Numeral[],
 ): ProgressionQuizState {
-  const { mode } = state.question;
+  const level = currentProgressionLevel(state);
+  const group = level ?? state.question.mode;
   const asked = state.question.chords.slice(1);
   const correct = asked.map((numeral, index) => chosen[index] === numeral);
-  const tallies = { ...state.tally[mode] };
+  const tallies = { ...state.tally[group] };
   let history = state.history;
   asked.forEach((numeral, index) => {
     const picked = chosen[index] ?? numeral;
@@ -359,20 +368,19 @@ function answerProgression(
       answered: now.answered + 1,
       correct: now.correct + (correct[index] ? 1 : 0),
     };
-    history = recordInHistory(history, mode, numeral, picked);
+    history = recordInHistory(history, group, numeral, picked);
   });
   const answered: ProgressionQuizState = {
     ...state,
     entered: [],
     named: [],
     lastResult: { chosen, correct, speed: speedOf(state) },
-    tally: { ...state.tally, [mode]: tallies },
+    tally: { ...state.tally, [group]: tallies },
     history,
     introduced: null,
     reached: null,
     enteredLevel: null,
   };
-  const level = currentProgressionLevel(state);
   if (!level) return answered;
   const result = recordProgressionAnswers(
     level,
@@ -401,7 +409,10 @@ export function nextProgressionQuestion(
   state: ProgressionQuizState,
   random: () => number = Math.random,
 ): ProgressionQuizState {
-  const from = state.courseNext ? moveOn(state, state.courseNext) : state;
+  const from =
+    state.progressive && state.courseNext
+      ? moveOn(state, state.courseNext)
+      : state;
   const { settings, question, inKey } = from;
   const { keyRotation } = settings;
   const changeKey =
@@ -417,53 +428,35 @@ export function nextProgressionQuestion(
   return { ...next, question: ask(next, tonic, random) };
 }
 
-/**
- * In progressive practice, sets the chords, length and key changes to the
- * current drill's. An unanswered question that no longer fits is replaced
- * in the same key.
- */
-function followCourse(
-  state: ProgressionQuizState,
-  random: () => number = Math.random,
-): ProgressionQuizState {
-  const level = currentProgressionLevel(state);
-  if (!level) return state;
+/** Apply the drill without overwriting the learner's Free choices. */
+function followCourse(state: ProgressionQuizState): ProgressionQuizState {
+  const { level } = state;
   const at = levelProgress(state.progress, level);
   const rules = progressionDrillRules(level, at);
+  const mode = modeOf(level);
   const settings: ProgressionSettings = {
-    ...state.settings,
-    chords: { ...state.settings.chords, [level]: chordsAt(level, at.step) },
+    mode,
+    chords: { ...state.freeSettings.chords, [mode]: chordsAt(level, at.step) },
     length: rules.length,
     keyRotation: rules.keyRotation,
   };
-  const followed = { ...state, settings };
-  const { question } = state;
-  const chosen = chosenOf(settings);
-  const fits =
-    question.mode === level &&
-    question.chords.length === settings.length &&
-    question.chords.every((n) => chosen.includes(n));
-  if (state.lastResult || fits) return followed;
-  return {
-    ...followed,
-    entered: [],
-    named: [],
-    question: ask(followed, question.tonic, random),
-  };
+  return { ...state, settings };
 }
 
 /** Moves the course on to a level, where you'd left it. */
 function moveOn(
   state: ProgressionQuizState,
-  level: Mode,
+  level: ProgressionLevel,
 ): ProgressionQuizState {
   const at = levelProgress(state.progress, level);
+  const done = at.step >= finalProgressionStep(level);
   return followCourse({
     ...state,
-    settings: { ...state.settings, mode: level },
-    courseNext: null,
+    level,
+    // Continue one level per Next. Manual stepping clears this for review.
+    courseNext: done ? nextProgressionLevel(level) : null,
     enteredLevel: level,
-    introduced: at.step < finalProgressionStep(level) ? at.step : null,
+    introduced: done ? null : at.step,
   });
 }
 
@@ -479,10 +472,19 @@ export function setProgressionProgressive(
     progressive: on,
     introduced: null,
     reached: null,
-    courseNext: null,
     enteredLevel: null,
   };
-  return on ? followCourse(cleared, random) : cleared;
+  const changed = on
+    ? followCourse(cleared)
+    : { ...cleared, settings: state.freeSettings };
+  const { question, settings } = changed;
+  // Borrowed and Free use different moves even when both keys are major.
+  const fits =
+    state.level !== "borrowed" &&
+    question.mode === settings.mode &&
+    question.chords.length === settings.length &&
+    question.chords.every((n) => chosenOf(settings).includes(n));
+  return fits ? changed : restart(changed, random);
 }
 
 /**
@@ -515,20 +517,10 @@ export function stepProgressionBy(
       enteredLevel: null,
     });
   }
-  const cleared: ProgressionQuizState = {
-    ...moved,
-    lastResult: null,
-    reached: null,
-    courseNext: null,
-    introduced: null,
-  };
-  return {
-    ...cleared,
-    entered: [],
-    named: [],
-    question: ask(cleared, cleared.question.tonic, random),
-    inKey: 1,
-  };
+  return restart(
+    { ...moved, reached: null, courseNext: null, introduced: null },
+    random,
+  );
 }
 
 /** What changing a setting by hand clears: it leaves the course. */
@@ -540,7 +532,6 @@ function leftCourse(
         progressive: false,
         introduced: null,
         reached: null,
-        courseNext: null,
         enteredLevel: null,
       }
     : {};
@@ -616,6 +607,8 @@ export function changeProgressionSettings(
   change: Partial<ProgressionSettings>,
   random: () => number = Math.random,
 ): ProgressionQuizState {
+  // The borrowed palette is course-only. Free controls appear on leaving it.
+  if (currentProgressionLevel(state) === "borrowed") return state;
   const settings = { ...state.settings, ...change };
   if (!canMake(settings.mode, chosenOf(settings), settings.length)) {
     return state;
@@ -624,14 +617,23 @@ export function changeProgressionSettings(
     ...state,
     ...leftCourse(state),
     settings,
+    freeSettings: settings,
   };
   if (state.lastResult && settings.mode === state.settings.mode) return changed;
+  return restart(changed, random);
+}
+
+function restart(
+  changed: ProgressionQuizState,
+  random: () => number,
+): ProgressionQuizState {
   return {
     ...changed,
+    inKey: 1,
     entered: [],
     named: [],
     lastResult: null,
-    question: ask(changed, state.question.tonic, random),
+    question: ask(changed, changed.question.tonic, random),
   };
 }
 
@@ -665,15 +667,15 @@ export function resetProgressionTally(
   return { ...state, tally: emptyProgressionTallies(), history: {} };
 }
 
-/** All answers in a mode together. */
+/** All answers in a level together. */
 export function progressionTotals(
   tally: ProgressionTallies,
-  mode: Mode,
+  level: ProgressionLevel,
 ): ProgressionTally {
   let answered = 0;
   let correct = 0;
-  for (const numeral of MODE_NUMERALS[mode]) {
-    const entry = tallyOf(tally, mode, numeral);
+  for (const numeral of LEVEL_NUMERALS[level]) {
+    const entry = tallyOf(tally, level, numeral);
     answered += entry.answered;
     correct += entry.correct;
   }
@@ -685,11 +687,14 @@ export function progressionTotals(
 /**
  * What's saved in the browser, under its own key: the settings, stats,
  * course and recent answers. Not the question: a visit starts afresh.
- * Version 2 (#167) keeps chords, stats and progress per mode; version 1
+ * Version 3 separates the course level from Free practice settings.
+ * Version 2 kept chords, stats and progress per mode. Version 1
  * (#164, major only) is read as Major's.
  */
 export interface SavedProgressions {
-  version: 2;
+  version: 3;
+  advance: boolean;
+  level: ProgressionLevel;
   settings: ProgressionSettings;
   tally: ProgressionTallies;
   progressive: boolean;
@@ -701,8 +706,10 @@ export function toSavedProgressions(
   state: ProgressionQuizState,
 ): SavedProgressions {
   return {
-    version: 2,
-    settings: state.settings,
+    version: 3,
+    advance: state.courseNext !== null,
+    level: state.level,
+    settings: state.freeSettings,
     tally: state.tally,
     progressive: state.progressive,
     progress: state.progress,
@@ -726,7 +733,10 @@ function oneOf<T>(items: readonly T[], value: unknown, fallback: T): T {
   return items.find((item) => item === value) ?? fallback;
 }
 
-function savedLevel(level: Mode, data: unknown): ProgressionStepProgress {
+function savedLevel(
+  level: ProgressionLevel,
+  data: unknown,
+): ProgressionStepProgress {
   const final = finalProgressionStep(level);
   const step = Math.min(count(field(data, "step")) || 1, final);
   const at = goToProgressionStep(
@@ -758,11 +768,11 @@ function savedChords(mode: Mode, data: unknown): readonly Numeral[] {
 }
 
 function savedTallies(
-  mode: Mode,
+  level: ProgressionLevel,
   data: unknown,
 ): Partial<Record<Numeral, ProgressionTally>> {
   const kept: Partial<Record<Numeral, ProgressionTally>> = {};
-  for (const numeral of MODE_NUMERALS[mode]) {
+  for (const numeral of LEVEL_NUMERALS[level]) {
     const entry = field(data, numeral);
     const answered = count(field(entry, "answered"));
     if (!answered) continue;
@@ -775,11 +785,11 @@ function savedTallies(
 }
 
 function savedAnswers(
-  mode: Mode,
+  level: ProgressionLevel,
   data: unknown,
 ): Partial<Record<Numeral, readonly Numeral[]>> {
   const kept: Partial<Record<Numeral, readonly Numeral[]>> = {};
-  const known = MODE_NUMERALS[mode];
+  const known = LEVEL_NUMERALS[level];
   for (const numeral of known) {
     const picks = field(data, numeral);
     if (!Array.isArray(picks)) continue;
@@ -799,10 +809,10 @@ export function fromSavedProgressions(
   random: () => number = Math.random,
 ): ProgressionQuizState | null {
   const version = field(data, "version");
-  if (version !== 1 && version !== 2) return null;
+  if (version !== 1 && version !== 2 && version !== 3) return null;
   const old = version === 1;
-  /** A version-2 part per mode, or a version-1 one as major's. */
-  const part = (value: unknown, mode: Mode): unknown =>
+  /** Version 1 had no levels. Its single record belongs to Major. */
+  const part = (value: unknown, mode: ProgressionLevel): unknown =>
     old ? (mode === "major" ? value : undefined) : field(value, mode);
   const saved = field(data, "settings");
   const d = DEFAULT_PROGRESSION_SETTINGS;
@@ -825,25 +835,29 @@ export function fromSavedProgressions(
     length,
     keyRotation: oneOf(ROTATIONS, field(saved, "keyRotation"), d.keyRotation),
   };
-  const tally: ProgressionTallies = {
-    major: savedTallies("major", part(field(data, "tally"), "major")),
-    minor: savedTallies("minor", part(field(data, "tally"), "minor")),
-  };
+  const tally = emptyProgressionTallies();
   let progress: ProgressionProgress = {};
-  for (const level of PROGRESSION_LEVELS) {
+  const history: ProgressionHistory = {};
+  for (const level of version === 3 ? PROGRESSION_LEVELS : MODES) {
+    tally[level] = savedTallies(level, part(field(data, "tally"), level));
     const entry = part(field(data, "progress"), level);
     if (typeof entry === "object" && entry !== null) {
       progress = withLevelProgress(progress, level, savedLevel(level, entry));
     }
-  }
-  const history: ProgressionHistory = {};
-  for (const mode of MODES) {
     // Version 1 kept major's history under "major" already.
-    const answers = savedAnswers(mode, field(field(data, "history"), mode));
-    if (Object.keys(answers).length) history[mode] = answers;
+    const answers = savedAnswers(level, field(field(data, "history"), level));
+    if (Object.keys(answers).length) history[level] = answers;
   }
+  const progressive = field(data, "progressive") === true;
   return startProgressionQuiz(random, settings, tally, {
-    progressive: field(data, "progressive") === true,
+    // Only v3 records a deliberate stop for review. In Free the move waits
+    // until the learner resumes the course.
+    advance: version !== 3 || field(data, "advance") !== false,
+    level:
+      version === 3
+        ? oneOf(PROGRESSION_LEVELS, field(data, "level"), settings.mode)
+        : settings.mode,
+    progressive,
     progress,
     history,
   });

@@ -25,7 +25,13 @@ async function openAt(
   await page.evaluate(([key, save]) => localStorage.setItem(key, save), [
     `great-ear:${exercise}`,
     JSON.stringify({
-      version: exercise === "progressions" || exercise === "intervals" ? 2 : 1,
+      version:
+        "borrowed" in progress
+          ? 3
+          : exercise === "progressions" || exercise === "intervals"
+            ? 2
+            : 1,
+      level: "borrowed" in progress ? "borrowed" : undefined,
       settings: { ...settings, progressive: true },
       progressive: true,
       progress,
@@ -182,9 +188,16 @@ const places: [
   ],
   [
     "progressions",
-    "the end of the course",
+    "the end of Minor",
     { mode: "minor" },
     { minor: atChord(6) },
+    ["Next: level 3, Borrowed"],
+  ],
+  [
+    "progressions",
+    "the end of the course",
+    { mode: "major" },
+    { borrowed: atChord(4) },
     [],
   ],
 ];

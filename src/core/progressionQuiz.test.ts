@@ -16,6 +16,7 @@ import {
   changeProgressionSettings,
   chosenOf,
   currentSlot,
+  currentProgressionLevel,
   enterChord,
   fromSavedProgressions,
   nextProgressionQuestion,
@@ -435,7 +436,7 @@ describe("saving", () => {
     expect(restored?.progressive).toBe(false);
     expect(restored?.progress.major?.step).toBe(finalProgressionStep("major"));
     expect(restored?.history).toEqual({ major: { I: ["I", "V"] } });
-    expect(fromSavedProgressions({ version: 3 })).toBeNull();
+    expect(fromSavedProgressions({ version: 4 })).toBeNull();
     expect(fromSavedProgressions(undefined)).toBeNull();
   });
 
@@ -489,5 +490,208 @@ describe("saving", () => {
     expect(restored?.history).toEqual({ major: { vi: ["vi", "ii"] } });
     // The course sets its step's chords, as on the other pages.
     expect(restored?.settings.chords.major).toEqual(chordsAt("major", 3));
+  });
+});
+
+describe("the third level", () => {
+  const settings = {
+    mode: "minor",
+    chords: { major: ["I", "IV", "V", "vi"], minor: ["i", "VI", "VII"] },
+    length: 4,
+    keyRotation: 10,
+  } as const;
+  const major = goToProgressionStep("major", 6);
+  const minor = goToProgressionStep("minor", 6);
+  const old = {
+    version: 2,
+    progressive: true,
+    settings,
+    progress: { major, minor },
+    tally: {
+      major: { vi: { answered: 4, correct: 3 } },
+      minor: { VI: { answered: 8, correct: 5 } },
+    },
+    history: { major: { vi: ["vi", "IV"] }, minor: { VI: ["VI", "VII"] } },
+  };
+
+  it.each([
+    ["major", "minor", { version: 1, progressive: false, progress: major }],
+    ["minor", "borrowed", { ...old, progressive: false }],
+  ] as const)(
+    "resumes a legacy Free save from %s",
+    (level, nextLevel, save) => {
+      const random = seeded();
+      const free = fromSavedProgressions(save, random)!;
+      const practised = nextProgressionQuestion(answerRight(free), random);
+      expect(currentProgressionLevel(practised)).toBeNull();
+      expect(practised.level).toBe(level);
+      expect(practised.introduced).toBeNull();
+      const resumed = setProgressionProgressive(practised, true, random);
+      expect(currentProgressionLevel(resumed)).toBe(level);
+      const next = nextProgressionQuestion(answerRight(resumed), random);
+      expect(next.level).toBe(nextLevel);
+      expect(next.introduced).toBe(1);
+    },
+  );
+
+  it.each([false, true])(
+    "advances through completed Minor after Major (re-earned %s)",
+    (reEarn) => {
+      const random = seeded();
+      let state = fromSavedProgressions(
+        { ...old, settings: { ...settings, mode: "major" } },
+        random,
+      )!;
+      if (reEarn) {
+        state = stepProgressionBy(state, -1, random);
+        for (let i = 0; i < 100; i++) {
+          state = answerRight(state);
+          if (state.reached === "complete") break;
+          state = nextProgressionQuestion(state, random);
+        }
+        expect(state.reached).toBe("complete");
+      } else {
+        state = answerRight(state);
+      }
+      const review = nextProgressionQuestion(state, random);
+      expect(review.level).toBe("minor");
+      expect(review.progress.minor).toEqual(minor);
+      expect(review.introduced).toBeNull();
+      const next = nextProgressionQuestion(answerRight(review), random);
+      expect(next.level).toBe("borrowed");
+      expect(next.introduced).toBe(1);
+    },
+  );
+
+  it.each([false, true])(
+    "keeps Minor's pending move through Free (reload %s)",
+    (reload) => {
+      const random = seeded();
+      const done = fromSavedProgressions(old, random)!;
+      let free = setProgressionProgressive(done, false, random);
+      if (reload)
+        free = fromSavedProgressions(toSavedProgressions(free), random)!;
+      const practised = nextProgressionQuestion(answerRight(free), random);
+      expect(currentProgressionLevel(practised)).toBeNull();
+      expect(practised.settings).toEqual(settings);
+      const resumed = setProgressionProgressive(practised, true, random);
+      expect(resumed.level).toBe("minor");
+      expect(resumed.progress.minor).toEqual(minor);
+      const next = nextProgressionQuestion(answerRight(resumed), random);
+      expect(next.level).toBe("borrowed");
+      expect(next.progress.minor).toEqual({ ...minor, points: 4 });
+      expect(next.introduced).toBe(1);
+
+      // Stepping back is an explicit choice to stay and review Minor.
+      const review = stepProgressionBy(next, -1, random);
+      const left = setProgressionProgressive(review, false, random);
+      const back = setProgressionProgressive(
+        reload
+          ? fromSavedProgressions(toSavedProgressions(left), random)!
+          : left,
+        true,
+        random,
+      );
+      expect(nextProgressionQuestion(answerRight(back), random).level).toBe(
+        "minor",
+      );
+    },
+  );
+
+  it("moves on from a completed v2 save and keeps both records through every drill", () => {
+    const random = seeded(6);
+    const restored = fromSavedProgressions(old, random)!;
+    expect(restored.courseNext).toBe("borrowed");
+    // Even a missed question on reload must leave Minor complete.
+    let state = nextProgressionQuestion(answerWrong(restored), random);
+    expect(state.introduced).toBe(1);
+    expect(state.question.mode).toBe("major");
+    expect(state.question.chords[0]).toBe("I");
+    expect(currentProgressionLevel(state)).toBe("borrowed");
+    const previous = stepProgressionBy(state, -1, random);
+    expect(previous.level).toBe("minor");
+    expect(previous.progress.minor).toEqual(minor);
+    const initial = state;
+    const visited = new Set<string>();
+    for (let i = 0; i < 500; i++) {
+      const { step, drill } =
+        state.progress.borrowed ?? goToProgressionStep("borrowed", 1);
+      visited.add([step, drill].join("."));
+      expect(chosenOf(state.settings)).toEqual(chordsAt("borrowed", step));
+      state = answerRight(state);
+      if (state.reached === "complete") break;
+      state = nextProgressionQuestion(state, random);
+    }
+    expect(visited.size).toBe(10);
+    expect(state.reached).toBe("complete");
+    expect(state.courseNext).toBeNull();
+    expect(state.question.chords).toHaveLength(5);
+    expect(stepProgressionBy(state, 1)).toBe(state);
+    const saved = toSavedProgressions(state);
+    expect(saved.settings).toEqual(settings);
+    expect(saved.progress).toEqual({
+      major,
+      minor,
+      borrowed: goToProgressionStep("borrowed", 4),
+    });
+    expect(saved.history).toMatchObject({
+      major: initial.history.major,
+      minor: initial.history.minor,
+    });
+    expect(saved.tally).toMatchObject({
+      major: initial.tally.major,
+      minor: initial.tally.minor,
+    });
+    expect(progressionTotals(saved.tally, "borrowed").answered).toBeGreaterThan(
+      240,
+    );
+    const back = fromSavedProgressions(saved, random)!;
+    expect(back.courseNext).toBeNull();
+    expect(back.tally).toEqual(state.tally);
+    expect(back.history).toEqual(state.history);
+    expect(back.progress).toEqual(state.progress);
+  });
+
+  it("restores Free choices and resumes Borrowed even after changing key mode and reloading", () => {
+    const borrowed = {
+      step: 3,
+      drill: 2,
+      points: 13,
+      newest: { vi: 4, VI: 3 },
+    };
+    const state = fromSavedProgressions(
+      {
+        ...old,
+        version: 3,
+        level: "borrowed",
+        progress: { major, minor, borrowed },
+      },
+      seeded(),
+    )!;
+    expect(state.question.mode).toBe("major");
+    expect(state.progress.borrowed).toEqual(borrowed);
+    const free = setProgressionProgressive(
+      enterChord(state, "iv"),
+      false,
+      seeded(),
+    );
+    expect(free.entered).toEqual([]);
+    expect(free.settings).toEqual(settings);
+    expect(free.question.mode).toBe("minor");
+    const changed = changeMode(free, "major", seeded());
+    expect(chosenOf(changed.settings)).toEqual(settings.chords.major);
+    const reloaded = fromSavedProgressions(
+      toSavedProgressions(answerRight(changed)),
+      seeded(),
+    )!;
+    expect(currentProgressionLevel(reloaded)).toBeNull();
+    const back = setProgressionProgressive(reloaded, true, seeded());
+    expect(back.lastResult).toBeNull();
+    expect(back.level).toBe("borrowed");
+    expect(back.settings.length).toBe(4);
+    expect(back.progress).toEqual({ major, minor, borrowed });
+    expect(back.history.borrowed).toBeUndefined();
+    expect(chosenOf(back.settings)).toEqual(chordsAt("borrowed", 3));
+    expect(toSavedProgressions(back).settings).toEqual(changed.settings);
   });
 });

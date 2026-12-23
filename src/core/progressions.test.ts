@@ -1,7 +1,11 @@
 import { Chord as TonalChord, Key } from "tonal";
 import { describe, expect, it } from "vitest";
 import { TONICS } from "./intervals";
-import { STEP_CHORDS, chordsAt } from "./progressionProgress";
+import {
+  PROGRESSION_LEVELS,
+  STEP_CHORDS,
+  chordsAt,
+} from "./progressionProgress";
 import {
   HOME,
   LENGTHS,
@@ -25,6 +29,7 @@ import {
   spelledTonic,
   triadNotes,
   type Mode,
+  type ProgressionLevel,
   type Numeral,
 } from "./progressions";
 
@@ -37,13 +42,16 @@ function seeded(seed = 164): () => number {
 }
 
 /** Whether a whole progression keeps the rules. */
-function keepsRules(mode: Mode, chords: readonly Numeral[]): boolean {
+function keepsRules(
+  mode: ProgressionLevel,
+  chords: readonly Numeral[],
+): boolean {
   return chords.every((n, i) => canFollow(mode, chords.slice(0, i), n));
 }
 
 /** Every progression of a length from the chords, by brute force. */
 function all(
-  mode: Mode,
+  mode: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): Numeral[][] {
@@ -67,7 +75,7 @@ function all(
  * that fits there.
  */
 function deducible(
-  mode: Mode,
+  mode: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): number {
@@ -267,7 +275,7 @@ describe("which chord can follow which", () => {
   });
 
   it("gives every chord two others to go to within every course step", () => {
-    for (const mode of MODES) {
+    for (const mode of PROGRESSION_LEVELS) {
       for (let step = 1; step <= STEP_CHORDS[mode].length; step++) {
         const chosen = chordsAt(mode, step);
         for (const numeral of chosen) {
@@ -283,7 +291,7 @@ describe("which chord can follow which", () => {
   });
 
   it("leaves no answer certain in a level's step 1 at 3 or 4 chords", () => {
-    for (const mode of MODES) {
+    for (const mode of PROGRESSION_LEVELS) {
       expect(deducible(mode, chordsAt(mode, 1), 3)).toBe(0);
       expect(deducible(mode, chordsAt(mode, 1), 4)).toBe(0);
     }
@@ -293,7 +301,7 @@ describe("which chord can follow which", () => {
     // #164's review: without repeats, every answer in step 1 at 4 chords
     // could be worked out. With them, at most about 3.5% in any major
     // step, under 1% in minor.
-    for (const mode of MODES) {
+    for (const mode of PROGRESSION_LEVELS) {
       const limit = mode === "major" ? 0.04 : 0.01;
       for (let step = 1; step <= STEP_CHORDS[mode].length; step++) {
         for (const length of [3, 4, 5]) {
@@ -330,7 +338,7 @@ describe("what can be asked", () => {
   });
 
   it("keeps every progression of every course step", () => {
-    for (const mode of MODES) {
+    for (const mode of PROGRESSION_LEVELS) {
       for (let step = 1; step <= STEP_CHORDS[mode].length; step++) {
         for (const length of [3, 4, 5]) {
           const chosen = chordsAt(mode, step);
@@ -523,5 +531,70 @@ describe("generating a progression", () => {
     expect(question.chords[0]).toBe("i");
     expect([0, 1, 2]).toContain(question.voicing);
     expect(TONICS).toContain(question.tonic);
+  });
+});
+
+describe("borrowed chords in major", () => {
+  it("can finish on any choice or stay diatonic, with no forced continuation", () => {
+    for (const step of [1, 2, 3]) {
+      const chosen = chordsAt("borrowed", step);
+      for (const length of step === 3 ? [3, 4, 5] : [3, 4]) {
+        const questions = askable("borrowed", chosen, length);
+        const next = new Map<string, Set<Numeral>>();
+        for (const chords of questions) {
+          expect(chords[0]).toBe("I");
+          chords.forEach((n, i) => {
+            if (i === 0) return;
+            const prefix = chords.slice(0, i).join(" ");
+            const possible = next.get(prefix) ?? new Set();
+            possible.add(n);
+            next.set(prefix, possible);
+          });
+        }
+        expect(
+          Math.min(...Array.from(next.values(), (set) => set.size)),
+        ).toBeGreaterThan(1);
+        expect(new Set(questions.map((q) => q.at(-1)))).toEqual(
+          new Set(chosen),
+        );
+        expect(
+          questions.some((q) =>
+            q.every((n) => MAJOR_NUMERALS.some((m) => m === n)),
+          ),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("puts both sides of each contrast in matching musical contexts", () => {
+    const questions = askable("borrowed", chordsAt("borrowed", 3), 4).map((q) =>
+      q.join(" "),
+    );
+    for (const phrase of [
+      "I V IV I",
+      "I VII IV I",
+      "I IV V I",
+      "I iv V I",
+      "I V vi IV",
+      "I V VI IV",
+      "I vi VII I",
+      "I VI VII I",
+      "I IV iv I",
+    ])
+      expect(questions).toContain(phrase);
+    for (const [a, b] of [
+      ["IV", "iv"],
+      ["vi", "VI"],
+    ] as const) {
+      for (const n of chordsAt("borrowed", 3)) {
+        if (n === a || n === b) continue;
+        expect(canFollow("borrowed", [n], a)).toBe(
+          canFollow("borrowed", [n], b),
+        );
+        expect(canFollow("borrowed", [a], n)).toBe(
+          canFollow("borrowed", [b], n),
+        );
+      }
+    }
   });
 });
