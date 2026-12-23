@@ -15,6 +15,13 @@ export const MODES = ["major", "minor"] as const;
 
 export type Mode = (typeof MODES)[number];
 
+/** Borrowed chords have their own moves, but a major home and key. */
+export type ProgressionLevel = Mode | "borrowed";
+
+export function modeOf(level: ProgressionLevel): Mode {
+  return level === "borrowed" ? "major" : level;
+}
+
 /** A major key's chords, by Roman numeral; "vii" is vii°. */
 export const MAJOR_NUMERALS = [
   "I",
@@ -48,6 +55,11 @@ export type Numeral =
 export const MODE_NUMERALS: Record<Mode, readonly Numeral[]> = {
   major: MAJOR_NUMERALS,
   minor: MINOR_NUMERALS,
+};
+
+export const LEVEL_NUMERALS: Record<ProgressionLevel, readonly Numeral[]> = {
+  ...MODE_NUMERALS,
+  borrowed: ["I", "IV", "iv", "V", "vi", "VI", "VII"],
 };
 
 /** Each key's home chord, which every progression starts on. */
@@ -126,7 +138,7 @@ export function numeralName(numeral: Numeral): string {
  * (`canFollow`).
  */
 export const MOVES: Record<
-  Mode,
+  ProgressionLevel,
   Partial<Record<Numeral, readonly Numeral[]>>
 > = {
   // #164: the classical phrase model, tonic → predominant → dominant →
@@ -158,6 +170,17 @@ export const MOVES: Record<
     VI: ["VII", "III", "iv", "v", "V", "i"],
     VII: ["i", "III", "VI"],
   },
+  // Pop and rock in major. Allow the same approaches and resolutions
+  // for both colours of IV and both sixths, including ♭VI–♭VII–I.
+  borrowed: {
+    I: ["IV", "iv", "V", "vi", "VI", "VII"],
+    IV: ["I", "iv", "V", "VII"],
+    iv: ["I", "IV", "V", "VII"],
+    V: ["I", "IV", "iv", "vi", "VI", "VII"],
+    vi: ["I", "IV", "iv", "V", "VII"],
+    VI: ["I", "IV", "iv", "V", "VII"],
+    VII: ["I", "IV", "iv", "V", "vi", "VI"],
+  },
 };
 
 /** How many chords a progression has, the given home chord included. */
@@ -172,19 +195,19 @@ export type Length = (typeof LENGTHS)[number];
  * could often be worked out from its neighbours).
  */
 export function canFollow(
-  mode: Mode,
+  level: ProgressionLevel,
   before: readonly Numeral[],
   next: Numeral,
 ): boolean {
   const last = before[before.length - 1];
-  if (last === undefined) return next === HOME[mode];
+  if (last === undefined) return next === HOME[modeOf(level)];
   if (next === last) return before[before.length - 2] !== last;
-  return MOVES[mode][last]?.includes(next) ?? false;
+  return MOVES[level][last]?.includes(next) ?? false;
 }
 
 /** Every progression of a length from `chosen` that keeps the rules. */
 function allProgressions(
-  mode: Mode,
+  level: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): Numeral[][] {
@@ -195,20 +218,20 @@ function allProgressions(
       return;
     }
     for (const next of chosen) {
-      if (canFollow(mode, so, next)) walk([...so, next]);
+      if (canFollow(level, so, next)) walk([...so, next]);
     }
   };
-  if (chosen.includes(HOME[mode])) walk([]);
+  if (chosen.includes(HOME[modeOf(level)])) walk([]);
   return out;
 }
 
 /** How many different progressions of a length the chords can make. */
 export function progressionCount(
-  mode: Mode,
+  level: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): number {
-  return allProgressions(mode, chosen, length).length;
+  return allProgressions(level, chosen, length).length;
 }
 
 const asked = new Map<string, Numeral[][]>();
@@ -222,14 +245,14 @@ const asked = new Map<string, Numeral[][]>();
  * do. Worked out once per choice.
  */
 export function askable(
-  mode: Mode,
+  level: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): Numeral[][] {
-  const key = `${mode}|${[...chosen].sort().join(" ")}|${length}`;
+  const key = `${level}|${[...chosen].sort().join(" ")}|${length}`;
   const known = asked.get(key);
   if (known) return known;
-  let kept = allProgressions(mode, chosen, length);
+  let kept = allProgressions(level, chosen, length);
   for (;;) {
     // For each beginning, the chords that can come next among those kept.
     const nexts = new Map<string, Set<Numeral>>();
@@ -262,12 +285,12 @@ export function askable(
  * that can be asked: place 0 is always the home chord.
  */
 export function chordsByPlace(
-  mode: Mode,
+  level: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): Set<Numeral>[] {
   const places = Array.from({ length }, () => new Set<Numeral>());
-  for (const chords of askable(mode, chosen, length)) {
+  for (const chords of askable(level, chosen, length)) {
     chords.forEach((numeral, index) => places[index]?.add(numeral));
   }
   return places;
@@ -284,16 +307,16 @@ const makes = new Map<string, boolean>();
  * from the chords before it (#167's review).
  */
 export function canMake(
-  mode: Mode,
+  level: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
 ): boolean {
-  const key = `${mode}|${[...chosen].sort().join(" ")}|${length}`;
+  const key = `${level}|${[...chosen].sort().join(" ")}|${length}`;
   const known = makes.get(key);
   if (known !== undefined) return known;
   const result =
-    askable(mode, chosen, length).length > 0 &&
-    chordsByPlace(mode, chosen, length)
+    askable(level, chosen, length).length > 0 &&
+    chordsByPlace(level, chosen, length)
       .slice(1)
       .every((place) => place.size >= 2);
   makes.set(key, result);
@@ -334,17 +357,17 @@ function pickWeighted<T>(
  * itself.
  */
 export function progressionChords(
-  mode: Mode,
+  level: ProgressionLevel,
   chosen: readonly Numeral[],
   length: number,
   random: () => number = Math.random,
   weight: (numeral: Numeral) => number = () => 1,
 ): Numeral[] {
-  if (!canMake(mode, chosen, length)) {
+  if (!canMake(level, chosen, length)) {
     throw new RangeError(`can't make ${length} chords from ${chosen.join()}`);
   }
-  let options = askable(mode, chosen, length);
-  const chords: Numeral[] = [HOME[mode]];
+  let options = askable(level, chosen, length);
+  const chords: Numeral[] = [HOME[modeOf(level)]];
   while (chords.length < length) {
     const place = chords.length;
     const nexts = new Set(options.map((c) => c[place]));
@@ -368,16 +391,16 @@ export interface ProgressionQuestion {
 }
 
 export function progressionQuestion(
-  mode: Mode,
+  level: ProgressionLevel,
   tonic: Tonic,
   chosen: readonly Numeral[],
   length: number,
   random: () => number = Math.random,
   weight?: (numeral: Numeral) => number,
 ): ProgressionQuestion {
-  const chords = progressionChords(mode, chosen, length, random, weight);
+  const chords = progressionChords(level, chosen, length, random, weight);
   const voicing = VOICINGS[Math.floor(draw(random) * VOICINGS.length)] ?? 0;
-  return { mode, tonic, chords, voicing };
+  return { mode: modeOf(level), tonic, chords, voicing };
 }
 
 /**

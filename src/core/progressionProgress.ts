@@ -1,25 +1,25 @@
 import { NEWEST_ANSWERS, RIGHT_POINTS } from "./progress";
 import {
+  LEVEL_NUMERALS,
   MODES,
-  MODE_NUMERALS,
   type Length,
-  type Mode,
   type Numeral,
+  type ProgressionLevel,
 } from "./progressions";
 import type { Speed } from "./progressionSchedule";
 import type { Rotation } from "./quiz";
 
 /**
- * Progressive practice for chord progressions (#164, #167): two levels,
- * Major then Minor, each adding one chord a step, each step drilled from
- * short progressions in one key to longer ones in a new key every
- * question. Points work as in the other courses, with a higher target and
- * a smaller penalty, as each question has several answers (+1 right, −2
- * wrong; see PROGRESSION_WRONG_POINTS).
+ * Each step goes from short progressions in one key to longer ones in a
+ * new key every question. Each question has several answers, so the
+ * target is higher and the penalty smaller than in the other courses.
  */
 
-/** The levels, one after the other: a level is a key's mode. */
-export const PROGRESSION_LEVELS: readonly Mode[] = MODES;
+/** The levels in course order. */
+export const PROGRESSION_LEVELS: readonly ProgressionLevel[] = [
+  ...MODES,
+  "borrowed",
+];
 
 /**
  * What each step adds. Major (#164): I, IV and V first, one of each
@@ -30,17 +30,21 @@ export const PROGRESSION_LEVELS: readonly Mode[] = MODES;
  * loop; iv; v, the modal dominant; and V, the major dominant, one note
  * from v.
  */
-export const STEP_CHORDS: Record<Mode, readonly (readonly Numeral[])[]> = {
+export const STEP_CHORDS: Record<
+  ProgressionLevel,
+  readonly (readonly Numeral[])[]
+> = {
   major: [["I", "IV", "V"], ["ii"], ["vi"], ["iii"], ["vii"]],
   minor: [["i", "VI", "VII"], ["III"], ["iv"], ["v"], ["V"]],
+  borrowed: [["I", "IV", "V", "VII"], ["iv"], ["vi", "VI"]],
 };
 
 /** The steps with something new; the one after is "complete". */
-export function lastProgressionStep(level: Mode): number {
+export function lastProgressionStep(level: ProgressionLevel): number {
   return STEP_CHORDS[level].length;
 }
 
-export function finalProgressionStep(level: Mode): number {
+export function finalProgressionStep(level: ProgressionLevel): number {
   return lastProgressionStep(level) + 1;
 }
 
@@ -86,36 +90,42 @@ const LAST_STEP_DRILL: ProgressionDrill = {
   speed: "fast",
 };
 
-function clampStep(level: Mode, step: number): number {
+function clampStep(level: ProgressionLevel, step: number): number {
   return Math.min(Math.max(1, Math.round(step)), finalProgressionStep(level));
 }
 
 /** How many drills a step has. */
-export function drillsAt(level: Mode, step: number): number {
+export function drillsAt(level: ProgressionLevel, step: number): number {
   return clampStep(level, step) === lastProgressionStep(level)
     ? PROGRESSION_DRILLS.length + 1
     : PROGRESSION_DRILLS.length;
 }
 
-function clampDrill(level: Mode, step: number, drill: number): number {
+function clampDrill(
+  level: ProgressionLevel,
+  step: number,
+  drill: number,
+): number {
   return Math.min(Math.max(0, Math.round(drill)), drillsAt(level, step) - 1);
 }
 
 /** The chords a step asks, in the answers' order. */
-export function chordsAt(level: Mode, step: number): Numeral[] {
+export function chordsAt(level: ProgressionLevel, step: number): Numeral[] {
   const upTo = Math.min(clampStep(level, step), lastProgressionStep(level));
   const asked = STEP_CHORDS[level].slice(0, upTo).flat();
-  return MODE_NUMERALS[level].filter((n) => asked.includes(n));
+  return LEVEL_NUMERALS[level].filter((n) => asked.includes(n));
 }
 
-/**
- * The chords a step is new for: all three of a level's step 1; one a step
- * after; and in Minor's last step both v and V (#167's review), so the
- * step can't be passed without telling them apart. None once complete.
- */
-export function newestAt(level: Mode, step: number): Numeral[] {
+/** Recognition targets can include a familiar chord alongside a new one. */
+const BORROWED_TARGETS: readonly Numeral[][] = [
+  ["VII"],
+  ["IV", "iv"],
+  ["vi", "VI"],
+];
+
+export function newestAt(level: ProgressionLevel, step: number): Numeral[] {
   const at = clampStep(level, step);
-  if (at > lastProgressionStep(level)) return [];
+  if (level === "borrowed") return [...(BORROWED_TARGETS[at - 1] ?? [])];
   const added = [...(STEP_CHORDS[level][at - 1] ?? [])];
   return level === "minor" && added.includes("V") ? ["v", "V"] : added;
 }
@@ -123,10 +133,10 @@ export function newestAt(level: Mode, step: number): Numeral[] {
 /**
  * Each step's introduction (#164's review): the new chord next to the one
  * it's easiest to mistake it for, in a short phrase, then the same phrase
- * with the new chord. A level's step 1 plays its three chords.
+ * with the new chord. Major and Minor start by playing their three chords.
  */
 export const INTRODUCTIONS: Record<
-  Mode,
+  ProgressionLevel,
   readonly { phrases: readonly (readonly Numeral[])[]; text: string }[]
 > = {
   major: [
@@ -197,11 +207,34 @@ export const INTRODUCTIONS: Record<
       text: "v, then V: the same chord made major. Only its middle note differs, and it pulls home.",
     },
   ],
+  borrowed: [
+    {
+      phrases: [
+        ["I", "V", "IV", "I"],
+        ["I", "VII", "IV", "I"],
+      ],
+      text: "V, then ♭VII. Listen for the bass a whole step below home.",
+    },
+    {
+      phrases: [
+        ["I", "IV", "I"],
+        ["I", "iv", "I"],
+      ],
+      text: "IV, then iv. The bass stays the same and the third drops a semitone.",
+    },
+    {
+      phrases: [
+        ["I", "vi", "I"],
+        ["I", "VI", "I"],
+      ],
+      text: "vi returns. New: ♭VI. The bass drops a semitone and the chord turns major.",
+    },
+  ],
 };
 
 /** A step's introduction, or undefined past the last step. */
 export function introductionAt(
-  level: Mode,
+  level: ProgressionLevel,
   step: number,
 ): { phrases: readonly (readonly Numeral[])[]; text: string } | undefined {
   return INTRODUCTIONS[level][step - 1];
@@ -212,16 +245,16 @@ export interface ProgressionStepProgress {
   step: number;
   drill: number;
   points: number;
-  /** Right answers on each of the step's new chords in this drill. */
+  /** Net recognitions for each target in this drill. */
   newest: Partial<Record<Numeral, number>>;
 }
 
 export type ProgressionProgress = Partial<
-  Record<Mode, ProgressionStepProgress>
+  Record<ProgressionLevel, ProgressionStepProgress>
 >;
 
 export function goToProgressionStep(
-  level: Mode,
+  level: ProgressionLevel,
   step: number,
   drill = 0,
 ): ProgressionStepProgress {
@@ -236,29 +269,33 @@ export function goToProgressionStep(
 
 export function levelProgress(
   progress: ProgressionProgress,
-  level: Mode,
+  level: ProgressionLevel,
 ): ProgressionStepProgress {
   return progress[level] ?? goToProgressionStep(level, 1);
 }
 
 export function withLevelProgress(
   progress: ProgressionProgress,
-  level: Mode,
+  level: ProgressionLevel,
   value: ProgressionStepProgress,
 ): ProgressionProgress {
   return { ...progress, [level]: value };
 }
 
-export function nextProgressionLevel(level: Mode): Mode | null {
+export function nextProgressionLevel(
+  level: ProgressionLevel,
+): ProgressionLevel | null {
   return PROGRESSION_LEVELS[PROGRESSION_LEVELS.indexOf(level) + 1] ?? null;
 }
 
-export function previousProgressionLevel(level: Mode): Mode | null {
+export function previousProgressionLevel(
+  level: ProgressionLevel,
+): ProgressionLevel | null {
   return PROGRESSION_LEVELS[PROGRESSION_LEVELS.indexOf(level) - 1] ?? null;
 }
 
 export function progressionDrillRules(
-  level: Mode,
+  level: ProgressionLevel,
   progress: ProgressionStepProgress,
 ): ProgressionDrill {
   if (progress.step >= finalProgressionStep(level)) return LAST_STEP_DRILL;
@@ -270,7 +307,7 @@ export function progressionDrillRules(
 }
 
 /** Places in a level, one per drill, from 1; the last is complete. */
-export function finalProgressionPlace(level: Mode): number {
+export function finalProgressionPlace(level: ProgressionLevel): number {
   let places = 0;
   for (let step = 1; step <= lastProgressionStep(level); step++) {
     places += drillsAt(level, step);
@@ -279,7 +316,7 @@ export function finalProgressionPlace(level: Mode): number {
 }
 
 export function progressionPlaceOf(
-  level: Mode,
+  level: ProgressionLevel,
   progress: ProgressionStepProgress,
 ): number {
   if (progress.step >= finalProgressionStep(level)) {
@@ -292,7 +329,7 @@ export function progressionPlaceOf(
 }
 
 export function atProgressionPlace(
-  level: Mode,
+  level: ProgressionLevel,
   place: number,
 ): ProgressionStepProgress {
   const final = finalProgressionPlace(level);
@@ -309,9 +346,9 @@ export function atProgressionPlace(
   return goToProgressionStep(level, finalProgressionStep(level));
 }
 
-/** Right answers each new chord still needs; empty when none. */
+/** Right answers each target still needs; empty when none. */
 export function newestStillNeeded(
-  level: Mode,
+  level: ProgressionLevel,
   progress: ProgressionStepProgress,
 ): { numeral: Numeral; needed: number }[] {
   if (progress.step >= finalProgressionStep(level)) return [];
@@ -322,7 +359,7 @@ export function newestStillNeeded(
 }
 
 export function readyToMoveOn(
-  level: Mode,
+  level: ProgressionLevel,
   progress: ProgressionStepProgress,
 ): boolean {
   return (
@@ -334,7 +371,7 @@ export function readyToMoveOn(
 
 /** How far the drill is towards moving on, 0 to 1, for the progress bar. */
 export function towardsMoveOn(
-  level: Mode,
+  level: ProgressionLevel,
   progress: ProgressionStepProgress,
 ): number {
   if (progress.step >= finalProgressionStep(level)) return 1;
@@ -362,7 +399,7 @@ export interface ChordAnswer {
  * the next step, with `added` the step whose chord it brings in.
  */
 export function recordProgressionAnswers(
-  level: Mode,
+  level: ProgressionLevel,
   progress: ProgressionStepProgress,
   answers: readonly ChordAnswer[],
 ): {

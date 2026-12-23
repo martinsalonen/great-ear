@@ -55,7 +55,7 @@ test("a first visit opens the course, introducing I, IV and V", async ({
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/#/progressions");
   await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
-  await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Major");
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
   const step = find.stepLine(page);
   await expect(step).toHaveText("Step 1 of 5 · 3 chords · 0/24 points");
   await expect(answers(page)).toHaveText(["I", "IV", "V"]);
@@ -441,11 +441,11 @@ test("steps past Major's end into the Minor level", async ({ page }) => {
   await page.goto("/#/progressions");
   const up = page.getByRole("button", { name: "Step up" });
   for (let i = 0; i < 17; i++) await up.click();
-  await expect(find.levelLine(page)).toHaveText("Level 2 of 2 · Minor");
-  await expect(page.getByText("Level 2 of 2: Minor")).toBeVisible();
+  await expect(find.levelLine(page)).toHaveText("Level 2 of 3 · Minor");
+  await expect(page.getByText("Level 2 of 3: Minor")).toBeVisible();
   await expect(answers(page)).toHaveText(["i", "♭VI", "♭VII"]);
   await page.reload();
-  await expect(find.levelLine(page)).toHaveText("Level 2 of 2 · Minor");
+  await expect(find.levelLine(page)).toHaveText("Level 2 of 3 · Minor");
 });
 
 test("keeps progress and stats from a save made before minor keys", async ({
@@ -477,18 +477,18 @@ test("keeps progress and stats from a save made before minor keys", async ({
   }, save);
   await page.reload();
   // The course carries on at Major step 3, its second drill.
-  await expect(find.levelLine(page)).toHaveText("Level 1 of 2 · Major");
+  await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
   await expect(find.stepLine(page)).toHaveText(
     "Step 3 of 5 · new key · 9/24 points · vi: 2 of 5",
   );
   await expect(page.getByTestId("totals")).toContainText(
     "10 chords named in major keys, 6 right",
   );
-  // Saved again as version 2.
+  // Saved again as version 3.
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("great-ear:progressions") ?? "{}"),
   );
-  expect(saved.version).toBe(2);
+  expect(saved.version).toBe(3);
   expect(saved.progress.major.points).toBe(9);
 });
 
@@ -590,4 +590,247 @@ test("shows which chords can be played", async ({ page }) => {
     "visually-hidden",
   );
   await expect(answers(page).nth(1)).not.toHaveClass(/sounding/);
+});
+
+// Take the last legal option at each slot for a repeatable question.
+async function openCourse(page: Page, save: object) {
+  await page.goto("/");
+  await page.evaluate((data) => {
+    localStorage.setItem("great-ear:progressions", JSON.stringify(data));
+    Math.random = () => 0.99;
+  }, save);
+  await page.getByRole("link", { name: /Chord progressions/ }).click();
+}
+
+test("finishes Minor and introduces Borrowed chords against I on Next", async ({
+  page,
+}) => {
+  await openCourse(page, {
+    version: 2,
+    progressive: true,
+    settings: { mode: "minor", length: 5 },
+    progress: {
+      minor: { step: 5, drill: 3, points: 20, newest: { v: 5, V: 5 } },
+    },
+  });
+  await playQuestion(page);
+  for (const key of ["7", "7", "6", "7"]) await page.keyboard.press(key);
+  await expect(find.result(page)).toContainText("Minor complete");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 3 of 3 · Borrowed chords in major",
+  );
+  await expect(slots(page)).toHaveText(["I", "", ""]);
+  await expect(answers(page)).toHaveText(["I", "IV", "V", "♭VII"]);
+  await expect(find.nowPlaying(page)).toHaveText("V, major five");
+  await expect(find.nowPlaying(page)).toHaveText("♭VII, major flat seven", {
+    timeout: 8000,
+  });
+  await expect(answers(page).first()).toBeDisabled();
+  await playQuestion(page);
+  await page.keyboard.press("4");
+  await page.keyboard.press("Numpad4");
+  await expect(find.result(page)).toContainText("Correct: I – ♭VII – ♭VII");
+  await expect(find.result(page)).toContainText("major (");
+  await page.reload();
+  await expect(find.stepLine(page)).toContainText("2/24 points · ♭VII: 2 of 5");
+});
+
+test("announces returning vi and new ♭VI, resumes from Free after reload", async ({
+  page,
+}) => {
+  await openCourse(page, {
+    version: 3,
+    level: "borrowed",
+    progressive: true,
+    settings: {
+      mode: "minor",
+      chords: { minor: ["i", "VI", "VII"] },
+      length: 4,
+    },
+    progress: {
+      borrowed: { step: 2, drill: 2, points: 21, newest: { IV: 5, iv: 5 } },
+    },
+  });
+  await playQuestion(page);
+  for (const key of ["5", "5", "4"]) await page.keyboard.press(key);
+  await expect(find.result(page)).toContainText("vi returns");
+  await expect(find.result(page)).toContainText("New: ♭VI");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText(/vi returns\. New: ♭VI/)).toBeVisible();
+  await page.reload();
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  await expect(answers(page)).toHaveText(["i", "♭VI", "♭VII"]);
+  await page.reload();
+  await page.getByRole("button", { name: "Resume course" }).click();
+  await expect(find.stepLine(page)).toContainText("Step 3 of 3 · 3 chords");
+  await expect(answers(page)).toHaveText([
+    "I",
+    "IV",
+    "iv",
+    "V",
+    "vi",
+    "♭VI",
+    "♭VII",
+  ]);
+});
+
+test("resumes a completed Minor save after reloading in Free", async ({
+  page,
+}) => {
+  await openCourse(page, {
+    version: 2,
+    progressive: true,
+    settings: { mode: "minor", length: 5 },
+    progress: { minor: { step: 6, drill: 0 } },
+  });
+  await expect(find.stepLine(page)).toHaveText("Minor complete");
+  await openSettings(page);
+  await page.getByRole("radio", { name: "Free" }).check();
+  await page.reload();
+  await page.getByRole("radio", { name: "Progressive" }).check();
+  await find.settingsSummary(page).click();
+  await playQuestion(page);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Digit1");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(find.levelLine(page)).toHaveText(
+    "Level 3 of 3 · Borrowed chords in major",
+  );
+  await expect(answers(page)).toHaveText(["I", "IV", "V", "♭VII"]);
+});
+
+test.describe("Borrowed chords on a narrow phone", () => {
+  test.use({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 320, height: 760 },
+  });
+  for (const width of [320, 360, 375]) {
+    test(`Borrowed feedback actions fit at ${width}px with 32px text`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 680 });
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+      await openCourse(page, {
+        version: 3,
+        level: "borrowed",
+        progressive: true,
+        progress: { borrowed: { step: 3, drill: 3 } },
+      });
+      await expect(page.locator("html")).toHaveCSS("font-size", "32px");
+      await playQuestion(page);
+      for (let i = 0; i < 4; i++) await page.keyboard.press("Digit7");
+      await expect(find.wrongResult(page)).toBeVisible();
+      const actions = page.getByRole("button", {
+        name: /^(Replay|Compare|Next)$/,
+      });
+      await expect(actions).toHaveText(["Replay", "Compare", "Next"]);
+      const bounds = await actions.evaluateAll((buttons) => ({
+        client: document.documentElement.clientWidth,
+        scroll: document.documentElement.scrollWidth,
+        buttons: buttons.map((b) => {
+          const { left, right } = b.getBoundingClientRect();
+          return { label: b.textContent, left, right };
+        }),
+      }));
+      expect(bounds.client).toBe(width);
+      expect(bounds.scroll, JSON.stringify(bounds)).toBeLessThanOrEqual(
+        bounds.client,
+      );
+      for (const button of bounds.buttons) {
+        expect(button.left, button.label ?? "").toBeGreaterThanOrEqual(0);
+        expect(button.right, button.label ?? "").toBeLessThanOrEqual(
+          bounds.client,
+        );
+      }
+    });
+  }
+  test("touch, shortcuts and Compare keep both flat chords distinct", async ({
+    page,
+  }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    await openCourse(page, {
+      version: 3,
+      level: "borrowed",
+      progressive: true,
+      progress: {
+        borrowed: { step: 3, drill: 3, points: 12, newest: { vi: 2, VI: 1 } },
+      },
+    });
+    await expect(page.locator("html")).toHaveCSS("font-size", "32px");
+    const tiles = answers(page);
+    const labels = ["I", "IV", "iv", "V", "vi", "♭VI", "♭VII"];
+    await expect(tiles).toHaveText(labels);
+    await expect(tiles.nth(1)).toHaveAccessibleName("IV, major four");
+    await expect(tiles.nth(2)).toHaveAccessibleName("iv, minor four");
+    await expect(tiles.nth(4)).toHaveAccessibleName("vi, minor six");
+    await expect(tiles.nth(5)).toHaveAccessibleName("♭VI, major flat six");
+    await playQuestion(page);
+    for (const [index, label] of labels.entries()) {
+      for (const prefix of ["Digit", "Numpad"]) {
+        await page.keyboard.press(prefix + (index + 1));
+        await expect(slots(page).nth(1)).toHaveText(label + "⌫");
+        await page.keyboard.press("Backspace");
+      }
+    }
+    for (const i of [5, 6, 5, 6]) await tiles.nth(i).tap();
+    await expect(find.wrongResult(page)).toContainText(
+      "I – ♭VII – ♭VII – ♭VI – ♭VII",
+    );
+    const mine = page.getByRole("list", { name: "Your answer" });
+    const asked = page.getByRole("list", { name: "The progression" });
+    for (const row of [mine, asked]) {
+      await expect(row.getByRole("button")).toHaveCount(5);
+      expect(await row.getByRole("button").evaluateAll(slotProblems)).toEqual(
+        [],
+      );
+    }
+    expect(
+      await tiles.evaluateAll((buttons) =>
+        buttons
+          .filter((button) => {
+            const label = button.querySelector(".answer-label")!;
+            const range = document.createRange();
+            range.selectNodeContents(label.lastChild!);
+            const word = range.getBoundingClientRect();
+            const box = button.getBoundingClientRect();
+            return (
+              range.getClientRects().length !== 1 ||
+              word.left < box.left ||
+              word.right > box.right
+            );
+          })
+          .map((b) => b.textContent),
+      ),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+    const saved = () =>
+      page.evaluate(() => localStorage.getItem("great-ear:progressions"));
+    await expect(page.getByTestId("totals")).toContainText("4 chords named");
+    const before = await saved();
+    const compare = page.getByRole("button", { name: "Compare" });
+    await expect(compare).toHaveAttribute("aria-keyshortcuts", "C");
+    for (const start of [() => compare.tap(), () => page.keyboard.press("c")]) {
+      await start();
+      await expect(find.nowPlaying(page)).toHaveText("Your answer");
+      await expect(mine.locator(".sounding")).toHaveCount(1);
+      await expect(find.nowPlaying(page)).toHaveText("The progression", {
+        timeout: 8000,
+      });
+      await expect(asked.locator(".sounding")).toHaveCount(1);
+    }
+    await page.getByRole("button", { name: "Replay" }).tap();
+    await expect(find.nowPlaying(page)).toHaveText("The progression");
+    await expect(find.nowPlaying(page)).toHaveText("", { timeout: 8000 });
+    expect(await saved()).toEqual(before);
+  });
 });

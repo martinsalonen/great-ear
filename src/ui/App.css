@@ -2892,6 +2892,22 @@ main .memory-page h2 {
   }
 }
 
+/* Compare is one long word. Reserve the second row a little earlier
+   for Borrowed so Next stays inside the screen at 200% text. */
+@container (width < 11.25rem) {
+  .progression-page[data-level="borrowed"] .action-bar .action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-rows: repeat(2, minmax(2.25rem, auto));
+  }
+
+  .progression-page[data-level="borrowed"]
+    .action-row
+    > :is(:only-child, .next) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* The answers: tiles, up to four in a row (answerLayout.ts), the last
    row's widened to fill it. Each has its number over its syllable. */
 .answers.tiles {
