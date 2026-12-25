@@ -618,6 +618,9 @@ main.page-intervals .step-caption h2 {
   fill: url(#ebony);
   filter: drop-shadow(0 1.4px 1px #11252466);
 }
+.guided-keys .ebony {
+  --ink: #fffefa;
+}
 .guided-keys .octave,
 .guided-keys .reference,
 .guided-keys .target,

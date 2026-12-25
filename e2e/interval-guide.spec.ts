@@ -237,3 +237,63 @@ for (const [width, height] of [
     expect(await cards.boundingBox()).toEqual(cardPosition);
   });
 }
+
+test("an unselected black key uses light labels until it sounds", async ({
+  page,
+}) => {
+  // B3 to B4 leaves the other option (F♯4) on a dark key.
+  await page.addInitScript(() => {
+    Math.random = () => 0.99;
+  });
+  await page.goto("/intervals");
+  await find
+    .actionBar(page)
+    .getByRole("button", { name: "Play", exact: true })
+    .click();
+  await answers(page).getByRole("button", { name: "Octave" }).click();
+  await expect(find.rightResult(page)).toBeVisible();
+
+  const piano = find.keyboard(page);
+  const fifth = piano.getByRole("button", { name: "F♯4", exact: true });
+  const guide = piano.locator(".key-guide.on-black text");
+  await expect(guide).toHaveText(["So", "5"]);
+  // Check both labels against the actual key surface, including the
+  // lightest part of the gradient. Keep the palette free to change.
+  const contrast = () =>
+    fifth.evaluate((key) => {
+      function luminance(color: string) {
+        const [r, g, b] = color.match(/\d+/g)!.map((channel) => {
+          const c = Number(channel) / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      }
+      const svg = key.closest("svg")!;
+      const surface = getComputedStyle(key.querySelector("rect")!).fill;
+      const backgrounds = surface.startsWith("url(")
+        ? Array.from(svg.querySelectorAll("#ebony stop"), (stop) =>
+            luminance(getComputedStyle(stop).stopColor),
+          )
+        : [luminance(surface)];
+      const ratios = Array.from(
+        svg.querySelectorAll(".key-guide.on-black text"),
+        (text) => {
+          const ink = luminance(getComputedStyle(text).fill);
+          return Math.min(
+            ...backgrounds.map(
+              (bg) => (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05),
+            ),
+          );
+        },
+      );
+      return ratios.length === 2 && backgrounds.length
+        ? Math.min(...ratios)
+        : 0;
+    });
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+  await fifth.click();
+  await expect(fifth).toHaveClass(/ringing/);
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+  await expect(fifth).not.toHaveClass(/ringing/);
+  expect(await contrast()).toBeGreaterThanOrEqual(4.5);
+});

@@ -188,11 +188,20 @@ export function Keyboard({
       }[hint.role];
     return [role, hint.name, hint.number].filter(Boolean).join(" ");
   }
+  // Guide labels can remain on a key after its playback highlight fades.
+  // Keep the key and its separate label layer on the same colour scheme.
+  function guideTone(midi: number) {
+    const info = guides?.get(midi);
+    if (!info) return;
+    if (info.role) return info.role;
+    if (midi === low + 12) return "octave";
+    if (!isWhite(midi) && !label(midi) && !info.sounding) return "ebony";
+  }
+
   const className = (color: string, midi: number) =>
     [
       color,
-      guides?.get(midi)?.role ??
-        (guides?.get(midi) && midi === low + 12 && "octave"),
+      guideTone(midi),
       guides?.get(midi)?.sounding && "ringing",
       label(midi) ? "lit" : "",
       playable?.pressed === midi ? "pressed" : "",
@@ -335,7 +344,7 @@ export function Keyboard({
               className={[
                 "key-guide",
                 black ? "on-black" : "",
-                info.role ?? (midi === low + 12 && "octave"),
+                guideTone(midi),
                 info.sounding ? "ringing" : "",
               ]
                 .filter(Boolean)
