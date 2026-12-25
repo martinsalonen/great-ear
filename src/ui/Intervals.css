@@ -1268,22 +1268,89 @@ main.page-intervals .step-caption h2 {
 .page-intervals .interval-names .answer.picked .mark {
   background: #b33921;
 }
+/* Keep shortcuts inside the rounded ends of the desktop controls. */
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  /* Reserve two caption lines when enlarged text crowds the answer row. */
+  @media (width < 56rem) {
+    .page-intervals .practice-choices .now-playing {
+      height: 2.6em;
+    }
+  }
+  .page-intervals .action-row button[data-key] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+  .page-intervals .action-row button[data-key]::after {
+    position: static;
+    margin-left: 0.45rem;
+    flex: none;
+  }
+  .page-intervals .action-row .next svg {
+    display: none;
+  }
+  .page-intervals
+    .quiz-page:not(.harmonic-course)
+    .action-row
+    button[data-key]:not(:only-child) {
+    flex: 1 1 auto;
+  }
+  @container (width < 25rem) {
+    .page-intervals
+      .quiz-page
+      .action-bar
+      .controls.action-row
+      button[data-key]:not(:only-child) {
+      font-size: 0.875rem;
+    }
+  }
+  @container (19rem < width < 22rem) {
+    .page-intervals
+      .quiz-page
+      .action-bar
+      .controls.action-row
+      button[data-key]:not(:only-child) {
+      flex-direction: column;
+      padding-block: 0.3rem;
+    }
+    .page-intervals .action-row button[data-key]:not(:only-child)::after {
+      margin: 3px 0 0;
+    }
+  }
+  .page-intervals .answers:not(:has(> :nth-child(3))) .answer {
+    padding-inline: max(30px, 1.8rem);
+  }
+  .page-intervals .answers:not(:has(> :nth-child(3))) .answer .answer-label {
+    font-size: clamp(0.8rem, 1.85vw, 1.17rem);
+  }
+  .page-intervals .answers:not(:has(> :nth-child(3))) .answer::before {
+    font-size: clamp(0.65rem, 1.3vw, 0.8125rem);
+  }
+  .page-intervals
+    .answers:not(:has(> :nth-child(3)))
+    .answer-label[data-key]::after {
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+  }
+}
 /* With a mouse, reserve the right edge for the shortcut and the result. */
 @media (hover: hover) and (pointer: fine) {
   .page-intervals .practice-choices .interval-names .answer {
-    padding-inline: 3px 1.6rem;
+    padding-inline: 3px max(29px, 1.6rem);
     min-height: max(56px, 3rem);
   }
   .page-intervals .interval-names .answer .mark {
     left: auto;
     transform: none;
-    right: 6px;
-    bottom: 5px;
+    right: 10px;
+    bottom: 8px;
     top: auto;
   }
   .page-intervals .interval-names .answer-label[data-key]::after {
-    top: 3px;
-    right: 4px;
+    top: 8px;
+    right: 9px;
     transform: none;
     font-size: min(0.62rem, 11px);
     padding: 0 3px;

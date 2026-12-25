@@ -189,6 +189,45 @@ for (const [width, height] of [
   });
 }
 
+test("desktop shortcut badges clear the edges of the interval buttons", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.addInitScript(() => {
+    Math.random = () => 0.001;
+  });
+  await page.goto("/intervals");
+  const bar = find.actionBar(page);
+  await bar.getByRole("button", { name: "Play", exact: true }).click();
+  await answers(page).getByRole("button", { name: "Octave" }).click();
+  await expect(find.wrongResult(page)).toBeVisible();
+
+  for (const width of [900, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const answer = answers(page).locator(".answer-label").first();
+    const inset = await answer.evaluate((label) =>
+      parseFloat(getComputedStyle(label, "::after").right),
+    );
+    expect(inset).toBeGreaterThanOrEqual(10);
+    for (const button of await bar.getByRole("button").all()) {
+      // The key shares the row with the text, including the longer Space key.
+      const key = await button.evaluate((element) => {
+        const style = getComputedStyle(element, "::after");
+        return {
+          shown: style.content !== "none",
+          position: style.position,
+          gap: parseFloat(style.marginLeft),
+          overflow: element.scrollWidth - element.clientWidth,
+        };
+      });
+      expect(key.shown).toBe(true);
+      expect(key.position).toBe("static");
+      expect(key.gap).toBeGreaterThanOrEqual(6);
+      expect(key.overflow).toBe(0);
+    }
+  }
+});
+
 for (const width of [390, 1280]) {
   test(`the harmonic preview keeps Start questions at the same height as Play and Replay at ${width}px`, async ({
     page,
