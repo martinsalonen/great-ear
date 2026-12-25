@@ -2,11 +2,11 @@
  * A piano keyboard that shows what's sounding (#153): the lit key carries
  * the note's degree name, so it doesn't rely on colour alone. The
  * scale-degree, interval and chord (#23) exercises show it only after an
- * answer, or as a new degree is introduced, so it can never give the
+ * answer or during unscored practice, so it can never give the
  * answer away, and then in the button bar, next to Replay and Compare, so
  * it's in view while they play (#29).
  *
- * After an answer in Intervals and Scale degrees its keys can be played
+ * In melodic examples and after an answer in Intervals and Scale degrees its keys can be played
  * (#31): each is a button named with its note, such as "E♭4". As a
  * picture only, during an introduction or in Chords, screen readers skip
  * it, and the page says the same in words.
@@ -78,11 +78,19 @@ export interface Playable {
   pressed: number | null;
 }
 
+export interface KeyGuide {
+  name: string;
+  number: string;
+  role?: "reference" | "target" | "mistake";
+  sounding: boolean;
+}
+
 export function Keyboard({
   low,
   lit,
   marked = [],
   playable,
+  guide,
 }: {
   /**
    * The lowest note to show, as MIDI: the keyboard starts on the white key
@@ -92,15 +100,19 @@ export function Keyboard({
   lit: readonly LitKey[];
   /** Keys with a small dot, such as the tonic once a question is answered. */
   marked?: readonly number[];
-  /** Given after an answer only: the keys can then be played. */
+  /** Available after grading or during an unscored melodic example. */
   playable?: Playable;
+  guide?: (midi: number) => KeyGuide | undefined;
 }) {
+  const height = guide ? 78 : KEY_HEIGHT;
+  const blackHeight = guide ? 43 : BLACK_HEIGHT;
+  const blackWidth = guide ? 14 : BLACK_WIDTH;
   const keys = keysFrom(low);
   const whites = keys.whites;
   // Each black key sits over the gap after the white key just below it.
   const blacks = keys.blacks.map((midi) => ({
     midi,
-    x: (whites.indexOf(midi - 1) + 1) * KEY_WIDTH - BLACK_WIDTH / 2,
+    x: (whites.indexOf(midi - 1) + 1) * KEY_WIDTH - blackWidth / 2,
   }));
   const width = whites.length * KEY_WIDTH;
   const label = (midi: number) => lit.find((key) => key.midi === midi)?.label;
@@ -108,6 +120,8 @@ export function Keyboard({
   // One tab stop for the whole keyboard (a roving tabindex): the key last
   // focused, or else the one played, the first lit or the lowest.
   const inPitchOrder = [...whites, ...keys.blacks].sort((a, b) => a - b);
+  const guides =
+    guide && new Map(inPitchOrder.map((midi) => [midi, guide(midi)]));
   const [focused, setFocused] = useState<number | null>(null);
   const tabStop =
     [focused, playable?.pressed, lit[0]?.midi].find(
@@ -120,6 +134,7 @@ export function Keyboard({
       role: "button",
       tabIndex: midi === tabStop ? 0 : -1,
       "aria-label": playable.name(midi),
+      "aria-description": description(midi),
       onClick: () => playable.play(midi),
       onFocus: () => setFocused(midi),
     };
@@ -155,9 +170,23 @@ export function Keyboard({
     event.preventDefault();
   }
 
+  function description(midi: number) {
+    const hint = guides?.get(midi);
+    if (!hint) return undefined;
+    const role =
+      hint.role &&
+      {
+        reference: "Lower note",
+        target: "Correct answer",
+        mistake: "Your answer",
+      }[hint.role];
+    return [role, hint.name, hint.number].filter(Boolean).join(" ");
+  }
   const className = (color: string, midi: number) =>
     [
       color,
+      guides?.get(midi)?.role,
+      guides?.get(midi)?.sounding && "ringing",
       label(midi) ? "lit" : "",
       playable?.pressed === midi ? "pressed" : "",
     ]
@@ -166,8 +195,8 @@ export function Keyboard({
 
   return (
     <svg
-      className="keyboard"
-      viewBox={`-1 -1 ${width + 2} ${KEY_HEIGHT + 2}`}
+      className={guide ? "keyboard guided-keys" : "keyboard"}
+      viewBox={`-1 -1 ${width + 2} ${height + 2}`}
       focusable="false"
       {...(playable
         ? { role: "group", "aria-label": "Piano", onKeyDown }
@@ -183,18 +212,18 @@ export function Keyboard({
             data-midi={midi}
             {...asButton(midi)}
           >
-            <rect x={x} y={0} width={KEY_WIDTH} height={KEY_HEIGHT} rx={2} />
+            <rect x={x} y={0} width={KEY_WIDTH} height={height} rx={2} />
             {/* Both below the black keys, clear of them. */}
             {marked.includes(midi) && (
               <circle
                 className="mark"
                 cx={x + KEY_WIDTH / 2}
-                cy={BLACK_HEIGHT + 4}
+                cy={blackHeight + 4}
                 r={2.5}
               />
             )}
             {name && (
-              <text x={x + KEY_WIDTH / 2} y={KEY_HEIGHT - 4}>
+              <text x={x + KEY_WIDTH / 2} y={guide ? height - 21 : height - 4}>
                 {name}
               </text>
             )}
@@ -213,28 +242,75 @@ export function Keyboard({
             <rect
               x={x}
               y={0}
-              width={BLACK_WIDTH}
-              height={BLACK_HEIGHT}
+              width={blackWidth}
+              height={blackHeight}
               rx={1.5}
             />
             {marked.includes(midi) && (
-              <circle className="mark" cx={x + BLACK_WIDTH / 2} cy={5} r={2} />
+              <circle className="mark" cx={x + blackWidth / 2} cy={5} r={2} />
             )}
             {name && (
-              <text x={x + BLACK_WIDTH / 2} y={BLACK_HEIGHT - 4}>
+              <text
+                x={x + blackWidth / 2}
+                y={guide ? blackHeight - 21 : blackHeight - 4}
+              >
                 {name}
               </text>
             )}
             <rect
               className="hit"
-              x={x + BLACK_WIDTH / 2 - BLACK_HIT_WIDTH / 2}
+              x={x + blackWidth / 2 - BLACK_HIT_WIDTH / 2}
               y={0}
               width={BLACK_HIT_WIDTH}
-              height={BLACK_HEIGHT}
+              height={blackHeight}
             />
           </g>
         );
       })}
+      {/* Keep the answer and choice visible as the lit pitches change. */}
+      {guides &&
+        inPitchOrder.map((midi) => {
+          const info = guides.get(midi);
+          if (!info) return null;
+          const black = blacks.find((k) => k.midi === midi);
+          const x = black
+            ? black.x + blackWidth / 2
+            : (whites.indexOf(midi) + 0.5) * KEY_WIDTH;
+          const y = black ? blackHeight : height;
+          const mark =
+            info.role === "target" ? "✓" : info.role === "mistake" ? "✗" : null;
+          return (
+            <g
+              aria-hidden="true"
+              pointerEvents="none"
+              key={`guide-${midi}`}
+              className={[
+                "key-guide",
+                black ? "on-black" : "",
+                info.role,
+                info.sounding ? "ringing" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {mark && (
+                <text className="outcome" x={x} y={y - 29}>
+                  {mark}
+                </text>
+              )}
+              {info.name && (
+                <text className="syllable" x={x} y={y - (info.number ? 12 : 7)}>
+                  {info.name}
+                </text>
+              )}
+              {info.number && (
+                <text x={x} y={y - (info.name ? 4 : 7)}>
+                  {info.number}
+                </text>
+              )}
+            </g>
+          );
+        })}
     </svg>
   );
 }

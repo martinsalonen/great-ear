@@ -7,10 +7,12 @@ import { PlayIcon } from "./PlayIcon";
 export function ExerciseHeading({
   exercise,
   mode,
+  tools,
   children,
 }: {
   exercise: Exercise;
   mode: string;
+  tools?: ReactNode;
   children: string;
 }) {
   return (
@@ -25,6 +27,7 @@ export function ExerciseHeading({
         </svg>
         <span>{mode}</span>
       </span>
+      {tools}
     </div>
   );
 }
@@ -37,6 +40,7 @@ export function AnswerTile<T extends string | number>({
   symbol,
   disabled,
   sounding,
+  example,
   onPick,
   children,
 }: {
@@ -46,6 +50,7 @@ export function AnswerTile<T extends string | number>({
   symbol?: string;
   disabled: boolean;
   sounding?: boolean;
+  example?: boolean;
   onPick: (value: T) => void;
   children: ReactNode;
 }) {
@@ -64,7 +69,7 @@ export function AnswerTile<T extends string | number>({
       className={className}
       disabled={disabled}
       onClick={() => onPick(value)}
-      aria-pressed={picked}
+      aria-pressed={example ?? picked}
       aria-keyshortcuts={shortcut}
       data-symbol={symbol}
     >

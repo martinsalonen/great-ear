@@ -78,6 +78,25 @@ export function App() {
     main.current?.focus();
   }, [route]);
 
+  const siteLinks = (
+    <nav aria-label="Site" className="site-nav">
+      {/* Each page's link, except on that page itself. */}
+      {route !== "changes" && <a href={ROUTE_PATHS.changes}>What's new</a>}
+      {route !== "about" && <a href={ROUTE_PATHS.about}>About</a>}
+      <a
+        className="github-link"
+        href={REPO_URL}
+        aria-label="Source code on GitHub"
+      >
+        <GitHubMark />
+      </a>
+    </nav>
+  );
+  const back = (
+    <nav aria-label="Back">
+      <a href={ROUTE_PATHS.home}>← All exercises</a>
+    </nav>
+  );
   return (
     <>
       <main ref={main} tabIndex={-1} className={`page-${route}`}>
@@ -86,7 +105,7 @@ export function App() {
             tag comes later, into a slot that always keeps its room. */}
         <header className="app-title">
           <h1>
-            {route === "home" && (
+            {(route === "home" || route === "intervals") && (
               <svg
                 width="30"
                 height="36"
@@ -132,20 +151,7 @@ export function App() {
             {__OFFLINE__ && route === "home" && (
               <UpdateButton onUpdating={setUpdating} />
             )}
-            <nav aria-label="Site" className="site-nav">
-              {/* Each page's link, except on that page itself. */}
-              {route !== "changes" && (
-                <a href={ROUTE_PATHS.changes}>What's new</a>
-              )}
-              {route !== "about" && <a href={ROUTE_PATHS.about}>About</a>}
-              <a
-                className="github-link"
-                href={REPO_URL}
-                aria-label="Source code on GitHub"
-              >
-                <GitHubMark />
-              </a>
-            </nav>
+            {route === "intervals" ? back : siteLinks}
           </div>
         </header>
         {route === "home" ? (
@@ -155,9 +161,7 @@ export function App() {
           </>
         ) : (
           <>
-            <nav aria-label="Back">
-              <a href={ROUTE_PATHS.home}>← All exercises</a>
-            </nav>
+            {route !== "intervals" && back}
             {route === "intervals" ? (
               <IntervalQuiz />
             ) : route === "degrees" ? (
@@ -179,6 +183,7 @@ export function App() {
         )}
       </main>
       <footer>
+        {route === "intervals" && siteLinks}
         {/* role="list": Safari drops a list's meaning once its bullets are
             styled away. */}
         <ul className="footer-links" role="list">

@@ -1,0 +1,627 @@
+/* Intervals shares Home's paper and ink. Keep this exercise's layout local. */
+body:has(.page-intervals) {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+main.page-intervals .app-title {
+  margin: 0 0 0.45rem;
+  gap: 0 0.25rem;
+  border-bottom: 1px solid var(--outline-var);
+}
+main.page-intervals h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 1.125rem;
+  letter-spacing: -0.05em;
+  color: var(--on);
+}
+.page-intervals h1 svg {
+  width: 1.3rem;
+  height: 1.7rem;
+  color: var(--chords-ink);
+}
+.page-intervals + footer .site-nav {
+  justify-content: flex-start;
+  gap: 0.55rem;
+  font-size: 0.81rem;
+}
+.page-intervals .exercise-heading {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+}
+.page-intervals .exercise-heading h2 {
+  letter-spacing: -0.05em;
+}
+.page-intervals .exercise-mode {
+  margin-left: auto;
+  background: transparent;
+  padding-inline: 0.15rem;
+}
+.page-intervals .label-gear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: var(--container);
+  color: var(--on-var);
+  border-radius: 50%;
+}
+.label-gear svg {
+  width: 1.28rem;
+}
+.label-options {
+  width: min(19rem, 88vw);
+  padding: 0;
+  color: var(--on);
+  background: var(--surface);
+  border: 1px solid var(--outline-var);
+  border-radius: 1.2rem;
+  box-shadow: 0 12px 48px #102f292b;
+}
+.label-options::backdrop {
+  background: #0b302d38;
+}
+.label-options > div {
+  padding: 0.6rem 0.8rem 1rem;
+}
+.label-options form,
+.label-options button {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.label-options form {
+  justify-content: space-between;
+  padding-left: 0.5rem;
+}
+.label-options button {
+  border: none;
+  background: none;
+  min-height: 2.8rem;
+  padding: 0.45rem 0.7rem;
+  width: 100%;
+  border-radius: 0.7rem;
+  justify-content: start;
+  color: var(--on);
+}
+.label-options form button {
+  width: 2.8rem;
+  justify-content: center;
+  font-size: 1.4rem;
+}
+.label-options button[aria-pressed="true"] {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.label-options button span {
+  width: 2.25rem;
+  font-weight: 700;
+}
+.label-options b {
+  margin-left: auto;
+}
+.label-options p {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--on-var);
+  margin: 0.7rem 0.5rem 0;
+}
+.page-intervals .settings:not([open]) {
+  background: transparent;
+  padding-inline: 0.1rem;
+  box-shadow: none;
+  border-block: 1px solid var(--outline-var);
+  border-radius: 0;
+}
+.page-intervals .step-button {
+  border-radius: 50%;
+  background: var(--container);
+}
+.page-intervals .step-line p {
+  color: var(--on-var);
+}
+.page-intervals .course-next {
+  color: var(--on-var);
+}
+.page-intervals .result-slot .intro.prompt {
+  background: transparent;
+  padding-inline: 0;
+  text-align: center;
+  text-wrap: balance;
+}
+.page-intervals .result-slot .intro.prompt:not(:has(.announcement)) {
+  font-weight: 550;
+  letter-spacing: -0.015em;
+}
+.page-intervals .result-slot :is(.correct, .wrong) {
+  font-weight: 550;
+  border-radius: 0.9rem;
+  line-height: 1.23;
+  padding-block: 0.52rem;
+}
+.page-intervals .result-slot .correct {
+  box-shadow: inset 0.25rem 0 #16845e;
+}
+.page-intervals .result-slot .wrong {
+  box-shadow: inset 0.25rem 0 var(--bad-line);
+}
+.page-intervals .answers .answer {
+  background: var(--surface);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 62%, var(--outline-var));
+  color: var(--on);
+  border-radius: 1.1rem;
+  font-weight: 650;
+}
+.page-intervals .answer:disabled {
+  background: transparent;
+  color: var(--on-var);
+  border-color: var(--outline-var);
+}
+.page-intervals .answer:is(:hover, :active):enabled {
+  background: var(--container);
+}
+.page-intervals .answers .answer.right {
+  background: var(--ok-container);
+  color: var(--on-ok-container);
+  border-color: #16845e;
+}
+.page-intervals .answer.right[aria-pressed="true"] {
+  background: #08744d;
+  color: white;
+}
+.page-intervals .answers .answer.picked {
+  background: var(--bad-container);
+  border-color: var(--bad-line);
+  color: var(--on-bad-container);
+}
+.page-intervals .action-row button {
+  border-radius: 2rem;
+  font-weight: 650;
+}
+.page-intervals .action-row .tonal {
+  background: var(--surface);
+  color: var(--primary);
+  border: 1.5px solid var(--primary);
+}
+.page-intervals .action-row button.filled:only-child::before,
+.try-example::before {
+  content: "";
+  display: inline-block;
+  width: 0.58em;
+  height: 0.72em;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  background: currentColor;
+  margin-right: 0.55em;
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .answer {
+  min-height: 4rem;
+  border-radius: 2.5rem;
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .answer::before {
+  order: 1;
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .answer-label {
+  font-size: 1.03rem;
+  letter-spacing: -0.025em;
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .answer .mark {
+  right: 1rem;
+  bottom: 0.6rem;
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .answer .play-icon {
+  left: 1.1rem;
+  top: auto;
+  bottom: 0.77rem;
+}
+@media (pointer: coarse) {
+  @container (18rem <= width < 30rem) {
+    .page-intervals .answers:has(> :nth-child(8)) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.36rem;
+    }
+    .page-intervals .answers:has(> :nth-child(8)) .answer {
+      min-height: 3.75rem;
+      padding: 0.22rem 0.04rem;
+    }
+    .page-intervals .answers:has(> :nth-child(8)) .answer-label {
+      font-size: 0.775rem;
+      letter-spacing: -0.03em;
+    }
+    .page-intervals .answers:has(> :nth-child(8)) .answer::before {
+      font-size: 1.1rem;
+    }
+  }
+}
+.interval-listen {
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.interval-space,
+.page-intervals .interval-readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 25rem;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+/* Reserve exactly the guided piano's SVG viewBox and readout height for
+   the waveform. The first row of controls must not move on an answer. */
+.interval-space {
+  aspect-ratio: 202/80;
+  margin-top: 1.8rem;
+  min-width: 0;
+}
+.listening-wave {
+  width: 100%;
+  fill: none;
+  stroke-width: 0.7;
+  opacity: 0.85;
+}
+.listening-wave .teal {
+  stroke: var(--primary);
+  stroke-opacity: 0.55;
+}
+.listening-wave .coral {
+  stroke: var(--chords-ink);
+  stroke-opacity: 0.55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .listening-wave.active g {
+    transform-origin: center;
+    animation: breathe-wave 0.94s ease-in-out infinite alternate;
+  }
+  .listening-wave.active .coral {
+    animation-delay: -0.65s;
+  }
+}
+@keyframes breathe-wave {
+  from {
+    transform: scaleY(0.5);
+  }
+  to {
+    transform: scaleY(1.14);
+  }
+}
+.interval-listen .try-example {
+  position: absolute;
+  bottom: 0;
+  background: transparent;
+  color: var(--primary);
+  font-weight: 650;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  border: none;
+  z-index: 1;
+}
+.interval-listen .try-example:hover {
+  text-decoration: underline;
+}
+.page-intervals .interval-readout {
+  background: #183933;
+  color: #fff4d5;
+  border-radius: 0.85rem 0.85rem 0 0;
+  height: 1.8rem;
+  line-height: 1.1;
+  justify-content: space-evenly;
+  font-size: min(0.8rem, 4.15cqi);
+  font-weight: 650;
+  flex-wrap: nowrap;
+  column-gap: 0.3rem;
+  padding: 0.12rem 0.25rem;
+}
+.page-intervals .guided-keys {
+  background: #193b35;
+  border-radius: 0 0 0.4rem 0.4rem;
+  box-shadow: 0 0.23rem 0 #17393242;
+}
+.guided-keys .white rect:first-child {
+  fill: #fffdf6;
+  stroke: #193b35;
+}
+.guided-keys .black rect:first-child {
+  fill: #152f2d;
+  stroke: #112926;
+  stroke-width: 0.7;
+}
+.guided-keys g.reference rect:first-child {
+  fill: #dfedff;
+  stroke: #1b608f;
+  stroke-width: 1.6;
+}
+.guided-keys g.target rect:first-child {
+  fill: #daf6e7;
+  stroke: #08744d;
+  stroke-width: 1.6;
+}
+.guided-keys g.mistake rect:first-child {
+  fill: #ffe9e2;
+  stroke: #b83222;
+  stroke-width: 1.6;
+}
+.guided-keys g.lit:not(.reference, .target, .mistake) rect:first-child {
+  fill: #e2e4fa;
+  stroke: #495887;
+}
+.guided-keys .mark,
+.guided-keys .lit .mark,
+.guided-keys .lit text,
+.guided-keys .key-guide text {
+  fill: #124458;
+}
+.guided-keys .lit text,
+.guided-keys .key-guide text {
+  font-size: 6.4px;
+}
+.guided-keys .key-guide .syllable {
+  font:
+    700 8px Georgia,
+    serif;
+}
+.guided-keys .key-guide.target text {
+  fill: #075e40;
+}
+.guided-keys .key-guide.mistake text {
+  fill: #a62d20;
+}
+.guided-keys .key-guide .outcome {
+  font-size: 7px;
+}
+.guided-keys [role="button"]:focus-visible rect:first-child {
+  stroke: #007bcd;
+  stroke-width: 2;
+}
+.page-intervals .bar-keyboard .now-playing {
+  margin-top: 0.25rem;
+}
+
+.page-intervals .result-slot .intro.prompt strong {
+  font-size: clamp(1.35rem, 6.6vw, 1.9rem);
+  line-height: 1.13;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.page-intervals .interval-readout span {
+  white-space: nowrap;
+}
+.page-intervals .guided-keys {
+  max-width: 25rem;
+}
+.page-intervals .answers .answer:enabled:hover:not(.right, .picked) {
+  background: var(--primary-container);
+}
+@container (width < 18rem) {
+  .page-intervals .exercise-heading .exercise-mode {
+    display: none;
+  }
+  .page-intervals .exercise-heading .label-gear {
+    margin-left: auto;
+  }
+  .page-intervals .answers:not(:has(> :nth-child(3))) .answer-label {
+    font-size: 0.875rem;
+  }
+  .page-intervals .answers:not(:has(> :nth-child(3))) .answer .mark {
+    right: 0.4rem;
+    bottom: auto;
+    top: 0.15rem;
+  }
+  .page-intervals .answers:not(:has(> :nth-child(3))) .answer .play-icon {
+    left: 0.4rem;
+    top: 0.3rem;
+    bottom: auto;
+  }
+  .page-intervals .interval-readout .pitch-name {
+    display: none;
+  }
+
+  .page-intervals .interval-readout {
+    font-size: min(0.8rem, 5cqi);
+  }
+  .page-intervals .result-slot :is(.correct, .wrong) {
+    padding-block: 0.25rem;
+  }
+  .page-intervals .result-slot.level-change .correct {
+    line-height: 1.2;
+  }
+}
+@container (width < 14rem) {
+  .page-intervals .exercise-heading .label-gear {
+    width: 44px;
+    height: 44px;
+  }
+  .page-intervals .exercise-heading h2 {
+    font-size: 1.4rem;
+  }
+  .page-intervals .result-slot .intro.prompt strong {
+    font-size: 1rem;
+  }
+}
+@container (width >= 18rem) {
+  .page-intervals .quiz-page .course-next {
+    column-gap: 0.7rem;
+  }
+  .page-intervals .quiz-page .course {
+    margin-bottom: 0;
+  }
+  .page-intervals .level-line {
+    font-weight: 650;
+  }
+  .page-intervals .quiz-page .step-line p {
+    min-height: 2.55em;
+    line-height: 1.25;
+  }
+  .page-intervals .quiz-page .result-slot {
+    margin-block: 0.35rem;
+  }
+  .page-intervals .quiz-page .settings {
+    margin-bottom: 0.55rem;
+  }
+}
+@media (max-height: 760px) {
+  .page-intervals .quiz-page .result-slot {
+    margin-block: 0.15rem;
+  }
+  .page-intervals .quiz-page .exercise-heading {
+    margin-bottom: 0;
+  }
+}
+
+.guided-keys [data-midi] rect {
+  pointer-events: fill;
+}
+.page-intervals .question-live .intro.prompt:not(:has(.announcement)) {
+  padding-block: 0.25rem;
+  font-size: min(1.7rem, 6.6vw);
+
+  line-height: 1.13;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+
+@container (width < 13rem) {
+  .page-intervals .result-slot :is(.correct, .wrong) {
+    font-size: 0.875rem;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    padding-inline: 0.4rem;
+  }
+  .page-intervals .result-slot .intro.prompt {
+    font-size: 0.875rem;
+    line-height: 1.15;
+  }
+}
+@media (height <= 680px) {
+  @container (11rem <= width < 12rem) {
+    .page-intervals .harmonic-course .result-slot {
+      min-height: 4.5rem;
+    }
+  }
+}
+.page-intervals .bar-keyboard:has([role="button"]) .now-playing:empty::before {
+  content: "Tap a key to play a single note." / "";
+  font-weight: 500;
+  color: var(--on-var);
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .right::before {
+  content: "Correct answer" / "";
+}
+.page-intervals .answers:not(:has(> :nth-child(3))) .picked::before {
+  content: "Your answer" / "";
+}
+.page-intervals
+  .answers:not(:has(> :nth-child(3)))
+  .right[aria-pressed="true"]::before {
+  content: "Correct" / "";
+}
+.page-intervals .answers[aria-label="Examples"] .answer::before {
+  content: "Hear example" / "";
+}
+.page-intervals .answers[aria-label="Examples"] .answer[aria-pressed="true"],
+.page-intervals .answers[aria-label="Examples"] .answer.sounding {
+  background: var(--primary-container);
+}
+@container (width >= 18rem) {
+  .page-intervals .result-slot .intro.prompt:has(strong) {
+    font-size: 1rem;
+  }
+}
+
+.page-intervals .app-title nav[aria-label="Back"] {
+  font-size: 0.875rem;
+}
+.page-intervals .answer:has(.play-icon):not(.picked, .right)::before {
+  content: attr(data-symbol) / "";
+}
+.page-intervals .interval-readout .pitch-name {
+  font-weight: 500;
+}
+@container (width < 18rem) {
+  .page-intervals .app-title nav[aria-label="Back"] {
+    font-size: 0.8rem;
+  }
+}
+
+@container (width >= 22rem) {
+  .page-intervals .label-gear {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-inline: 0.65rem;
+    width: auto;
+    border-radius: 1.75rem;
+    font-size: 0.8rem;
+  }
+}
+@container (width < 22rem) {
+  .page-intervals .label-gear span {
+    display: none;
+  }
+}
+.guided-keys .key-guide.on-black text {
+  font-size: 6.5px;
+}
+.guided-keys .key-guide.on-black .syllable {
+  font-size: 7.3px;
+}
+.guided-keys g[data-midi].ringing rect:first-child {
+  fill: #ffdd89;
+  stroke: #a66204;
+  stroke-width: 2;
+}
+.guided-keys .key-guide.ringing text {
+  fill: #4c3209;
+}
+@media (pointer: coarse) {
+  @container (18rem <= width < 30rem) {
+    .page-intervals .answers:has(> :nth-child(8)) .answer .mark {
+      top: 0.4rem;
+      bottom: auto;
+      right: 0.4rem;
+      font-size: 0.8rem;
+    }
+    .page-intervals .quiz-page:has(.answers > :nth-child(13)) .result-slot {
+      min-height: 4rem;
+      margin: 0;
+    }
+    .page-intervals
+      .quiz-page:has(.answers > :nth-child(13))
+      .action-bar::before {
+      height: 0.2rem;
+    }
+    .page-intervals .answers:has(> :nth-child(13)) {
+      gap: 0.22rem;
+    }
+    .page-intervals .answers:has(> :nth-child(13)) .answer {
+      min-height: 2.75rem;
+      line-height: 1.1;
+      gap: 0.05rem;
+      padding-block: 0.1rem;
+      border-radius: 0.72rem;
+    }
+    .page-intervals .answers:has(> :nth-child(13)) .answer::before {
+      font-size: 0.96rem;
+    }
+    .page-intervals .answers:has(> :nth-child(13)) .answer-label {
+      font-size: 0.72rem;
+    }
+  }
+}
+
+/* Match the question's prompt and piano on both sides of Start questions. */
+.page-intervals .preview-intro.result-slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.page-intervals .preview-intro.result-slot p {
+  margin: 0;
+}

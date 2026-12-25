@@ -29,6 +29,11 @@ function neighbour(focus: IntervalName, choices: IntervalName[]): IntervalName {
     )[0]!;
 }
 
+export function exampleRoot(question: IntervalQuestion) {
+  const chroma = Note.chroma(question.root)!;
+  return chroma >= 3 && chroma <= 9 ? "C3" : "F#3";
+}
+
 /** Use the middle register and a pitch class at least three semitones
  * away. Neither the answer nor a draw from the question picker is needed. */
 export function previewFor(state: QuizState): HarmonicPreview | null {
@@ -37,8 +42,7 @@ export function previewFor(state: QuizState): HarmonicPreview | null {
   const choices = stepIntervals(state.scale, progress.step);
   const focus = stepNewest(progress, state.scale);
   if (!focus || !choices.includes(focus)) return null;
-  const chroma = Note.chroma(state.question.root)!;
-  const root = chroma >= 3 && chroma <= 9 ? "C3" : "F#3";
+  const root = exampleRoot(state.question);
   const example = (name: IntervalName) =>
     intervalQuestion(root, name, "harmonic", true);
   return {
