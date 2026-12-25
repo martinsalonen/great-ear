@@ -819,6 +819,7 @@ export function IntervalQuiz() {
 
   const { sound, mode, key, scale, chosen, rotation, autoChange } = quiz;
   const asking = askedIntervals(scale, chosen);
+  const namesOnly = asking.length > 2;
   const { question, tally, lastResult } = quiz;
   const guidedHarmonic = quiz.progressive && sound === "harmonic";
   const canSplit = guidedHarmonic && lastResult && !lastResult.correct;
@@ -1492,9 +1493,8 @@ export function IntervalQuiz() {
             )}
 
             {lastResult && (
-              // Only for screen readers, which don't get what shows the same on
-              // the answers: the play icons, and the outline on the interval
-              // sounding.
+              // Describe how the listening buttons now work, including
+              // the direction of playback, for screen readers.
               <p className="visually-hidden">
                 Tap an interval to hear it{" "}
                 {
@@ -1553,7 +1553,9 @@ export function IntervalQuiz() {
               introduction
                 ? "Try an example or start the quiz."
                 : lastResult
-                  ? "Replay an interval or tap a key."
+                  ? namesOnly
+                    ? "▶\uFE0E  Tap an interval to replay it, or play a key."
+                    : "Replay an interval or tap a key."
                   : preview
                     ? "Tap an example to hear it again."
                     : !heard && sound === "melodic"
@@ -1612,7 +1614,9 @@ export function IntervalQuiz() {
             </div>
           ) : (
             <div
-              className="answers named"
+              className={
+                namesOnly ? "answers named interval-names" : "answers named"
+              }
               role="group"
               aria-label={example ? "Examples" : "Answers"}
             >
@@ -1620,7 +1624,8 @@ export function IntervalQuiz() {
                 <AnswerTile
                   key={name}
                   value={name}
-                  symbol={short}
+                  symbol={namesOnly ? undefined : short}
+                  showPlayIcon={!namesOnly}
                   shortcut={keyLabel(name)}
                   result={
                     lastResult && {

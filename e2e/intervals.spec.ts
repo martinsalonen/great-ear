@@ -402,9 +402,8 @@ test("after an answer, plays the other intervals to compare", async ({
     .getByRole("button");
   const nowPlaying = page.getByText(/^Playing: /);
 
-  // No play icons before answering; one on every answer after.
-  // The icons are only drawn, hidden from screen readers, so they're found
-  // by their class.
+  // The answers share one replay hint. It only appears after grading,
+  // when every button becomes playable.
   const icons = page
     .getByRole("group", { name: "Answers" })
     .locator(".play-icon");
@@ -412,9 +411,12 @@ test("after an answer, plays the other intervals to compare", async ({
   await expect(icons).toHaveCount(0);
   await page.getByRole("button", { name: "Perfect 5th" }).click();
   await expect(page.getByTestId("totals")).toHaveText(/^1 answered,/);
-  await expect(icons).toHaveCount(await answers.count());
-  for (const icon of await icons.all()) await expect(icon).toBeVisible();
-  // The icon doesn't change the buttons' names.
+  await expect(icons).toHaveCount(0);
+  await expect(find.nowPlaying(page)).toHaveAttribute(
+    "data-prompt",
+    /Tap an interval to replay/,
+  );
+  // Switching to replay doesn't change the buttons' names.
   await expect(
     page.getByRole("button", { name: "Perfect 5th", exact: true }),
   ).toBeVisible();
@@ -975,18 +977,15 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
 }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const stepLine = find.stepLine(page);
-  /**
-   * How far the first answer is below the page's heading: the step line is
-   * between them. Until #174 the test watched the Play button, which was
-   * under the step line then and is now in the bar at the bottom of the
-   * screen. Measured from the heading, so it doesn't matter whether the
-   * build line above it has arrived yet.
-   */
+  // The grid grows upwards as it gains rows. Compare both edges for the
+  // same set of choices and the bottom edge across different row counts.
   const answersBelowHeading = () =>
     page.evaluate(() => {
-      const top = (selector: string) =>
-        document.querySelector(selector)?.getBoundingClientRect().top ?? NaN;
-      return top('[aria-label="Answers"] button') - top("h2");
+      const heading = document.querySelector("h2")!.getBoundingClientRect();
+      const grid = document
+        .querySelector('[aria-label="Answers"]')!
+        .getBoundingClientRect();
+      return { top: grid.top - heading.top, bottom: grid.bottom - heading.top };
     });
 
   /** Loads a save at this place on Chromatic's ladder. */
@@ -1020,7 +1019,12 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
   await loadAt({ step: 1, drill: 0, points: 0, newest: 0 });
   await expect(stepLine).toHaveText("Step 1 of 11 · 0/12 points");
   const shortest = await answersBelowHeading();
-  expect(shortest).toBeGreaterThan(0);
+  expect(shortest.top).toBeGreaterThan(0);
+
+  await loadAt({ step: 3, drill: 0, points: 0, newest: 0 });
+  const fourChoices = await answersBelowHeading();
+  expect(fourChoices.bottom).toBe(shortest.bottom);
+  expect(fourChoices.top).toBeLessThan(shortest.top);
 
   // The longest: the longest interval name that can be new, in a named
   // drill, with both counts.
@@ -1029,7 +1033,7 @@ test("the step line keeps the answers still on a 360 px phone (#148)", async ({
     "Step 3 of 11 · every octave · 11/12 points · Perfect 4ths: 2 of 5",
   );
   expect(await lines()).toBeLessThanOrEqual(2);
-  expect(await answersBelowHeading()).toBe(shortest);
+  expect(await answersBelowHeading()).toEqual(fourChoices);
 });
 
 test("after completing a group, moves on to the next", async ({ page }) => {
@@ -1722,7 +1726,9 @@ test.describe("on a wide screen", () => {
   });
 });
 
-test("answer names stay put when the play icons appear", async ({ page }) => {
+test("answer names stay put when replay becomes available", async ({
+  page,
+}) => {
   await page.goto("/#/intervals");
   const answers = page
     .getByRole("group", { name: "Answers" })
@@ -1743,12 +1749,16 @@ test("answer names stay put when the play icons appear", async ({ page }) => {
 
   await page.getByRole("button", { name: "Play" }).click();
   await expect(answers.first()).toBeEnabled();
-  // The icons are only drawn, so they're found by their class.
+  // The whole set shares the replay hint.
   await expect(page.locator(".play-icon")).toHaveCount(0);
   const before = await starts();
 
   await answers.first().click();
-  await expect(page.locator(".play-icon")).toHaveCount(await answers.count());
+  await expect(page.locator(".play-icon")).toHaveCount(0);
+  await expect(find.nowPlaying(page)).toHaveAttribute(
+    "data-prompt",
+    /Tap an interval to replay/,
+  );
   expect(await starts()).toEqual(before);
 });
 

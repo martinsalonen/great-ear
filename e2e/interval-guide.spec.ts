@@ -297,3 +297,72 @@ test("an unselected black key uses light labels until it sounds", async ({
   await expect(fifth).not.toHaveClass(/ringing/);
   expect(await contrast()).toBeGreaterThanOrEqual(4.5);
 });
+
+test.describe("later Intervals on a phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  for (const [scale, step, count] of [
+    ["major", 3, 4],
+    ["minor", 6, 7],
+    ["chromatic", 11, 12],
+  ] as const) {
+    test(`shows ${count} names without shorthand and keeps labels still on replay`, async ({
+      page,
+    }) => {
+      await page.addInitScript(
+        ({ scale, step }) => {
+          Math.random = () => 0.001;
+          localStorage.setItem(
+            "great-ear:intervals",
+            JSON.stringify({
+              version: 2,
+              settings: { progressive: true, scale, mode: "both" },
+              progress: {
+                [scale]: { melodic: { step, drill: 2, points: 7, newest: 3 } },
+              },
+            }),
+          );
+        },
+        { scale, step },
+      );
+      await page.goto("/intervals");
+      await find
+        .actionBar(page)
+        .getByRole("button", { name: "Play", exact: true })
+        .tap();
+      const cards = answers(page).getByRole("button");
+      await expect(cards).toHaveCount(count);
+      await expect(cards.last()).toBeEnabled();
+      const labels = answers(page).locator(".answer-label");
+      const positions = () =>
+        labels.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect();
+            return [x, y, width, height];
+          }),
+        );
+      await expect(
+        answers(page).locator("[data-symbol], .play-icon"),
+      ).toHaveCount(0);
+      await expect(labels.last()).toHaveText("Octave");
+      await expect(labels.last()).toBeInViewport({ ratio: 1 });
+      const before = await positions();
+      const offsets = await labels.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const label = node.getBoundingClientRect();
+          const card = node.closest("button")!.getBoundingClientRect();
+          return label.x + label.width / 2 - (card.x + card.width / 2);
+        }),
+      );
+      for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1);
+      await cards.last().tap();
+      await expect(find.wrongResult(page)).toBeVisible();
+      await expect(answers(page).locator(".play-icon")).toHaveCount(0);
+      await expect(answers(page).locator(".mark")).toHaveCount(2);
+      expect(await positions()).toEqual(before);
+      await cards.last().tap();
+      await expect(find.nowPlaying(page)).toContainText("Playing: Octave");
+      expect(await positions()).toEqual(before);
+      await expect(page.getByTestId("totals")).toContainText("1 answered");
+    });
+  }
+});

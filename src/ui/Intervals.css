@@ -115,26 +115,6 @@
   font-size: 1.03rem;
   letter-spacing: -0.025em;
 }
-@media (pointer: coarse) {
-  @container (18rem <= width < 30rem) {
-    .page-intervals .answers:has(> :nth-child(8)) {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.36rem;
-    }
-    .page-intervals .answers:has(> :nth-child(8)) .answer {
-      min-height: max(46px, 2.85rem);
-      border-radius: 0.85rem;
-      padding: 2px 0.04rem;
-    }
-    .page-intervals .answers:has(> :nth-child(8)) .answer-label {
-      font-size: 0.775rem;
-      letter-spacing: -0.03em;
-    }
-    .page-intervals .answers:has(> :nth-child(8)) .answer::before {
-      font-size: 1.1rem;
-    }
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .listening-wave.active g {
     transform-origin: center;
@@ -1059,14 +1039,6 @@ main.page-intervals .step-caption h2 {
 .page-intervals .quiz-page.harmonic-course .action-row button {
   min-height: var(--action);
 }
-@media (pointer: coarse) {
-  .page-intervals .answers:has(> :nth-child(8)) .answer .mark {
-    top: 0.35rem;
-    bottom: auto;
-    right: 0.35rem;
-    font-size: 0.8rem;
-  }
-}
 @container (width < 18rem) {
   .page-intervals .quiz-page:not(.harmonic-course) .action-row .next {
     flex-basis: auto;
@@ -1219,15 +1191,8 @@ main.page-intervals .step-caption h2 {
   .page-intervals .interval-stage {
     min-height: min(800px, calc(100svh - var(--head) - var(--credit)));
   }
-  .page-intervals .answers:has(> :nth-child(4)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .page-intervals .practice-title {
     padding-top: 12px;
-  }
-  .page-intervals .answers:has(> :nth-child(4)) .answer {
-    min-height: 3.85rem;
-    padding-block: 0.15rem;
   }
 }
 @media (max-width: 899px) {
@@ -1236,46 +1201,145 @@ main.page-intervals .step-caption h2 {
     .practice-display {
     min-height: 245px;
   }
-  .page-intervals .answers:has(> :nth-child(8)) {
-    gap: 4px;
+}
+
+/* Keep the opening pair's teaching prompts. Larger sets have one name
+   per button and a shared replay hint above the grid. */
+.page-intervals .practice-choices .interval-names {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.page-intervals
+  .interval-names:has(> :nth-child(4)):not(:has(> :nth-child(8))) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.page-intervals .practice-choices .interval-names .answer:last-child {
+  grid-column: auto;
+}
+.page-intervals
+  .practice-choices
+  .interval-names
+  .answer:last-child:is(:nth-child(5), :nth-child(7)) {
+  grid-column: 1 / -1;
+}
+.page-intervals .practice-choices .interval-names .answer {
+  min-height: max(47px, 2.5rem);
+  border-radius: 15px;
+  padding: 0 16px;
+  line-height: 1.15;
+}
+.page-intervals .interval-names .answer:enabled:not(.right, .picked) {
+  border-color: var(--rim);
+}
+.page-intervals .practice-choices .interval-names .answer-label {
+  font-size: 0.9375rem;
+  font-weight: 580;
+  letter-spacing: -0.02em;
+}
+.page-intervals .interval-names .answer .mark {
+  position: absolute;
+  left: max(2px, calc(50% - 58px));
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  font-size: 10px;
+  background: #087347;
+  color: white;
+  border-radius: 50%;
+}
+.page-intervals .interval-names .answer.picked .mark {
+  background: #b33921;
+}
+/* With a mouse, reserve the right edge for the shortcut and the result. */
+@media (hover: hover) and (pointer: fine) {
+  .page-intervals .practice-choices .interval-names .answer {
+    padding-inline: 3px 1.6rem;
+    min-height: max(56px, 3rem);
   }
-  @container (width >= 18rem) {
-    .page-intervals .answers:has(> :nth-child(3)):not(:has(> :nth-child(5))) {
-      grid-template-columns: none;
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-      gap: 5px;
+  .page-intervals .interval-names .answer .mark {
+    left: auto;
+    transform: none;
+    right: 6px;
+    bottom: 5px;
+    top: auto;
+  }
+  .page-intervals .interval-names .answer-label[data-key]::after {
+    top: 3px;
+    right: 4px;
+    transform: none;
+    font-size: min(0.62rem, 11px);
+    padding: 0 3px;
+  }
+}
+/* Shorten the margins before falling back to two columns for large text. */
+@media (pointer: coarse) {
+  @container (width < 22rem) {
+    .page-intervals .practice-choices .interval-names {
+      gap: 4px;
     }
-    .page-intervals
-      .answers:has(> :nth-child(3)):not(:has(> :nth-child(5)))
-      .answer {
-      grid-column: auto;
-      min-height: var(--keyrow);
-      padding: 2px;
-      font-size: 0.79rem;
-      line-height: 1.12;
-    }
-    .page-intervals
-      .answers:has(> :nth-child(3)):not(:has(> :nth-child(5)))
-      .answer::before {
-      font-size: 1rem;
+    .page-intervals .practice-choices .interval-names .answer-label {
+      font-size: 0.855rem;
     }
   }
 }
-
-/* Short landscape phones need the keyboard and Replay within a single
-   screen even with all twelve chromatic choices between them. */
+@container (width < 17rem) {
+  .page-intervals .practice-choices .interval-names {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .page-intervals
+    .practice-choices
+    .interval-names
+    .answer:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (width < 15rem) {
+  .page-intervals .practice-choices .interval-names .answer {
+    min-height: 3rem;
+    padding: 0.8rem 2px 0.1rem;
+  }
+  .page-intervals .interval-names .answer .mark {
+    transform: none;
+    top: 2px;
+    left: 5px;
+    right: auto;
+    bottom: auto;
+  }
+  .page-intervals .practice-choices .interval-names .answer-label {
+    font-size: 0.8rem;
+  }
+}
+/* For all fourteen choices on a short phone, save a little vertical
+   space while retaining a 44px tap target. */
+@media (max-height: 635px) and (pointer: coarse) {
+  .page-intervals .practice-choices .interval-names:has(> :nth-child(13)) {
+    gap: 3px;
+  }
+  .page-intervals
+    .practice-choices
+    .interval-names:has(> :nth-child(13))
+    .answer {
+    min-height: max(44px, 2.5rem);
+  }
+}
+/* Keep Replay within reach of the piano in landscape. */
 @media (min-width: 640px) and (max-height: 480px) {
-  .page-intervals .practice-choices .answers:has(> :nth-child(8)) {
+  .page-intervals .practice-choices .interval-names:has(> :nth-child(8)) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
-  .page-intervals .practice-choices .answers:has(> :nth-child(8)) .answer {
-    padding: 2px;
+  .page-intervals
+    .practice-choices
+    .interval-names:has(> :nth-child(8))
+    .answer {
     min-height: 48px;
-    font-size: min(0.75rem, 15px);
   }
-  .page-intervals .answers:has(> :nth-child(8)) .answer::before {
-    font-size: min(0.85rem, 16px);
+  .page-intervals .practice-choices .interval-names .answer-label {
+    font-size: min(0.9375rem, 15px);
   }
 }

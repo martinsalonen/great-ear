@@ -35,6 +35,7 @@ export function AnswerTile<T extends string | number>({
   result,
   shortcut,
   symbol,
+  showPlayIcon = true,
   disabled,
   sounding,
   example,
@@ -45,6 +46,7 @@ export function AnswerTile<T extends string | number>({
   result: { asked: T; chosen: T } | null;
   shortcut: string;
   symbol?: string;
+  showPlayIcon?: boolean;
   disabled: boolean;
   sounding?: boolean;
   example?: boolean;
@@ -70,7 +72,7 @@ export function AnswerTile<T extends string | number>({
       aria-keyshortcuts={shortcut}
       data-symbol={symbol}
     >
-      {result && <PlayIcon />}
+      {result && showPlayIcon && <PlayIcon />}
       <span className="answer-label" data-key={shortcut}>
         {children}
       </span>
