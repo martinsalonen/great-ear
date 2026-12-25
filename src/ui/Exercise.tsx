@@ -7,12 +7,10 @@ import { PlayIcon } from "./PlayIcon";
 export function ExerciseHeading({
   exercise,
   mode,
-  tools,
   children,
 }: {
   exercise: Exercise;
   mode: string;
-  tools?: ReactNode;
   children: string;
 }) {
   return (
@@ -27,7 +25,6 @@ export function ExerciseHeading({
         </svg>
         <span>{mode}</span>
       </span>
-      {tools}
     </div>
   );
 }

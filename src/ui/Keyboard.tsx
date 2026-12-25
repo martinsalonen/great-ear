@@ -12,8 +12,8 @@
  * it, and the page says the same in words.
  */
 
-import { useState, type KeyboardEvent } from "react";
-import { WHITE_KEYS, keysFrom } from "./keyboardLayout";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
+import { WHITE_KEYS, keysFrom, isWhite } from "./keyboardLayout";
 
 /**
  * The width and height of a white key, in the drawing's units: short, as
@@ -91,6 +91,7 @@ export function Keyboard({
   marked = [],
   playable,
   guide,
+  ninths,
 }: {
   /**
    * The lowest note to show, as MIDI: the keyboard starts on the white key
@@ -103,11 +104,16 @@ export function Keyboard({
   /** Available after grading or during an unscored melodic example. */
   playable?: Playable;
   guide?: (midi: number) => KeyGuide | undefined;
+  ninths?: boolean;
 }) {
-  const height = guide ? 78 : KEY_HEIGHT;
-  const blackHeight = guide ? 43 : BLACK_HEIGHT;
-  const blackWidth = guide ? 14 : BLACK_WIDTH;
-  const keys = keysFrom(low);
+  const height = guide ? 86 : KEY_HEIGHT;
+  const blackHeight = guide ? 48 : BLACK_HEIGHT;
+  const blackWidth = guide ? 15 : BLACK_WIDTH;
+  // Keep the full octave in view, including the upper black key.
+  const keys = keysFrom(
+    low,
+    guide && !ninths ? (isWhite(low) ? 8 : 9) : WHITE_KEYS,
+  );
   const whites = keys.whites;
   // Each black key sits over the gap after the white key just below it.
   const blacks = keys.blacks.map((midi) => ({
@@ -185,7 +191,8 @@ export function Keyboard({
   const className = (color: string, midi: number) =>
     [
       color,
-      guides?.get(midi)?.role,
+      guides?.get(midi)?.role ??
+        (guides?.get(midi) && midi === low + 12 && "octave"),
       guides?.get(midi)?.sounding && "ringing",
       label(midi) ? "lit" : "",
       playable?.pressed === midi ? "pressed" : "",
@@ -196,12 +203,42 @@ export function Keyboard({
   return (
     <svg
       className={guide ? "keyboard guided-keys" : "keyboard"}
-      viewBox={`-1 -1 ${width + 2} ${height + 2}`}
+      viewBox={
+        guide ? `0 0 ${width} ${height}` : `-1 -1 ${width + 2} ${height + 2}`
+      }
+      style={
+        guide
+          ? ({ "--key-aspect": width / height } as CSSProperties)
+          : undefined
+      }
+      preserveAspectRatio={guide ? "none" : undefined}
       focusable="false"
       {...(playable
         ? { role: "group", "aria-label": "Piano", onKeyDown }
         : { "aria-hidden": true })}
     >
+      {guide && (
+        <defs>
+          <linearGradient id="ivory" x2="0%" y2="100%">
+            <stop stopColor="#e2e3de" />
+            <stop offset="8%" stopColor="#fffefa" />
+            <stop offset="60%" stopColor="#fffefa" />
+            <stop offset="97%" stopColor="#f3f0e4" />
+            <stop offset="97%" stopColor="#c5cdc8" />
+          </linearGradient>
+          <linearGradient id="upper-do" x2="0%" y2="100%">
+            <stop stopColor="#e2e3de" />
+            <stop offset="8%" stopColor="#fffefa" />
+            <stop offset="65%" stopColor="#fffefa" />
+            <stop offset="100%" stopColor="#dfedf8" />
+          </linearGradient>
+          <linearGradient id="ebony" x2="100%" y2="25%">
+            <stop stopColor="#142d2b" />
+            <stop offset="45%" stopColor="#294442" />
+            <stop offset="100%" stopColor="#102929" />
+          </linearGradient>
+        </defs>
+      )}
       {whites.map((midi, index) => {
         const name = label(midi);
         const x = index * KEY_WIDTH;
@@ -218,12 +255,21 @@ export function Keyboard({
               <circle
                 className="mark"
                 cx={x + KEY_WIDTH / 2}
-                cy={blackHeight + 4}
-                r={2.5}
+                cy={guide ? height - 31 : blackHeight + 4}
+                r={guide ? 3 : 2.5}
               />
             )}
             {name && (
-              <text x={x + KEY_WIDTH / 2} y={guide ? height - 21 : height - 4}>
+              <text
+                x={
+                  guide
+                    ? x +
+                      KEY_WIDTH / 2 +
+                      (isWhite(midi + 1) ? 3 : isWhite(midi - 1) ? -3 : 0)
+                    : x + KEY_WIDTH / 2
+                }
+                y={guide ? 10 : height - 4}
+              >
                 {name}
               </text>
             )}
@@ -247,13 +293,15 @@ export function Keyboard({
               rx={1.5}
             />
             {marked.includes(midi) && (
-              <circle className="mark" cx={x + blackWidth / 2} cy={5} r={2} />
+              <circle
+                className="mark"
+                cx={x + blackWidth / 2}
+                cy={5}
+                r={guide ? 2.5 : 2}
+              />
             )}
             {name && (
-              <text
-                x={x + blackWidth / 2}
-                y={guide ? blackHeight - 21 : blackHeight - 4}
-              >
+              <text x={x + blackWidth / 2} y={guide ? 14 : blackHeight - 4}>
                 {name}
               </text>
             )}
@@ -287,24 +335,43 @@ export function Keyboard({
               className={[
                 "key-guide",
                 black ? "on-black" : "",
-                info.role,
+                info.role ?? (midi === low + 12 && "octave"),
                 info.sounding ? "ringing" : "",
               ]
                 .filter(Boolean)
                 .join(" ")}
             >
+              {!black && (
+                <path
+                  d={`M${x - 9} ${height - 1.6}h18`}
+                  stroke="var(--ink, #405f80)"
+                  strokeWidth="2.3"
+                />
+              )}
               {mark && (
-                <text className="outcome" x={x} y={y - 29}>
-                  {mark}
-                </text>
+                <>
+                  <circle
+                    className="stamp"
+                    cx={x}
+                    cy={black ? 5 : y - 31}
+                    r={black ? 3.5 : 4.2}
+                  />
+                  <text className="outcome" x={x} y={black ? 7.2 : y - 28.6}>
+                    {mark}
+                  </text>
+                </>
               )}
               {info.name && (
-                <text className="syllable" x={x} y={y - (info.number ? 12 : 7)}>
+                <text
+                  className="syllable"
+                  x={x}
+                  y={y - (info.number ? 16 : 10)}
+                >
                   {info.name}
                 </text>
               )}
               {info.number && (
-                <text x={x} y={y - (info.name ? 4 : 7)}>
+                <text x={x} y={y - (info.name ? 6 : 10)}>
                   {info.number}
                 </text>
               )}

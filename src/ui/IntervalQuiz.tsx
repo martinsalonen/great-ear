@@ -62,7 +62,6 @@ import {
   type Playback,
 } from "../core/schedule";
 import {
-  exampleRoot,
   firstHarmonicLesson,
   previewFor,
   previewNotes,
@@ -104,15 +103,17 @@ import { latestCues } from "../audio/cues";
 import type { Cue } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
-import {
-  ActionBar,
-  AnswerTile,
-  ExerciseHeading,
-  QuestionActions,
-} from "./Exercise";
+import { ActionBar, AnswerTile, QuestionActions } from "./Exercise";
 import { Keyboard, type KeyGuide, type LitKey } from "./Keyboard";
-import { intervalNote, readLabelMode, type LabelMode } from "./intervalLabels";
-import { IntervalReadout, LabelSettings, ListeningWave } from "./IntervalGuide";
+import { intervalNote, readLabelMode } from "./intervalLabels";
+import { ExerciseIcon } from "./ExerciseIcons";
+import {
+  Gear,
+  IntervalReadout,
+  LabelSettings,
+  ListeningWave,
+  Verdict,
+} from "./IntervalGuide";
 import "./Intervals.css";
 import { PlayIcon } from "./PlayIcon";
 import { keyLabel, shortcutFor } from "./shortcuts";
@@ -513,47 +514,6 @@ function litKey({ note, midi }: KeyNote): LitKey {
   return { midi, label: displayNote(Note.pitchClass(note)) };
 }
 
-/** Only the example supplies the range, marked key and resting notes.
- * The scored question has its own keyboard, shown after an answer. */
-function PreviewKeyboard({
-  pair,
-  labels,
-  guide,
-  playing,
-  shown,
-  caption,
-  loading,
-}: {
-  pair: IntervalQuestion;
-  labels: LabelMode;
-  guide: (midi: number) => KeyGuide | undefined;
-  playing: IntervalQuestion | null;
-  shown: KeyNote[] | null;
-  caption: string | null;
-  loading: boolean;
-}) {
-  const notes = questionEvents(pair);
-  const low = notes[0]!.midi;
-  return (
-    <div className="bar-keyboard">
-      <IntervalReadout pair={pair} labels={labels} tapped={null} />
-      <Keyboard
-        guide={guide}
-        low={low}
-        marked={[low]}
-        lit={(shown ?? notes).map(litKey)}
-      />
-      <p className="now-playing" role="status" aria-atomic="true">
-        {loading
-          ? "Loading piano…"
-          : playing && caption
-            ? `${intervalLabel(playing.interval)} · ${caption}`
-            : !playing && "Tap an example to hear it again."}
-      </p>
-    </div>
-  );
-}
-
 /** Cancels the timers and empties the list. */
 function clearTimers(timers: { current: number[] }) {
   for (const timer of timers.current) window.clearTimeout(timer);
@@ -745,13 +705,17 @@ export function IntervalQuiz() {
     });
   }
 
-  function tryExample(interval: IntervalName) {
-    const pair = intervalQuestion(
-      exampleRoot(quiz.question),
+  // A fixed demonstration register never depends on the hidden question.
+  function sample(interval: IntervalName) {
+    return intervalQuestion(
+      "C4",
       interval,
       quiz.mode === "descending" ? "descending" : "ascending",
       true,
     );
+  }
+  function tryExample(interval: IntervalName) {
+    const pair = sample(interval);
     setExample(pair);
     play([pair], "interval", true);
   }
@@ -768,6 +732,7 @@ export function IntervalQuiz() {
   /** A settings change or a manual step can keep the same question.
    * In either case leave the previous step's demonstration behind. */
   function applySettings(state: QuizState) {
+    setGoals(false);
     setPreview(null);
     setExample(null);
     if (state.question !== quiz.question) setHeard(false);
@@ -860,6 +825,16 @@ export function IntervalQuiz() {
   const lesson = !heard && !lastResult ? previewFor(quiz) : null;
   const openOnPlay = lesson && !openingPlayed && firstHarmonicLesson(quiz);
 
+  // Scored pitches are only revealed after grading. An example supplies
+  // its own pitches for the keyboard, key names and single-note playback.
+  const openingPair =
+    asking.length === 2 && asking[0]?.name === "5P" && asking[1]?.name === "8P";
+  const introduction =
+    sound === "melodic" &&
+    !heard &&
+    !lastResult &&
+    (example || (openingPair && quiz.progressive && !playing && sample("5P")));
+
   // Bring the cards and listening tools into view together on short
   // screens. Do this at the start of a preview or question, never on answer.
   const stage = useRef<HTMLDivElement>(null);
@@ -895,18 +870,29 @@ export function IntervalQuiz() {
     if (event.key === "Tab") tabbed.current = true;
     if (
       event.defaultPrevented ||
-      document.querySelector(".label-options[open]")
+      document.querySelector(
+        ".label-options[open], #interval-menu:popover-open",
+      )
     )
       return;
     const target = event.target instanceof Element ? event.target : null;
     // In the settings, keys keep their usual jobs: in a menu, typing picks
     // an option.
-    if (target?.closest(".settings, dialog, input, select, textarea")) return;
     if (
-      target?.closest(".label-gear, .try-example") &&
-      (event.key === " " || event.key === "Enter")
+      target?.closest(
+        ".settings, dialog, input, select, textarea, #practice-progress",
+      )
     )
       return;
+    if (
+      target?.closest(
+        ".practice-gear, .try-example, .progress-toggle, .interval-readout",
+      ) &&
+      (event.key === " " || event.key === "Enter")
+    ) {
+      tabbed.current = true;
+      return;
+    }
     const shortcut = shortcutFor(event);
     if (!shortcut) return;
     if (
@@ -922,7 +908,7 @@ export function IntervalQuiz() {
         // As the answers: only once the question has been heard, and only
         // the intervals on offer.
         if (!asking.some(({ name }) => name === interval)) return;
-        if (example) {
+        if (introduction) {
           tryExample(interval);
           break;
         }
@@ -937,7 +923,7 @@ export function IntervalQuiz() {
       case "next":
         // Before an answer there's no next question; the key still does
         // nothing else, such as pressing the button last clicked.
-        if (example) replay();
+        if (introduction) replay();
         else if (lastResult) next();
         break;
       case "split":
@@ -996,9 +982,8 @@ export function IntervalQuiz() {
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
   const from = displayNote(question.root);
-  // Scored pitches are only revealed after grading. An example supplies
-  // its own pitches for the keyboard, key names and single-note playback.
-  const displayed = example ?? (preview ? (playing ?? preview.rest) : question);
+  const displayed =
+    introduction || (preview ? (playing ?? preview.rest) : question);
   const questionNotes: KeyNote[] = questionEvents(displayed);
   const rootKey = Math.min(...questionNotes.map(({ midi }) => midi));
   const litKeys = (shown ?? questionNotes).map(litKey);
@@ -1050,7 +1035,10 @@ export function IntervalQuiz() {
       );
     if (
       midi < rootKey ||
-      (!role && midi !== targetKey && !litKeys.some((key) => key.midi === midi))
+      (!role &&
+        !(openingPair && [7, 12].includes(midi - rootKey)) &&
+        midi !== targetKey &&
+        !litKeys.some((key) => key.midi === midi))
     )
       return undefined;
     return {
@@ -1065,10 +1053,65 @@ export function IntervalQuiz() {
     };
   }
 
-  const openingPair =
-    asking.length === 2 && asking[0]?.name === "5P" && asking[1]?.name === "8P";
-  const canTry =
-    sound === "melodic" && !heard && !example && !playing && !lastResult;
+  const visible = Boolean(preview || introduction || lastResult);
+  const audition = playing ?? displayed;
+  const direction =
+    sound === "harmonic" ? "Harmonic" : mode === "both" ? "Both ways" : mode;
+  const listen = () => {
+    if (preview) showPreview(preview.lesson, { card: audition });
+    else if (introduction) tryExample(displayed.interval);
+    else hear(audition.interval);
+  };
+  const practiceRoot = intervalNote(0, labels, displayed.root, displayed.root);
+  const syllable = [practiceRoot.name, practiceRoot.number]
+    .filter(Boolean)
+    .join(" ");
+  const hint =
+    displayed.direction === "harmonic"
+      ? "Both pitches sound together."
+      : (openingPair ? "Both intervals " : "Intervals ") +
+        (displayed.direction === "descending" ? "end" : "start") +
+        " on " +
+        syllable +
+        " (" +
+        displayNote(displayed.root) +
+        ").";
+  const feedback =
+    question.interval === "8P"
+      ? "an octave"
+      : question.interval === "5P"
+        ? "a fifth"
+        : "a " + asked.toLowerCase();
+  const heading = openingPair ? "Fifth or octave?" : "Which interval?";
+  const setup = useRef<HTMLDetailsElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [goals, setGoals] = useState(false);
+  const pointsButton = useRef<HTMLButtonElement>(null);
+  const coursePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!goals) return;
+    coursePanel.current?.focus({ preventScroll: true });
+    const dismiss = (e: PointerEvent) => {
+      if (
+        e.target instanceof Node &&
+        !coursePanel.current?.contains(e.target) &&
+        !pointsButton.current?.contains(e.target)
+      )
+        setGoals(false);
+    };
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setGoals(false);
+        pointsButton.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", close);
+    };
+  }, [goals]);
   // What just changed, for `ResultSlot`.
   const news = [
     newRoot,
@@ -1081,28 +1124,61 @@ export function IntervalQuiz() {
         : `New: ${drillNews(rotationAt(scale, progress, sound))}`,
   ];
 
+  const prompt = instructions(mode, sound);
+  const showPrompt = !visible && followed !== prompt;
+  const hasNews = news.some(Boolean);
+
   return (
     <section
       aria-labelledby="intervals-heading"
       className={guidedHarmonic ? "quiz-page harmonic-course" : "quiz-page"}
     >
-      <ExerciseHeading
-        exercise="intervals"
-        tools={
-          <LabelSettings
-            mode={labels}
-            change={(mode) => {
-              setLabels(mode);
-              savePreference(LABELS, mode);
-            }}
-          />
-        }
-        mode={sound === "harmonic" ? "Harmonic" : "Melodic"}
+      <button
+        className="practice-gear"
+        type="button"
+        aria-label="Settings"
+        popoverTarget="interval-menu"
       >
-        Intervals
-      </ExerciseHeading>
+        <Gear />
+      </button>
+      <div id="interval-menu" ref={menu} popover="auto">
+        <div>
+          <strong>Settings</strong>
+          <button
+            type="button"
+            popoverTarget="interval-menu"
+            popoverTargetAction="hide"
+            aria-label="Close settings"
+          >
+            ×
+          </button>
+        </div>
+        <LabelSettings
+          mode={labels}
+          change={(mode) => {
+            setLabels(mode);
+            savePreference(LABELS, mode);
+          }}
+        />
 
+        <button
+          type="button"
+          onClick={() => {
+            menu.current?.hidePopover();
+            if (setup.current) {
+              setup.current.open = true;
+              setup.current
+                .querySelector("summary")
+                ?.focus({ preventScroll: true });
+              setup.current.scrollIntoView({ block: "start" });
+            }
+          }}
+        >
+          Practice settings <span>›</span>
+        </button>
+      </div>
       <details
+        ref={setup}
         className="settings"
         open={settingsOpen}
         onToggle={(event) => {
@@ -1111,7 +1187,11 @@ export function IntervalQuiz() {
           savePreference(SETTINGS_OPEN, open);
         }}
       >
-        <summary>
+        <summary
+          onClick={() => {
+            if (setup.current?.open) window.scrollTo(0, 0);
+          }}
+        >
           Settings{" "}
           <span className="settings-summary">
             {scaleSummary(scale, chosen)} · octave {key.octave} ·{" "}
@@ -1230,76 +1310,283 @@ export function IntervalQuiz() {
         </div>
       </details>
 
-      <Course
-        progressive={quiz.progressive}
-        onResume={() => applySettings(setProgressive(quiz, true))}
-        disabled={busy}
-      >
-        <p
-          className="level-line"
-          role={sound === "melodic" ? "status" : undefined}
-        >
-          {level && `Level ${level.number} of ${level.of} · `}
-          {levelName({ scale, track: sound })}
-          {sound === "melodic" &&
-            progress.step < finalStep(scale) &&
-            ` ${mode === "both" ? "both ways" : mode}`}
-        </p>
-        <div className="step-line">
-          <button
-            type="button"
-            className="step-button"
-            aria-label="Step down"
-            onClick={() => applySettings(stepBy(quiz, -1))}
-            disabled={
-              busy ||
-              (placeOf(progress, scale, sound) <= 1 &&
-                !previousLevel(scale, sound))
-            }
-          >
-            ‹
-          </button>
-          <p role="status">
-            {preview
-              ? `Step ${progress.step} of ${lastStep(scale)}`
-              : stepText(scale, sound, progress)}
-          </p>
-          <button
-            type="button"
-            className="step-button"
-            aria-label="Step up"
-            onClick={() => applySettings(stepBy(quiz, 1))}
-            disabled={
-              busy ||
-              (placeOf(progress, scale, sound) >= finalPlace(scale, sound) &&
-                !nextLevel(scale, sound))
-            }
-          >
-            ›
-          </button>
-          <LadderBar scale={scale} sound={sound} progress={progress} />
-        </div>
-        <CourseNext {...nextUp(scale, sound, progress)} />
-      </Course>
-
       <div
-        className={
-          heard && !lastResult && !news.some(Boolean)
-            ? "interval-stage question-live"
-            : "interval-stage"
-        }
-        ref={stage}
+        ref={coursePanel}
+        tabIndex={-1}
+        onBlur={(event) => {
+          if (
+            goals &&
+            event.relatedTarget &&
+            !event.currentTarget.contains(event.relatedTarget) &&
+            event.relatedTarget !== pointsButton.current
+          )
+            setGoals(false);
+        }}
+        id="practice-progress"
+        className={goals ? "goals-open" : ""}
       >
-        {preview ? (
-          <div className="interval-preview">
-            <div className="preview-intro result-slot" role="status">
-              <strong>Unscored preview</strong>
-              <p>
-                {preview.lesson.opening
-                  ? "Listen for the two notes in each interval."
-                  : `Compare the two sounds. Listen for the ${intervalLabel(preview.lesson.examples[1].interval).toLowerCase()}.`}
-              </p>
+        <Course
+          progressive={quiz.progressive}
+          onResume={() => applySettings(setProgressive(quiz, true))}
+          disabled={busy}
+        >
+          <p
+            className="level-line"
+            role={sound === "melodic" ? "status" : undefined}
+          >
+            {level && `Level ${level.number} of ${level.of} · `}
+            {levelName({ scale, track: sound })}
+            {sound === "melodic" &&
+              progress.step < finalStep(scale) &&
+              ` ${mode === "both" ? "both ways" : mode}`}
+          </p>
+          <div className="step-line">
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step down"
+              onClick={() => applySettings(stepBy(quiz, -1))}
+              disabled={
+                busy ||
+                (placeOf(progress, scale, sound) <= 1 &&
+                  !previousLevel(scale, sound))
+              }
+            >
+              ‹
+            </button>
+            <p role="status">
+              {preview
+                ? `Step ${progress.step} of ${lastStep(scale)}`
+                : stepText(scale, sound, progress)}
+            </p>
+            <button
+              type="button"
+              className="step-button"
+              aria-label="Step up"
+              onClick={() => applySettings(stepBy(quiz, 1))}
+              disabled={
+                busy ||
+                (placeOf(progress, scale, sound) >= finalPlace(scale, sound) &&
+                  !nextLevel(scale, sound))
+              }
+            >
+              ›
+            </button>
+            <LadderBar scale={scale} sound={sound} progress={progress} />
+          </div>
+          <CourseNext {...nextUp(scale, sound, progress)} />
+        </Course>
+      </div>
+      <div className="interval-stage" ref={stage}>
+        <div className="practice-title">
+          <div className="step-caption">
+            <h2 id="intervals-heading" aria-label="Intervals">
+              <ExerciseIcon exercise="intervals" />
+            </h2>
+            <span>
+              {quiz.progressive ? "Step " + progress.step : "Free"} ·{" "}
+              <span className="exercise-mode">{direction}</span>
+            </span>
+          </div>
+          <button
+            ref={pointsButton}
+            type="button"
+            className="progress-toggle"
+            aria-expanded={goals}
+            aria-controls="practice-progress"
+            onClick={() => setGoals(!goals)}
+          >
+            {quiz.progressive
+              ? progress.points + " / " + TO_MOVE_UP + " points"
+              : total.correct + " / " + total.answered + " correct"}
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              stroke="currentColor"
+              fill="none"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="M3 6l5 5 5-5" />
+            </svg>
+            <span>
+              <i
+                style={{
+                  width:
+                    (quiz.progressive
+                      ? (100 * progress.points) / TO_MOVE_UP
+                      : accuracy(total.correct, total.answered)) + "%",
+                }}
+              />
+            </span>
+          </button>
+          <h3>{heading}</h3>
+        </div>
+        <div className="practice-display">
+          <ListeningWave active={busy && !visible} />
+          <div className="practice-feedback">
+            <div
+              className={visible ? "verdict-room" : "prompt-room"}
+              data-spoken-only={!preview && !showPrompt && !hasNews}
+            >
+              {preview ? (
+                <div className="result-slot preview-intro" role="status">
+                  <strong>Unscored preview</strong>
+                  <p>
+                    {preview.lesson.opening
+                      ? "Listen for the two notes in each interval."
+                      : `Compare the two sounds. Listen for the ${intervalLabel(preview.lesson.examples[1].interval).toLowerCase()}.`}
+                  </p>
+                </div>
+              ) : (
+                <ResultSlot
+                  correct={lastResult?.correct}
+                  news={news}
+                  levelChange={
+                    quiz.reached === "complete" || !!quiz.enteredLevel
+                  }
+                  instructions={showPrompt ? prompt : null}
+                >
+                  {lastResult && (
+                    <span className="visually-hidden">
+                      {lastResult.correct
+                        ? `Correct: ${asked} (${notes})`
+                        : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`}
+                    </span>
+                  )}
+                </ResultSlot>
+              )}
+              {introduction && (
+                <Verdict
+                  description="Hear an example"
+                  hint={hint}
+                  listen={listen}
+                />
+              )}
+              {lastResult && (
+                <Verdict
+                  correct={lastResult.correct}
+                  description={
+                    lastResult.correct ? "Correct!" : "It was " + feedback + "."
+                  }
+                  points={
+                    quiz.progressive
+                      ? lastResult.correct
+                        ? RIGHT_POINTS
+                        : -WRONG_POINTS
+                      : undefined
+                  }
+                  hint={hasNews ? "" : hint}
+                />
+              )}
             </div>
+            {!preview && status === "loading" && (
+              <p role="status">Loading piano…</p>
+            )}
+            {status === "error" && (
+              <p role="alert">
+                Couldn't load the piano sounds. Check your connection and try
+                again.
+              </p>
+            )}
+
+            {lastResult && (
+              // Only for screen readers, which don't get what shows the same on
+              // the answers: the play icons, and the outline on the interval
+              // sounding.
+              <p className="visually-hidden">
+                Tap an interval to hear it{" "}
+                {
+                  {
+                    ascending: "up from",
+                    descending: "down to",
+                    harmonic: "with",
+                  }[question.direction]
+                }{" "}
+                {from}.
+              </p>
+            )}
+
+            {visible && (
+              <>
+                <IntervalReadout
+                  pair={audition}
+                  labels={labels}
+                  onListen={listen}
+                  lit={shown?.map((note) => note.midi) ?? []}
+                />
+                <div className="interval-piano">
+                  <div className="piano-rail">
+                    {tapped
+                      ? displayNote(tapped.note)
+                      : preview
+                        ? "Listen to the notes"
+                        : "Tap one note"}
+                  </div>
+                  <Keyboard
+                    guide={guide}
+                    ninths={asking.some((i) => i.name.startsWith("9"))}
+                    low={rootKey}
+                    lit={litKeys}
+                    marked={[rootKey]}
+                    playable={
+                      preview
+                        ? undefined
+                        : {
+                            name: (midi) => displayNote(keyNoteName(midi)),
+                            play: (midi) => void playKey(midi),
+                            pressed: tapped?.midi ?? null,
+                          }
+                    }
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="practice-choices">
+          <p
+            role="status"
+            className="now-playing"
+            data-prompt={
+              introduction
+                ? "Try an example or start the quiz."
+                : lastResult
+                  ? "Replay an interval or tap a key."
+                  : preview
+                    ? "Tap an example to hear it again."
+                    : !heard && sound === "melodic"
+                      ? undefined
+                      : "How far apart were the notes?"
+            }
+          >
+            {preview
+              ? status === "loading"
+                ? "Loading piano…"
+                : playing && caption
+                  ? `${intervalLabel(playing.interval)} · ${caption}`
+                  : !playing && "Tap an example to hear it again."
+              : tapped
+                ? `Playing: ${displayNote(tapped.note)}`
+                : caption
+                  ? `${asked} · ${caption}`
+                  : playing &&
+                    (example
+                      ? `${intervalLabel(example.interval)} (${notesText(example)})`
+                      : lastResult &&
+                        `Playing: ${playingText(playing, question, lastResult.chosen)}`)}
+          </p>
+          {!visible && !heard && sound === "melodic" && !playing && (
+            <button
+              className="try-example"
+              type="button"
+              onClick={() => tryExample(asking[0]!.name)}
+            >
+              Hear an example
+            </button>
+          )}
+          {preview ? (
             <div className="answers named" role="group" aria-label="Examples">
               {preview.lesson.examples.map((example) => (
                 <button
@@ -1323,31 +1610,7 @@ export function IntervalQuiz() {
                 </button>
               ))}
             </div>
-          </div>
-        ) : (
-          <>
-            <ResultSlot
-              correct={lastResult?.correct}
-              news={news}
-              levelChange={quiz.reached === "complete" || !!quiz.enteredLevel}
-              instructions={
-                example ? (
-                  <strong>Hear an example · Not scored</strong>
-                ) : (
-                  followed !== instructions(mode, sound) &&
-                  instructions(mode, sound)
-                )
-              }
-              prompt={
-                openingPair ? "Fifth or octave?" : "Which interval do you hear?"
-              }
-            >
-              {lastResult &&
-                (lastResult.correct
-                  ? `Correct: ${asked} (${notes})`
-                  : `Not quite: it was ${asked} (${notes}). You chose ${intervalLabel(lastResult.chosen)}.`)}
-            </ResultSlot>
-
+          ) : (
             <div
               className="answers named"
               role="group"
@@ -1366,116 +1629,21 @@ export function IntervalQuiz() {
                     }
                   }
                   sounding={playing?.interval === name}
-                  example={example ? example.interval === name : undefined}
-                  disabled={!heard && !example}
-                  onPick={example ? tryExample : lastResult ? hear : answer}
+                  example={
+                    introduction ? displayed.interval === name : undefined
+                  }
+                  disabled={!heard && !introduction}
+                  onPick={
+                    introduction ? tryExample : lastResult ? hear : answer
+                  }
                 >
                   {label}
                 </AnswerTile>
               ))}
             </div>
-          </>
-        )}
-
-        {!preview && status === "loading" && (
-          <p role="status">Loading piano…</p>
-        )}
-        {status === "error" && (
-          <p role="alert">
-            Couldn't load the piano sounds. Check your connection and try again.
-          </p>
-        )}
-
-        {lastResult && (
-          // Only for screen readers, which don't get what shows the same on
-          // the answers: the play icons, and the outline on the interval
-          // sounding.
-          <p className="visually-hidden">
-            Tap an interval to hear it{" "}
-            {
-              {
-                ascending: "up from",
-                descending: "down to",
-                harmonic: "with",
-              }[question.direction]
-            }{" "}
-            {from}.
-          </p>
-        )}
-
-        {/* The buttons in a bar that stays at the bottom of the screen while
-          the exercise is in view. Compare and Next join it after an
-          answer, so nothing on the page moves to make room for them. */}
-        {!lastResult && !preview && !example && (
-          <div className="interval-listen keyboard-room">
-            <div className="interval-space">
-              <ListeningWave active={busy} />
-            </div>
-            <div className="now-playing" aria-hidden="true" />
-            {canTry && (
-              <button
-                className="try-example"
-                type="button"
-                onClick={(event) => {
-                  if (event.detail === 0) tabbed.current = true;
-                  tryExample(asking[0]!.name);
-                }}
-              >
-                Hear an example
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
         <ActionBar keyboard>
-          {preview && (
-            <PreviewKeyboard
-              pair={displayed}
-              labels={labels}
-              guide={guide}
-              playing={playing}
-              shown={shown}
-              caption={caption}
-              loading={status === "loading"}
-            />
-          )}
-          {(lastResult || example) && (
-            // After an answer the keyboard joins the bar, as Compare and Next
-            // do, so it's in view next to Replay and Compare (#29). It starts
-            // on the root, the lowest note any interval played from it has.
-            <div className="bar-keyboard">
-              <IntervalReadout
-                pair={playing ?? displayed}
-                labels={labels}
-                tapped={tapped}
-              />
-              <Keyboard
-                guide={guide}
-                low={rootKey}
-                lit={litKeys}
-                marked={[rootKey]}
-                playable={{
-                  name: (midi) => displayNote(keyNoteName(midi)),
-                  play: (midi) => void playKey(midi),
-                  pressed: tapped?.midi ?? null,
-                }}
-              />
-              {/* It says in words which interval the keys show, your choice
-                or the one asked, so that doesn't rest on the keys alone.
-                Always there with the keyboard, so the bar doesn't change
-                height as sounds start and end. */}
-              <p role="status" className="now-playing">
-                {tapped
-                  ? `Playing: ${displayNote(tapped.note)}`
-                  : caption
-                    ? `${asked} · ${caption}`
-                    : playing &&
-                      (example
-                        ? `${intervalLabel(example.interval)} (${notesText(example)})`
-                        : lastResult &&
-                          `Playing: ${playingText(playing, question, lastResult.chosen)}`)}
-              </p>
-            </div>
-          )}
           <QuestionActions
             heard={heard}
             playLabel={
@@ -1513,6 +1681,10 @@ export function IntervalQuiz() {
         </ActionBar>
       </div>
 
+      <p className="sample-credit">
+        Salamander Grand Piano · Alexander Holm ·{" "}
+        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+      </p>
       <h3>Your stats</h3>
       <p data-testid="totals">
         {total.answered} answered, {total.correct} correct (

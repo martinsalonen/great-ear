@@ -17,18 +17,24 @@ test("an optional example uses its own piano and never scores or reveals the que
     Math.random = () => 0.001;
   });
   await page.goto("/intervals");
-  await expect(answers(page).getByRole("button").first()).toBeDisabled();
+  // The opening choices demonstrate intervals before the scored question.
   const before = await saved(page);
+  await expect(page.getByRole("group", { name: "Piano" })).toBeVisible();
+  await expect(page.getByText("Not scored")).toBeVisible();
+  await answers(page).getByRole("button", { name: "Octave" }).click();
+  await expect(page.locator(".interval-readout")).toContainText("12 semitones");
+  await expect(find.result(page)).toHaveCount(0);
+  expect(await saved(page)).toBe(before);
   await learn(page).click();
   const piano = page.getByRole("group", { name: "Piano" });
   await expect(piano).toBeVisible();
   await expect(piano.locator(".reference[data-midi]")).toHaveAccessibleName(
-    "F♯3",
+    "C4",
   );
   await examples(page).getByRole("button", { name: "Octave" }).click();
   await expect(page.locator(".interval-readout")).toContainText("12 semitones");
-  await piano.getByRole("button", { name: "G3", exact: true }).click();
-  await expect(find.nowPlaying(page)).toHaveText("Playing: G3");
+  await piano.getByRole("button", { name: "G4", exact: true }).click();
+  await expect(find.nowPlaying(page)).toHaveText("Playing: G4");
   await page.keyboard.press("Digit5");
   await expect(page.locator(".interval-readout")).toContainText("7 semitones");
   await page.getByRole("button", { name: "Start quiz" }).click();
@@ -72,6 +78,8 @@ test("a mistake stays marked while comparing and changing labels, then the prefe
   });
   await page.goto("/intervals");
   await page.getByRole("button", { name: "Play", exact: true }).click();
+  if (!(await labels(page).isVisible()))
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
   await labels(page).click();
   await page.keyboard.press("Digit8");
   await expect(find.keyboard(page)).toHaveCount(0);
@@ -93,6 +101,8 @@ test("a mistake stays marked while comparing and changing labels, then the prefe
     ["Solfège", "Your answer Do"],
     ["Numbers", "Your answer 8"],
   ] as const) {
+    if (!(await labels(page).isVisible()))
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
     await labels(page).click();
     await page.getByRole("dialog").getByRole("button", { name: mode }).click();
     await expect(labels(page)).toBeFocused();
@@ -101,6 +111,8 @@ test("a mistake stays marked while comparing and changing labels, then the prefe
     expect(await saved(page)).toBe(before);
   }
   await page.reload();
+  if (!(await labels(page).isVisible()))
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
   await labels(page).click();
   await expect(page.getByRole("button", { name: "Numbers" })).toHaveAttribute(
     "aria-pressed",
@@ -123,7 +135,7 @@ test("a descending example counts from the lower note and changing settings ends
   await expect(root).toHaveAccessibleDescription("Lower note Do 1");
   await find.settingsSummary(page).click();
   await page.getByRole("radio", { name: "Ascending" }).check();
-  await expect(find.keyboard(page)).toHaveCount(0);
+  await expect(examples(page)).toHaveCount(0);
   await expect(answers(page).getByRole("button").first()).toBeDisabled();
 });
 
@@ -160,5 +172,68 @@ for (const width of [390, 1280]) {
     await control("Start questions").click({ position: { x: 32, y: 20 } });
     await expect(control("Replay")).toBeVisible();
     expect(await position("Replay")).toBeCloseTo(start, 0);
+  });
+}
+
+test("course progress and settings are reachable from the practice header", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/intervals");
+  const points = page.getByRole("button", { name: /0 \/ 12 points/ });
+  await points.focus();
+  await page.keyboard.press("Enter");
+  await expect(points).toHaveAttribute("aria-expanded", "true");
+  await expect(find.stepLine(page)).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Step up" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(points).toBeFocused();
+  await expect(points).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Practice settings" }).click();
+  await expect(find.settingsSummary(page)).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Free" })).toBeInViewport();
+  await find.settingsSummary(page).click();
+  await expect(learn(page)).toBeInViewport();
+});
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [1280, 920],
+] as const) {
+  test(`opening practice and graded feedback share the same piano and answer positions at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      Math.random = () => 0.001;
+    });
+    await page.goto("/intervals");
+    const keyboard = find.keyboard(page);
+    const cards = answers(page);
+    const play = find
+      .actionBar(page)
+      .getByRole("button", { name: "Play", exact: true });
+    await expect(learn(page)).toBeInViewport({ ratio: 1 });
+    await expect(keyboard).toBeInViewport({ ratio: 1 });
+    await expect(play).toBeInViewport({ ratio: 1 });
+    const pianoPosition = await keyboard.boundingBox();
+    const cardPosition = await cards.boundingBox();
+    await keyboard.getByRole("button", { name: "C4", exact: true }).click();
+    await expect(find.nowPlaying(page)).toContainText("Playing: C4");
+    await expect(page.getByTestId("totals")).toContainText("0 answered");
+    await play.click();
+    await expect(cards.getByRole("button").last()).toBeEnabled();
+    await expect(keyboard).toHaveCount(0);
+    expect(await cards.boundingBox()).toEqual(cardPosition);
+    await cards.getByRole("button", { name: "Octave" }).click();
+    await expect(
+      page.getByText("It was a fifth.", { exact: false }),
+    ).toBeInViewport();
+    await expect(keyboard).toBeInViewport({ ratio: 1 });
+    expect(await keyboard.boundingBox()).toEqual(pianoPosition);
+    expect(await cards.boundingBox()).toEqual(cardPosition);
   });
 }
