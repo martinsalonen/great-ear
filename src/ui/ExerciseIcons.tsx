@@ -277,9 +277,9 @@ function MemoryIcon() {
     <>
       <path
         fill="#6a519a"
-        d="M32 68v-9h-8q-5 0-5-5v-8l-5-1q-3-1-1-5l7-10a26 26 0 0 1 50-2q3 13-7 24v16Z"
+        d="M34 67v-9h-8q-5 0-5-5v-8l-5-1q-2.5-.6-1-3.5L21 30C22 17 31 8 45 8c14 0 25 10 25 24 0 8-3 13-8 19-4 5-4 8-3 16Z"
       />
-      <path fill="#b1a0d4" d="M33 59q4 0 10-4l-10 8Z" />
+      <path fill="#b1a0d4" d="M34 58q5 0 10-4l-10 8Z" />
       <g transform="rotate(8 42 39)">
         <g transform="translate(41 40) scale(0.86)">
           <ellipse transform="rotate(-23)" rx="9" ry="6.3" fill="#fff9ed" />
