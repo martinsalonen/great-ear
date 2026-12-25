@@ -161,6 +161,34 @@ test("keyboard users can replay an example without starting the quiz", async ({
   await expect(page.getByTestId("totals")).toContainText("0 answered");
 });
 
+for (const [width, height] of [
+  [900, 536],
+  [1280, 720],
+  [1440, 960],
+] as const) {
+  test(`desktop keeps a stationary waveform at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/intervals");
+    const wave = page.locator(".listening-wave");
+    await expect(wave).toBeVisible();
+    const example = await wave.boundingBox();
+    const bar = find.actionBar(page);
+    await bar.getByRole("button", { name: "Play", exact: true }).click();
+    const choice = answers(page).getByRole("button").first();
+    await expect(choice).toBeEnabled();
+    await expect(find.keyboard(page)).toHaveCount(0);
+    expect(await wave.boundingBox()).toEqual(example);
+    await choice.click();
+    await expect(find.keyboard(page)).toBeVisible();
+    expect(await wave.boundingBox()).toEqual(example);
+    await expect(page.locator(".interval-piano")).toBeInViewport({ ratio: 1 });
+    await bar.getByRole("button", { name: "Replay", exact: true }).click();
+    expect(await wave.boundingBox()).toEqual(example);
+  });
+}
+
 for (const width of [390, 1280]) {
   test(`the harmonic preview keeps Start questions at the same height as Play and Replay at ${width}px`, async ({
     page,

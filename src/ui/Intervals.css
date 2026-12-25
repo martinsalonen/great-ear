@@ -689,12 +689,14 @@ main.page-intervals .step-caption h2 {
   stroke: #007bcd;
   stroke-width: 2;
 }
-@container study (height < 450px) {
-  .practice-display:has(.interval-piano) .ribbons {
-    display: none;
-  }
-  .practice-display:has(.interval-piano) .practice-feedback {
-    margin-block: auto;
+@media (width < 900px), (height < 536px) {
+  @container study (height < 450px) {
+    .practice-display:has(.interval-piano) .ribbons {
+      display: none;
+    }
+    .practice-display:has(.interval-piano) .practice-feedback {
+      margin-block: auto;
+    }
   }
 }
 @container study (height < 375px) {
@@ -939,6 +941,15 @@ main.page-intervals .step-caption h2 {
   .practice-display {
     grid-column: 2;
     grid-row: 1/4;
+    /* Reserve the same row for feedback before and after answering.
+       On shorter desktops keep at least 88px for the wave. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr min(374px, 100% - 88px);
+  }
+  .practice-display .interval-piano {
+    flex: 1;
+    min-height: 108px;
   }
   .page-intervals .practice-title h3 {
     font-size: min(4.5vw, 3.375rem);
