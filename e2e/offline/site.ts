@@ -1,4 +1,9 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Page,
+  type Request,
+} from "@playwright/test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -161,6 +166,40 @@ export async function expectNotReady(page: Page) {
   await page.waitForTimeout(1000);
   await expect(page.getByText("Not ready to use offline yet.")).toBeVisible();
   await expect(page.getByText(READY)).toHaveCount(0);
+}
+
+/**
+ * Back or Forward can cancel the home page reload that Update just started.
+ * Playwright then reports that cancelled request on the history command.
+ * Only accept that error for the interrupted reload, and check the destination.
+ */
+export async function navigateDuringUpdate(
+  page: Page,
+  direction: "Back" | "Forward",
+) {
+  const home = new URL(page.url());
+  home.hash = ""; // The request omits the fragment of an old bookmark.
+  let cancelled = false;
+  function failed(request: Request) {
+    if (
+      request.isNavigationRequest() &&
+      request.url() === home.href &&
+      request.failure()?.errorText === "net::ERR_ABORTED"
+    )
+      cancelled = true;
+  }
+  page.on("requestfailed", failed);
+  try {
+    if (direction === "Forward") await page.goForward();
+    else await page.goBack();
+  } catch (error) {
+    if (!(error instanceof Error && error.message.includes("net::ERR_ABORTED")))
+      throw error;
+    expect(cancelled).toBe(true);
+  } finally {
+    page.off("requestfailed", failed);
+  }
+  await expect(page).toHaveURL("/intervals");
 }
 
 /** Plays a question in the Intervals exercise: the piano has to load. */

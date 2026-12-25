@@ -5,6 +5,7 @@ import {
   expectNotReady,
   expectReady,
   label,
+  navigateDuringUpdate,
   openUntilReady,
   practise,
   stats,
@@ -417,6 +418,40 @@ for (const [direction, works] of [
       timeout: 10000,
     });
     await expect(label(page)).toContainText(works ? "v2.0.0" : "v1.0.0");
+    await practise(page);
+  });
+}
+
+for (const direction of ["Forward", "Back"] as const) {
+  test(`${direction} interrupts the reload after the new worker takes over`, async ({
+    page,
+    site,
+  }) => {
+    // Hold the home page long enough to navigate during its reload.
+    const answer = "async function answer(event, url) {";
+    await openWithUpdate(page, site, [
+      [
+        answer,
+        `${answer}
+         if (event.request.mode === "navigate" && new URL(event.request.url).pathname === "/")
+           await new Promise((resolve) => setTimeout(resolve, 2000));`,
+      ],
+    ]);
+    await page.getByRole("link", { name: /^Intervals/ }).click();
+    if (direction === "Forward") await page.goBack();
+    else await page.getByRole("link", { name: "All exercises" }).click();
+    site.goOffline();
+
+    const reload = page.waitForRequest((request) =>
+      request.isNavigationRequest(),
+    );
+    await updateButton(page).click();
+    const request = await reload;
+    await navigateDuringUpdate(page, direction);
+    await expect
+      .poll(() => request.failure()?.errorText)
+      .toBe("net::ERR_ABORTED");
+    await expect(label(page)).toContainText("v2.0.0");
     await practise(page);
   });
 }

@@ -1,4 +1,11 @@
-import { expect, label, openUntilReady, practise, test } from "./site";
+import {
+  expect,
+  label,
+  navigateDuringUpdate,
+  openUntilReady,
+  practise,
+  test,
+} from "./site";
 
 test("Melodies plays a round from the saved copy", async ({
   page,
@@ -123,7 +130,7 @@ for (const method of ["close", "Update"] as const) {
       await page.getByRole("link", { name: /^Intervals/ }).click();
       await page.goBack();
       await update.click();
-      await page.goForward();
+      await navigateDuringUpdate(page, "Forward");
       await expect(label(page)).toContainText("v2.0.0");
       await expect(page).toHaveURL("/intervals");
     }
