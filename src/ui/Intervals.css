@@ -379,10 +379,12 @@ main.page-intervals .step-caption h2 {
   font-size: 0.875rem;
   line-height: 1.22;
 }
+/* Keep the piano in place whether the result has a second line or not. */
 .verdict-room {
   min-height: 52px;
   display: flex;
   flex-direction: column;
+  justify-content: center;
 }
 .verdict-room .verdict {
   order: -1;

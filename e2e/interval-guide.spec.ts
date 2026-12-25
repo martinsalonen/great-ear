@@ -21,6 +21,9 @@ test("an optional example uses its own piano and never scores or reveals the que
   const before = await saved(page);
   await expect(page.getByRole("group", { name: "Piano" })).toBeVisible();
   await expect(page.getByText("Not scored")).toBeVisible();
+  await expect(page.locator(".reference-hint")).toHaveText(
+    "Both intervals start on Do 1 (C4).",
+  );
   await answers(page).getByRole("button", { name: "Octave" }).click();
   await expect(page.locator(".interval-readout")).toContainText("12 semitones");
   await expect(find.result(page)).toHaveCount(0);
@@ -45,6 +48,7 @@ test("an optional example uses its own piano and never scores or reveals the que
   expect(await saved(page)).toBe(before);
   await page.keyboard.press("Digit5");
   await expect(find.rightResult(page)).toContainText("C3 ↑ G3");
+  await expect(page.locator(".reference-hint")).toHaveCount(0);
 });
 
 test("starting the question during sample loading discards all example cues", async ({
@@ -81,6 +85,7 @@ test("a mistake stays marked while comparing and changing labels, then the prefe
   if (!(await labels(page).isVisible()))
     await page.getByRole("button", { name: "Settings", exact: true }).click();
   await labels(page).click();
+  await expect(page.getByRole("dialog")).toContainText("lower note, Do (1)");
   await page.keyboard.press("Digit8");
   await expect(find.keyboard(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -131,6 +136,9 @@ test("a descending example counts from the lower note and changing settings ends
   await find.settingsSummary(page).click();
   await learn(page).click();
   await expect(find.nowPlaying(page)).toContainText("↓");
+  await expect(page.locator(".reference-hint")).toHaveText(
+    "Both intervals end on Do 1 (C4).",
+  );
   const root = find.keyboard(page).locator("[data-midi].reference");
   await expect(root).toHaveAccessibleDescription("Lower note Do 1");
   await find.settingsSummary(page).click();
@@ -356,6 +364,7 @@ test.describe("later Intervals on a phone", () => {
       for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1);
       await cards.last().tap();
       await expect(find.wrongResult(page)).toBeVisible();
+      await expect(page.locator(".reference-hint")).toHaveCount(0);
       await expect(answers(page).locator(".play-icon")).toHaveCount(0);
       await expect(answers(page).locator(".mark")).toHaveCount(2);
       expect(await positions()).toEqual(before);

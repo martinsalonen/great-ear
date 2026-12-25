@@ -66,7 +66,7 @@ export function LabelSettings({
             </button>
           ))}
           <p>
-            Intervals count up from the lower note, even when you hear it last.
+            Count up from the lower note, Do (1), even when you hear it last.
           </p>
         </div>
       </dialog>
@@ -209,7 +209,7 @@ export function Verdict({
   description: string;
   points?: number;
   listen?: () => void;
-  hint: string;
+  hint?: string;
 }) {
   return (
     <div className="verdict" data-correct={correct}>

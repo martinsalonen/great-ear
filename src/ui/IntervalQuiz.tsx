@@ -1063,20 +1063,13 @@ export function IntervalQuiz() {
     else if (introduction) tryExample(displayed.interval);
     else hear(audition.interval);
   };
-  const practiceRoot = intervalNote(0, labels, displayed.root, displayed.root);
-  const syllable = [practiceRoot.name, practiceRoot.number]
-    .filter(Boolean)
-    .join(" ");
-  const hint =
-    displayed.direction === "harmonic"
-      ? "Both pitches sound together."
-      : (openingPair ? "Both intervals " : "Intervals ") +
-        (displayed.direction === "descending" ? "end" : "start") +
-        " on " +
-        syllable +
-        " (" +
-        displayNote(displayed.root) +
-        ").";
+  function exampleHint() {
+    const root = intervalNote(0, labels, displayed.root, displayed.root);
+    const syllable = [root.name, root.number].filter(Boolean).join(" ");
+    const subject = openingPair ? "Both intervals" : "Intervals";
+    const verb = displayed.direction === "descending" ? "end" : "start";
+    return `${subject} ${verb} on ${syllable} (${displayNote(displayed.root)}).`;
+  }
   const feedback =
     question.interval === "8P"
       ? "an octave"
@@ -1461,7 +1454,7 @@ export function IntervalQuiz() {
               {introduction && (
                 <Verdict
                   description="Hear an example"
-                  hint={hint}
+                  hint={exampleHint()}
                   listen={listen}
                 />
               )}
@@ -1478,7 +1471,11 @@ export function IntervalQuiz() {
                         : -WRONG_POINTS
                       : undefined
                   }
-                  hint={hasNews ? "" : hint}
+                  hint={
+                    sound === "harmonic" && !hasNews
+                      ? "Both pitches sound together."
+                      : undefined
+                  }
                 />
               )}
             </div>
