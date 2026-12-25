@@ -134,6 +134,9 @@ function markUpdate(until: number | null) {
 
 function reloadAfterUpdate() {
   markUpdate(null);
+  // Back or Forward within this document can cancel the pending reload.
+  // Try again at the latest address until the new page replaces this one.
+  window.addEventListener("popstate", reloadAfterUpdate);
   location.reload();
 }
 
