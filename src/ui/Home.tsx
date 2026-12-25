@@ -6,33 +6,32 @@ const EXERCISES = [
   {
     route: "intervals",
     title: "Intervals",
-    description: "How far apart are the two notes?",
+    description: "Hear the distance between two notes.",
   },
   {
     route: "chords",
     title: "Chords",
-    description: "Major, minor or something else?",
+    description: "Identify the type of chord you hear.",
   },
   {
     route: "progressions",
     title: "Chord progressions",
-    description: "Which chords did you hear, and in what order?",
+    description: "Name the chords in order.",
   },
   {
     route: "degrees",
-    title: "Functional ear training",
-    description: "Which scale degree do you hear?",
+    title: "Scale degrees",
+    description: "Find a note’s place in the key.",
   },
   {
     route: "melodies",
     title: "Melodies",
-    description: "Hear a short tune, then tap the notes in order.",
+    description: "Play back a short tune.",
   },
   {
     route: "memory",
     title: "Musical memory",
-    description:
-      "Hear two versions of a tune and tap the position of the note that changed.",
+    description: "Spot which note changed.",
   },
 ] as const;
 
@@ -40,7 +39,7 @@ export function Home() {
   return (
     <section aria-labelledby="exercises-heading">
       <InstallTip />
-      <h2 id="exercises-heading">Exercises</h2>
+      <h2 id="exercises-heading">Choose an exercise</h2>
       <ul className="exercises" role="list">
         {EXERCISES.map(({ route, title, description }) => (
           <li key={route}>

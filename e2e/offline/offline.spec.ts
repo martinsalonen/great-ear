@@ -83,7 +83,9 @@ test("the start page stops saying it's ready once a saved sound is gone", async 
     }
   });
   await page.getByRole("link", { name: "← All exercises" }).click();
-  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Choose an exercise" }),
+  ).toBeVisible();
   await expect(note).toHaveCount(0);
 });
 
@@ -151,7 +153,7 @@ for (const { width, text } of [
     // move for it either: the footer is still where it was.
     const button = await updateButton(page).boundingBox();
     const around = [
-      page.getByRole("heading", { name: "Exercises" }),
+      page.getByRole("heading", { name: "Choose an exercise" }),
       page.getByRole("link", { name: /^Intervals/ }),
       page.getByRole("link", { name: "What's new" }),
       page.getByRole("link", { name: "About" }),

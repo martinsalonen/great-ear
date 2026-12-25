@@ -157,7 +157,7 @@ test.describe("on an iPhone", () => {
     await expect(tip).toBeHidden();
     await page.reload();
     await expect(
-      page.getByRole("heading", { name: "Exercises" }),
+      page.getByRole("heading", { name: "Choose an exercise" }),
     ).toBeVisible();
     await expect(tip).toBeHidden();
   });

@@ -21,8 +21,7 @@ export function ComingSoon() {
         </li>
       </ul>
       <p>
-        <strong>And more…</strong> What would you like to practise?
-        <br />
+        <strong>And more…</strong> What would you like to practise?{" "}
         <a
           href={`mailto:${FEEDBACK_EMAIL}?subject=Great%20Ear%20exercise%20idea`}
         >

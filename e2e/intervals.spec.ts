@@ -371,7 +371,9 @@ test("leaving mid-question stops it, and the quiz starts afresh", async ({
   // The unit tests in src/audio/piano.test.ts check that the sound stops.
   await page.getByRole("button", { name: "Play" }).click();
   await page.getByRole("link", { name: "← All exercises" }).click();
-  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Choose an exercise" }),
+  ).toBeVisible();
 
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Intervals" })).toBeVisible();

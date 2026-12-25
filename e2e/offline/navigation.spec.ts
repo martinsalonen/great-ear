@@ -51,7 +51,7 @@ for (const build of ["v1", "staging"] as const) {
     const home = await context.newPage();
     await home.goto(start_url);
     await expect(
-      home.getByRole("heading", { name: "Exercises" }),
+      home.getByRole("heading", { name: "Choose an exercise" }),
     ).toBeVisible();
     await home.close();
 

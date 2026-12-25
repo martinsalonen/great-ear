@@ -87,12 +87,39 @@ export function App() {
         <header className="app-title">
           <h1>
             {route === "home" && (
-              <img
-                src={branding.appleTouchIcon}
-                width="40"
-                height="40"
-                alt=""
-              />
+              <svg
+                width="30"
+                height="36"
+                viewBox="0 0 30 36"
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4.5 16v-3a10.5 10.5 0 0 1 21 0c0 6.6-5.2 8.2-6.8 13-1.2 3.8-3.2 7-7 7-2.6 0-4.4-1.5-5.2-3.6"
+                  stroke="var(--primary)"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M9.5 14.5V13a5.5 5.5 0 0 1 11 0c0 3-1.8 4.3-3.5 6"
+                  stroke="var(--primary)"
+                  strokeWidth="2.2"
+                />
+                <path
+                  d="M14.2 23V14.5l3 1.8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+                <ellipse
+                  cx="11.4"
+                  cy="23.4"
+                  rx="3.6"
+                  ry="2.8"
+                  fill="currentColor"
+                  transform="rotate(-20 11.4 23.4)"
+                />
+              </svg>
             )}
             Great Ear
           </h1>
