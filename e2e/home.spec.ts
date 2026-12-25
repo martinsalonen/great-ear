@@ -6,7 +6,7 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto("/");
-  const playable = page.getByRole("region", { name: "Exercises" });
+  const playable = page.getByRole("region", { name: "Choose an exercise" });
   const exercises = playable.getByRole("listitem");
   await expect(exercises).toHaveCount(6);
   await expect(playable.getByText("Coming soon")).toHaveCount(0);
@@ -28,6 +28,66 @@ test("lists the exercises and opens the interval quiz", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the six links keep reading and tab order in one and two columns", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const links = page
+    .getByRole("region", { name: "Choose an exercise" })
+    .getByRole("link");
+  const destinations = [
+    ["Intervals", "/intervals"],
+    ["Chords", "/chords"],
+    ["Chord progressions", "/progressions"],
+    ["Scale degrees", "/degrees"],
+    ["Melodies", "/melodies"],
+    ["Musical memory", "/musical-memory"],
+  ] as const;
+  for (const [width, size, columns] of [
+    [320, 24, 1],
+    [320, 32, 1],
+    [390, 16, 1],
+    [1280, 16, 2],
+    [1280, 32, 1],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((px) => {
+      document.documentElement.style.fontSize = px + "px";
+    }, size);
+    await links.first().focus();
+    for (const [i, [name, path]] of destinations.entries()) {
+      if (i) await page.keyboard.press("Tab");
+      const link = links.nth(i);
+      await expect(link).toBeFocused();
+      await expect(link).toHaveAccessibleName(new RegExp("^" + name));
+      await expect(link).toHaveAttribute("href", path);
+    }
+    const boxes = await links.evaluateAll((items) =>
+      items.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    );
+    expect(new Set(boxes.map((box) => box.x)).size).toBe(columns);
+    for (const [i, box] of boxes.entries()) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      const previous = boxes[i - 1];
+      if (!previous) continue;
+      if (i % columns === 0)
+        expect(box.y).toBeGreaterThanOrEqual(previous.y + previous.height);
+      else {
+        expect(box.y).toBe(previous.y);
+        expect(box.x).toBeGreaterThanOrEqual(previous.x + previous.width);
+      }
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`each exercise keeps its start-page icon and colours in ${colorScheme} mode`, async ({
     page,
@@ -36,18 +96,28 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto("/");
     const links = page
-      .getByRole("region", { name: "Exercises" })
+      .getByRole("region", { name: "Choose an exercise" })
       .getByRole("link");
     const colours = new Set<string>();
+    const drawings = new Set<string>();
     for (const link of await links.all()) {
       const cardIcon = link.locator("svg");
       const ink = await cardIcon.evaluate(
         (icon) => getComputedStyle(icon).color,
       );
       const drawing = await cardIcon.innerHTML();
-      const tint = await link.evaluate(
-        (card) => getComputedStyle(card).backgroundColor,
+      await expect(cardIcon).toBeVisible();
+      await expect(cardIcon).toHaveAttribute("aria-hidden", "true");
+      const tint = await cardIcon.evaluate(
+        (icon) => getComputedStyle(icon).backgroundColor,
       );
+      expect(tint).not.toBe("rgba(0, 0, 0, 0)");
+      expect(tint).not.toBe(ink);
+      const wash = await cardIcon.evaluate(
+        (icon) => getComputedStyle(icon).backgroundImage,
+      );
+      if (colorScheme === "dark") expect(wash).not.toBe("none");
+      drawings.add(drawing);
       colours.add(ink);
       await link.click();
       await page.mouse.move(0, 0);
@@ -56,13 +126,10 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(icon).toHaveAttribute("aria-hidden", "true");
       await expect(icon).toHaveCSS("fill", ink);
       expect(await icon.innerHTML()).toBe(drawing);
-      // The eyes would disappear if they inherited the notes' colour.
-      const fills = await icon
-        .locator("ellipse")
-        .evaluateAll((shapes) =>
-          shapes.map((shape) => getComputedStyle(shape).fill),
-        );
-      expect(fills).toContain(tint);
+      // The illustration and its tile stay recognisable at heading size.
+      await expect(icon).toHaveCSS("background-color", tint);
+      await expect(icon).toHaveCSS("background-image", wash);
+      await expect(icon.locator("path").first()).toBeVisible();
       await expect(
         page.getByRole("button", { name: /^Play( question)?$/ }),
       ).toHaveCSS("background-color", ink);
@@ -83,6 +150,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("link", { name: "← All exercises" }).click();
     }
     expect(colours.size).toBe(6);
+    expect(drawings.size).toBe(6);
   });
 }
 
@@ -154,7 +222,7 @@ test("keeps upcoming exercises separate and invites ideas by email", async ({
     "href",
     "mailto:feedback@greatear.app?subject=Great%20Ear%20exercise%20idea",
   );
-  await page.getByRole("link", { name: /^Functional ear training/ }).focus();
+  await page.getByRole("link", { name: /^Scale degrees/ }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: /^Melodies/ })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -165,11 +233,9 @@ test("keeps upcoming exercises separate and invites ideas by email", async ({
   await expect(email).toBeFocused();
 });
 
-test("opens functional ear training, the scale-degree exercise", async ({
-  page,
-}) => {
+test("opens Scale degrees by its exercise name", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: /^Functional ear training/ }).click();
+  await page.getByRole("link", { name: /^Scale degrees/ }).click();
   await expect(page).toHaveURL("/degrees");
   await expect(page).toHaveTitle("Scale degrees · Great Ear");
   await expect(
@@ -179,7 +245,9 @@ test("opens functional ear training, the scale-degree exercise", async ({
 
 test("shows the home page for an unknown link", async ({ page }) => {
   await page.goto("/#/no-such-page");
-  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Choose an exercise" }),
+  ).toBeVisible();
 });
 
 test("shows which build is running, at the bottom of every page", async ({
@@ -259,7 +327,7 @@ test("links to the source, the licence and a new issue (#8)", async ({
   );
 });
 
-// The home page's large name and an exercise page's small one wrap at
+// The home page's wordmark and an exercise page's smaller name wrap at
 // different widths, so both are checked, on a common phone and the
 // narrowest one still in use.
 // Larger text, as some people set in their browser, wraps them sooner still.
@@ -270,7 +338,7 @@ for (const { width, text } of [
   { width: 481, text: 20 },
 ]) {
   for (const { path, measured } of [
-    { path: "/", measured: "Exercises" },
+    { path: "/", measured: "Choose an exercise" },
     { path: "/#/intervals", measured: "Play" },
   ]) {
     test(`keeps ${path} still while the build files load, ${width} px wide, ${text} px text (#8)`, async ({
@@ -308,7 +376,7 @@ for (const { width, text } of [
       const control =
         measured === "Play"
           ? page.getByRole("button", { name: "Play" })
-          : page.getByRole("heading", { name: "Exercises" });
+          : page.getByRole("heading", { name: "Choose an exercise" });
       await expect(control).toBeVisible();
       const before = await control.boundingBox();
 
@@ -355,7 +423,9 @@ test("explains the app, from a link on every page", async ({ page }) => {
   await expect(link).toBeHidden();
 
   await page.getByRole("link", { name: "← All exercises" }).click();
-  await expect(page.getByRole("heading", { name: "Exercises" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Choose an exercise" }),
+  ).toBeVisible();
 
   // The quiz has the link too.
   await page.goto("/#/intervals");

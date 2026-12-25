@@ -117,16 +117,48 @@ h3 {
   margin: 0;
 }
 
+/* Keep the exercise palette and the reading width on inner pages. The
+   footer sits outside main, so widen the whole start page together. */
+:root:has(.page-home) {
+  --bg: #fefbf3;
+  --on: #133b38;
+  --on-var: #445e59;
+  --outline-var: #e3e1d7;
+  --container: #f4f2e9;
+}
+@media (prefers-color-scheme: dark) {
+  :root:has(.page-home) {
+    --bg: #102320;
+    --on: #eef7ef;
+    --on-var: #b6ccc4;
+    --outline-var: #344c46;
+    --container: #192f2a;
+  }
+}
+body:has(.page-home) {
+  max-width: 61.25rem;
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+.page-home .app-title {
+  margin: 0 0 clamp(1.75rem, 5vh, 3.75rem);
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--outline-var);
+}
 .page-home h1 {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  font-size: 1.85rem;
-  letter-spacing: -0.035em;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  font-size: 1.375rem;
+  letter-spacing: -0.045em;
 }
-
-.page-home h1 img {
-  border-radius: 27%;
+.page-home h1 svg {
+  color: var(--chords-ink);
+  flex: none;
+}
+.page-home .site-nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
 }
 
 /* On the other pages, the header is one small line. */
@@ -260,6 +292,31 @@ main:not(.page-home) h1 {
     position: absolute;
     top: 0.25rem;
     left: 0;
+  }
+
+  /* With enlarged text, keep the first exercise within easy reach. */
+  .page-home h1 {
+    min-height: 2rem;
+  }
+  .page-home .site-nav a {
+    min-height: max(44px, 1.75em);
+  }
+  .page-home .github-link {
+    min-width: max(44px, 1.5rem);
+    margin-right: 0;
+  }
+}
+.page-home {
+  container-type: inline-size;
+}
+@container (width < 18rem) {
+  .page-home .app-title {
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.25rem;
+  }
+  #exercises-heading {
+    font-size: 1.45rem;
+    margin-bottom: 0.75rem;
   }
 }
 
@@ -1321,37 +1378,38 @@ tbody tr > * {
 
 /* The start page. */
 .page-home h2 {
-  margin: 0.5rem 0 0.75rem;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--on-var);
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  line-height: 1.12;
+  letter-spacing: -0.05em;
+  font-weight: 650;
 }
-
 .exercises {
   display: grid;
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  column-gap: 2.75rem;
+  border-bottom: 1px solid var(--outline-var);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
+.exercises li {
+  border-top: 1px solid var(--outline-var);
+}
 .exercise {
   --exercise-bg: var(--primary-container);
   --exercise-ink: var(--primary);
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.875rem;
+  gap: clamp(0.75rem, 2vw, 1.125rem);
   box-sizing: border-box;
-  min-height: 5.875rem;
-  padding: 0.875rem 2.625rem 0.875rem 0.75rem;
-  border-radius: var(--radius-l);
-  background: var(--exercise-bg);
+  height: 100%;
+  padding: 1rem 2rem 1rem 0;
   color: var(--on-var);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--exercise-ink) 12%, transparent);
-  font-size: 0.875rem;
-  line-height: 1.4;
+  font-size: clamp(0.875rem, 2vw, 0.95rem);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
   text-decoration: none;
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -1390,191 +1448,136 @@ tbody tr > * {
 .exercise-icon {
   color: var(--exercise-ink);
   fill: currentColor;
-  overflow: visible;
+  background-color: var(--exercise-bg);
+  border-radius: 22%;
+  aspect-ratio: 1.12;
+  box-sizing: border-box;
 }
-
+@media (prefers-color-scheme: dark) {
+  /* Use the brighter exercise accent behind the illustrations’ dark ink. */
+  .exercise-icon {
+    --wash: color-mix(in srgb, currentColor 82%, transparent);
+    background-image: linear-gradient(var(--wash), var(--wash));
+  }
+}
 .exercise .exercise-icon {
   flex: none;
-  width: min(16vw, 4rem);
+  width: min(20vw, 6.25rem);
+  padding: min(2vw, 0.5em);
 }
-
 .exercise-title {
   display: block;
   margin-bottom: 0.25rem;
   color: var(--on);
-  font-size: 1.15rem;
-  font-weight: 750;
+  font-size: clamp(1.125rem, 2.1vw, 1.375rem);
+  font-weight: 650;
   line-height: 1.2;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.03em;
 }
-
-/* Leave room for the title on narrow phones and with larger text. */
-@media (max-width: 24rem) {
-  .exercise {
-    gap: 0.55rem;
-    padding-inline: 0.625rem 2.375rem;
-  }
-
-  .exercise-title {
-    font-size: 1rem;
-  }
+.exercise:is(:hover, :focus-visible) .exercise-title {
+  color: var(--primary);
 }
-
+.exercise:active {
+  background: var(--container);
+}
+.exercise::before,
 .exercise::after {
   content: "";
   position: absolute;
-  right: 1.125rem;
+  right: 0.15rem;
+  color: var(--primary);
+}
+.exercise::before {
+  width: 1.12rem;
+  border-top: 1.5px solid;
+}
+.exercise::after {
   width: 0.5rem;
   height: 0.5rem;
-  border-right: 2px solid var(--exercise-ink);
-  border-top: 2px solid var(--exercise-ink);
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
   transform: rotate(45deg);
 }
-
-.exercise:is(:hover, :active) {
-  background: color-mix(in srgb, var(--exercise-bg), var(--on) 6%);
-}
-
-.exercise:focus-visible {
-  outline-color: var(--exercise-ink);
-}
-
-.exercise::before {
-  content: "";
-  position: absolute;
-  right: 0.55rem;
-  width: 1.625rem;
-  height: 1.625rem;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  border-radius: 50%;
-}
-
-/* A tap opens the exercise before a full animation can play. On touch
-   screens let the notes move once as the list appears instead. */
 @media (prefers-reduced-motion: no-preference) {
-  .exercise:active {
-    transform: scale(0.98);
+  .exercise .exercise-icon {
+    transition: transform 150ms ease-out;
   }
-
+  .exercise:is(:hover, :focus-visible) .exercise-icon {
+    transform: translateY(-2px);
+  }
+}
+@media (max-width: 24rem) {
   .exercise {
-    --start: 0ms;
+    gap: 0.625rem;
+    padding-right: 1.5rem;
   }
-
-  .exercise .beat {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: note-bounce 370ms ease-out var(--start);
+  .exercise::before {
+    width: 0.875rem;
   }
-
-  .exercise .beat + .beat {
-    animation-delay: calc(var(--start) + 100ms);
+  .exercise::after {
+    width: 0.4rem;
+    height: 0.4rem;
   }
-
-  .exercise .beat + .beat + .beat {
-    animation-delay: calc(var(--start) + 200ms);
+  .exercise-title {
+    font-size: 1.0625rem;
   }
-
-  .exercise-degrees .beat {
-    animation: steps-home 950ms ease-in-out var(--start);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .exercise:not(:hover, :focus-visible) .beat {
-      animation: none;
-    }
-  }
-
-  @media not ((hover: hover) and (pointer: fine)) {
-    .exercise-chords {
-      --start: 150ms;
-    }
-
-    .exercise-progressions {
-      --start: 300ms;
-    }
-
-    .exercise-degrees {
-      --start: 450ms;
-    }
-
-    .exercise-melodies {
-      --start: 600ms;
-    }
+  .exercise .exercise-icon {
+    width: 19vw;
+    padding: min(2vw, 0.35rem);
   }
 }
 
-@keyframes note-bounce {
-  20% {
-    transform: translateY(2px) scale(1.09, 0.86);
+@container (width < 18rem) {
+  .exercises .exercise {
+    gap: 0.45rem;
+    padding: 0.6rem 0;
   }
-  52% {
-    transform: translateY(-7px) scale(0.97, 1.1) rotate(5deg);
-  }
-  80% {
-    transform: translateY(1px);
-  }
-}
-
-@keyframes steps-home {
-  16% {
-    transform: translate(-19px, -6px);
-  }
-  28% {
-    transform: translate(-26px, 15px);
-  }
-  41% {
-    transform: translate(-38px, 9px);
-  }
-  57% {
-    transform: translate(-44px, 30px);
-  }
-  63% {
-    transform: translate(-44px, 32px) scale(1.04, 0.8);
-    animation-timing-function: ease-out;
-  }
-  83% {
-    transform: translate(-13px, -9px);
-    animation-timing-function: ease-in;
-  }
-  95% {
-    transform: translateY(1px) scale(1.06, 0.9);
+  .exercise::before,
+  .exercise::after {
+    display: none;
   }
 }
 
+.page-home .install-tip {
+  max-width: 40rem;
+}
+.page-home + footer {
+  border-top: 1px solid var(--outline-var);
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+}
+.page-home .coming-soon h2 {
+  margin-bottom: 0.85rem;
+  font-size: 1.2rem;
+  letter-spacing: -0.03em;
+}
 .coming-soon {
-  margin-top: 1rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--outline-var);
+  margin-top: clamp(1.75rem, 5vw, 3rem);
   color: var(--on-var);
+  font-size: 0.9rem;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
-
 .coming-soon ul {
+  display: grid;
+  gap: 1rem 2rem;
   margin: 0;
-  padding: 0 1rem;
+  padding: 0;
   list-style: none;
-  border-radius: var(--radius-m);
-  background: var(--container);
-  font-size: 0.95rem;
 }
-
-.coming-soon li {
-  padding: 0.75rem 0;
-}
-
-.coming-soon li + li {
-  border-top: 1px solid var(--outline-var);
-}
-
 .coming-soon li strong {
   display: block;
   margin-bottom: 0.15rem;
   font-size: 1rem;
 }
-
 .coming-soon p {
-  margin: 1rem 1rem 0;
+  margin: 1rem 0 0;
 }
-
+@container (min-width: 42.75rem) {
+  .coming-soon ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .coming-soon a {
   display: inline-flex;
   align-items: center;
@@ -1924,7 +1927,7 @@ main:not(.page-home) .exercise-heading h2 {
 }
 
 .quiz-page h2 {
-  /* The notes use the exercise colour and their eyes use the card tint. */
+  /* Keep the same icon tile as the link on the start page. */
   --exercise-ink: var(--primary);
   --exercise-bg: var(--primary-container);
   display: flex;
@@ -1935,6 +1938,12 @@ main:not(.page-home) .exercise-heading h2 {
 .quiz-page h2 .exercise-icon {
   width: 1.2em;
   min-width: 0.85em;
+  padding: 0.085em;
+}
+
+/* At heading size the thin staff and card rules blur into the drawing. */
+.quiz-page .fine-line {
+  display: none;
 }
 
 /* Leave room for the icon without adding a line above the answers. */
