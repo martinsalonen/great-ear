@@ -108,8 +108,7 @@ describe("harmonic previews", () => {
       ]);
       expect(steps.every((step) => step.question === card)).toBe(true);
       expect(steps.map((step) => step.notes.length)).toEqual([1, 1, 2]);
-      expect(end).toBeGreaterThan(2.5);
-      expect(end).toBeLessThan(3);
+      expect(end).toBeCloseTo(2.3);
       for (const step of steps) {
         expect(events.filter((event) => event.time === step.time)).toEqual(
           step.notes,
@@ -153,15 +152,15 @@ describe("harmonic previews", () => {
       "Together",
     ]);
     expect(steps[0]!.time).toBe(0);
-    expect(steps[1]!.time).toBeCloseTo(0.42, 3);
-    expect(steps[2]!.time).toBeCloseTo(0.84, 3);
+    expect(steps[1]!.time).toBeCloseTo(0.46, 3);
+    expect(steps[2]!.time).toBeCloseTo(0.92, 3);
     expect(events[0]!.duration).toBeLessThan(events[1]!.time);
     expect(events[1]!.time + events[1]!.duration).toBeLessThan(events[2]!.time);
     expect(events.slice(2).map((event) => ({ ...event, time: 0 }))).toEqual(
       harmonicEvents(q),
     );
     expect(steps.flatMap((step) => step.notes)).toEqual(events);
-    expect(end).toBeCloseTo(steps[2]!.time + 1.5);
+    expect(end).toBeCloseTo(steps[2]!.time + 1.2);
   });
 
   it("splits the original pitches low to high and finishes with the exact question", () => {
@@ -177,6 +176,6 @@ describe("harmonic previews", () => {
     expect(events.slice(2).map((e) => ({ ...e, time: 0 }))).toEqual(
       harmonicEvents(q),
     );
-    expect(end).toBeCloseTo(3.36);
+    expect(end).toBeCloseTo(3.06);
   });
 });
