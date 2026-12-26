@@ -595,11 +595,16 @@ for (const size of [16, 24, 32]) {
         expect((await compare.boundingBox())!.y).toBeCloseTo(before.y, 0);
       }
       await checkHarmonicLabels(page);
-      for (const name of ["Split notes", "Compare"]) {
-        await expect(bar.getByRole("button", { name })).toHaveCount(
-          correct ? 0 : 1,
-        );
-      }
+      await expect(bar.getByRole("button", { name: "Compare" })).toHaveCount(
+        correct ? 0 : 1,
+      );
+      await expect(bar.getByRole("button", { name: "Split" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(
+        bar.getByRole("button", { name: "Together" }),
+      ).toHaveAttribute("aria-pressed", "false");
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(360);
@@ -609,7 +614,7 @@ for (const size of [16, 24, 32]) {
       await expect(asked).toBeInViewport({ ratio: 1 });
       await expect(find.nowPlaying(page)).toHaveText("");
       await asked.tap();
-      await expect(find.nowPlaying(page)).toContainText("the one asked");
+      await expect(find.nowPlaying(page)).toHaveText("Major 2nd · Together");
       await next.tap();
       await expect(find.result(page)).toHaveCount(0);
       await expect(cards.first()).toBeEnabled();
@@ -618,9 +623,10 @@ for (const size of [16, 24, 32]) {
   }
 }
 
-// The guided harmonic course offers Split notes alongside Compare after a mistake.
+// The harmonic replay selector sits beside Compare after a mistake.
 // Check the actual touch positions at the browser's enlarged text sizes.
 for (const [width, height, size] of [
+  [320, 568, 16],
   [360, 640, 16],
   [390, 844, 16],
   [320, 640, 24],
@@ -667,29 +673,31 @@ for (const [width, height, size] of [
     await expect(find.wrongResult(page)).toBeVisible();
     await layout();
     const next = bar.getByRole("button", { name: "Next" });
-    const split = bar.getByRole("button", { name: "Split notes" });
+    const split = bar.getByRole("button", { name: "Split" });
+    const together = bar.getByRole("button", { name: "Together" });
     await expect(replay).toHaveCount(0);
     const compare = bar.getByRole("button", { name: "Compare" });
-    const compared = (await compare.boundingBox())!;
-    const splitBox = (await split.boundingBox())!;
-    expect(Math.min(compared.y, splitBox.y)).toBeCloseTo(before.y, 0);
+    expect((await compare.boundingBox())!.y).toBeCloseTo(before.y, 0);
     expect(await next.evaluate(coversCenter, before)).toBe(false);
-    // Both tools must be separate touch targets, clear of the full-width Next.
-    expect(
-      compared.x + compared.width <= splitBox.x ||
-        splitBox.x + splitBox.width <= compared.x ||
-        compared.y + compared.height <= splitBox.y ||
-        splitBox.y + splitBox.height <= compared.y,
-    ).toBe(true);
-    expect(
-      Math.max(compared.y + compared.height, splitBox.y + splitBox.height),
-    ).toBeLessThanOrEqual((await next.boundingBox())!.y);
+    let edge = 0;
+    for (const control of [split, together, compare]) {
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(edge);
+      expect(box.y + box.height).toBeLessThanOrEqual(
+        (await next.boundingBox())!.y,
+      );
+      edge = box.x + box.width;
+    }
     expect((await next.boundingBox())!.width).toBe(
       (await bar.boundingBox())!.width,
     );
     if (size < 32) await expect(next).toBeInViewport({ ratio: 1 });
+    await together.tap();
+    await expect(find.nowPlaying(page)).toContainText("the one asked");
     await split.tap();
-    await expect(find.nowPlaying(page)).toContainText("Lower note");
+    await expect(find.nowPlaying(page)).toContainText("· Together");
     await next.tap();
     await expect(find.keyboard(page)).toHaveCount(0);
     await expect(wrong).toBeEnabled();

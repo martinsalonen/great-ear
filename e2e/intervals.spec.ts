@@ -2219,8 +2219,13 @@ test("plays harmonic intervals, both notes together", async ({ page }) => {
   await expect(
     page.getByText(`Tap an interval to hear it with ${root}.`),
   ).toBeVisible();
-  // One that wasn't asked: the one asked is named without its notes.
-  await answers.filter({ hasNotText: "✓" }).last().click();
+  // Every card plays its own interval in the same rhythm as the answer.
+  const other = answers.filter({ hasNotText: "✓" }).last();
+  const label = await other.locator(".answer-label").innerText();
+  await other.click();
+  await expect(find.nowPlaying(page)).toHaveText(label + " · Together");
+  await expect(page.locator(".interval-readout strong")).toContainText(label);
+  await find.actionBar(page).getByRole("button", { name: "Together" }).click();
   await expect(page.getByText(/^Playing: .*\+/)).toBeVisible();
 
   // Counted apart. Switching back to melodic still leaves the harmonic
@@ -2624,7 +2629,7 @@ test.describe("the keyboard (#22)", () => {
     expect(log.find((keys) => keys.length === 1)).toEqual([top]);
     expect(await litNames(page)).toEqual(down);
 
-    // Together: never one key alone.
+    // Harmonic answer cards separate the two pitches before replaying the pair.
     await page.getByRole("button", { name: "Next" }).click();
     await openSettings(page);
     await page.getByRole("radio", { name: /^Harmonic/ }).check();
@@ -2638,6 +2643,20 @@ test.describe("the keyboard (#22)", () => {
       .getByRole("group", { name: "Answers" })
       .getByRole("button")
       .filter({ hasText: "✓" })
+      .click();
+    await expect(find.nowPlaying(page)).toContainText("· Together");
+    await expect(find.nowPlaying(page)).toHaveText("");
+    const frames = await litLog(page);
+    const chord = frames.at(-1)!;
+    expect(chord).toHaveLength(2);
+    const singles = frames
+      .filter((keys) => keys.length === 1)
+      .map(([midi]) => midi);
+    expect([...new Set(singles)]).toEqual(chord);
+    await watchLit(page);
+    await find
+      .actionBar(page)
+      .getByRole("button", { name: "Together" })
       .click();
     await expect(nowPlaying).toBeVisible();
     await expect(nowPlaying).toBeHidden({ timeout: 5_000 });

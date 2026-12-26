@@ -241,6 +241,11 @@ export function IntervalQuiz() {
     readLabelMode(loadPreference(LABELS)),
   );
   const [openingPlayed, setOpeningPlayed] = useState(false);
+  // Switching playback replays the last card, even after its audio ends.
+  const [card, setCard] = useState<{
+    interval: IntervalName;
+    mode: "split" | "together";
+  } | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   // The instructions last played with: they go once a question is heard,
   // until they say something new, as when the direction changes.
@@ -448,12 +453,19 @@ export function IntervalQuiz() {
    * After an answer: plays another interval from the same note, in the
    * same direction, to compare with the one asked.
    */
-  function hear(interval: IntervalName) {
-    play(
-      [intervalQuestion(question.root, interval, question.direction, true)],
-      "interval",
-      true,
-    );
+  function hear(interval: IntervalName, playback = card?.mode ?? "split") {
+    const pair =
+      interval === question.interval
+        ? question
+        : intervalQuestion(question.root, interval, question.direction, true);
+    if (pair.direction === "harmonic") {
+      setCard({ interval, mode: playback });
+      if (playback === "split") {
+        demonstrate(splitNotes(pair, "feedback"));
+        return;
+      }
+    }
+    play([pair], "interval", true);
   }
 
   /**
@@ -474,8 +486,7 @@ export function IntervalQuiz() {
       scored(progress.points, state.lastResult.correct) - progress.points;
     setEarned(quiz.progressive && !complete && delta ? delta : undefined);
     setQuiz(state);
-    if (question.direction === "harmonic")
-      demonstrate(splitNotes(question, "feedback"));
+    if (question.direction === "harmonic") hear(question.interval, "split");
     else if (state.lastResult.correct) play([question], "landing", true);
   }
 
@@ -531,8 +542,7 @@ export function IntervalQuiz() {
   const asking = askedIntervals(scale, chosen, sound);
   const namesOnly = asking.length > 2;
   const { question, lastResult } = quiz;
-  const guidedHarmonic = quiz.progressive && sound === "harmonic";
-  const canSplit = guidedHarmonic && lastResult && !lastResult.correct;
+  const harmonic = sound === "harmonic";
   const lesson = !heard && !lastResult ? previewFor(quiz) : null;
   const openOnPlay = lesson && !openingPlayed && firstHarmonicLesson(quiz);
 
@@ -554,7 +564,7 @@ export function IntervalQuiz() {
     if (lastResult || (!previewing && !heard)) return;
     const area = stage.current;
     if (!area) return;
-    if (guidedHarmonic) {
+    if (harmonic) {
       area.scrollIntoView({
         block: area.offsetHeight > window.innerHeight ? "start" : "nearest",
       });
@@ -565,7 +575,7 @@ export function IntervalQuiz() {
       // A dense grid can extend under the sticky bar on short phones.
       area.scrollIntoView({ block: "end" });
     }
-  }, [guidedHarmonic, previewing, heard, question, asking.length, lastResult]);
+  }, [harmonic, previewing, heard, question, asking.length, lastResult]);
 
   // Keyboard shortcuts (shortcuts.ts), with the same rules as the buttons.
   // Space and Enter go to the next question, but still press a button
@@ -640,8 +650,8 @@ export function IntervalQuiz() {
         else if (lastResult) next();
         break;
       case "split":
-        if (!canSplit) return;
-        demonstrate(splitNotes(question));
+        if (!harmonic || !lastResult || !card) return;
+        hear(card.interval, "split");
         break;
       case "compare":
         if (!lastResult || lastResult.correct) return;
@@ -793,7 +803,7 @@ export function IntervalQuiz() {
   return (
     <section
       aria-labelledby="intervals-heading"
-      className={guidedHarmonic ? "quiz-page harmonic-course" : "quiz-page"}
+      className={harmonic ? "quiz-page harmonic-course" : "quiz-page"}
     >
       {panel && (
         <IntervalDialog panel={panel} onClose={closePanel}>
@@ -1067,8 +1077,8 @@ export function IntervalQuiz() {
                   : !playing && "Tap a card to hear that interval."
               : tapped
                 ? `Playing: ${displayNote(tapped.note)}`
-                : caption
-                  ? `${asked} · ${caption}`
+                : playing && caption
+                  ? `${intervalLabel(playing.interval)} · ${caption}`
                   : playing &&
                     (example
                       ? `${intervalLabel(example.interval)} (${notesText(example)})`
@@ -1166,21 +1176,45 @@ export function IntervalQuiz() {
                 Hear an example
               </button>
             )}
-            {lastResult?.correct && !guidedHarmonic && (
+            {lastResult?.correct && !harmonic && (
               <span className="listen-hint" aria-hidden="true">
                 Tap an answer to hear it
               </span>
             )}
-            {canSplit && (
-              <button
-                type="button"
-                className="tonal"
-                data-key="S"
-                aria-keyshortcuts="S"
-                onClick={() => demonstrate(splitNotes(question))}
+            {harmonic && lastResult && card && (
+              <div
+                className="card-playback"
+                role="group"
+                aria-label="Answer playback"
               >
-                Split notes
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={card.mode === "split"}
+                  aria-keyshortcuts="S"
+                  aria-description="Play the lower note, the upper note, then both. Answer cards will play this way."
+                  onClick={() => hear(card.interval, "split")}
+                >
+                  <svg viewBox="0 0 24 16" aria-hidden="true">
+                    <circle cx="4" cy="12" r="3" />
+                    <circle cx="12" cy="4" r="3" />
+                    <circle cx="20" cy="12" r="3" />
+                    <circle cx="20" cy="4" r="3" />
+                  </svg>
+                  Split
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={card.mode === "together"}
+                  aria-description="Play both notes at once. Answer cards will play this way."
+                  onClick={() => hear(card.interval, "together")}
+                >
+                  <svg viewBox="0 0 8 16" aria-hidden="true">
+                    <circle cx="4" cy="12" r="3" />
+                    <circle cx="4" cy="4" r="3" />
+                  </svg>
+                  Together
+                </button>
+              </div>
             )}
           </QuestionActions>
         </ActionBar>
