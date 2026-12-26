@@ -1057,7 +1057,11 @@ export function IntervalQuiz() {
         <div className="practice-choices">
           <p
             role="status"
-            className="now-playing"
+            className={
+              harmonic && lastResult
+                ? "now-playing announcement-only"
+                : "now-playing"
+            }
             data-prompt={
               introduction
                 ? "Try an example or start the quiz."

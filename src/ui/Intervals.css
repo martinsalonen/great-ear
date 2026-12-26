@@ -630,6 +630,11 @@ main.page-intervals .step-caption h2 {
   color: var(--on-var);
   text-align: left;
 }
+/* The piano already shows harmonic feedback. Keep the live region and
+   its space so the cards stay in place when the question ends. */
+.practice-choices .now-playing.announcement-only {
+  clip-path: inset(50%);
+}
 .practice-choices .now-playing:empty::before {
   content: attr(data-prompt);
 }

@@ -283,6 +283,22 @@ for (const width of [390, 1280]) {
     await control("Start questions").click({ position: { x: 32, y: 20 } });
     await expect(control("Replay")).toBeVisible();
     expect(await position("Replay")).toBeCloseTo(start, 0);
+    const status = find.nowPlaying(page);
+    await expect(status).toHaveCSS("clip-path", "none");
+    const cards = answers(page);
+    const before = await cards.boundingBox();
+    await cards.getByRole("button").first().click();
+    await expect(status).toHaveCSS("clip-path", "inset(50%)");
+    expect(await cards.boundingBox()).toEqual(before);
+    const piano = await find.keyboard(page).boundingBox();
+    await control("Split").click();
+    await expect(page.getByRole("status").and(status)).toContainText(
+      "· Together",
+    );
+    expect(await find.keyboard(page).boundingBox()).toEqual(piano);
+    expect(await cards.boundingBox()).toEqual(before);
+    await control("Next").click();
+    await expect(status).toHaveCSS("clip-path", "none");
   });
 }
 
