@@ -14,10 +14,12 @@ const titles = {
 export type Panel = keyof typeof titles;
 
 export function IntervalDialog({
+  exercise = "Intervals",
   panel,
   onClose,
   children,
 }: {
+  exercise?: string;
   panel: Panel;
   onClose: () => void;
   children: ReactNode;
@@ -67,7 +69,7 @@ export function IntervalDialog({
             >
               <path d="M2 12c3-9 7-9 10 0s7 9 10 0M2 12c3 9 7 9 10 0s7-9 10 0" />
             </svg>{" "}
-            Intervals
+            {exercise}
           </div>
           <h2 id="sheet-heading" tabIndex={-1}>
             {titles[panel]}

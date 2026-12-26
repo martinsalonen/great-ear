@@ -74,6 +74,13 @@ async function answerWrongly(
     { key, save, text },
   );
   await page.goto(`/#/${exercise}`);
+  if (exercise === "degrees") {
+    await find.wrongDegree(page);
+    await expect(
+      page.getByRole("group", { name: "Resolutions" }).getByRole("button"),
+    ).toHaveCount(ANSWERS[exercise]);
+    return;
+  }
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
@@ -122,9 +129,15 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
       // The result and every answer can be scrolled clear of the bar.
       const bar = find.actionBar(page);
       const targets = [
-        exercise === "intervals" ? page.locator(".verdict") : find.result(page),
+        exercise === "degrees"
+          ? find.resultSlot(page)
+          : exercise === "intervals"
+            ? page.locator(".verdict")
+            : find.result(page),
         ...(await page
-          .getByRole("group", { name: "Answers" })
+          .getByRole("group", {
+            name: exercise === "degrees" ? "Resolutions" : "Answers",
+          })
           .getByRole("button")
           .all()),
       ];
@@ -147,7 +160,9 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
       // Tab and Shift+Tab through the answers: each one focused is shown
       // above the bar, not under it.
       const answers = page
-        .getByRole("group", { name: "Answers" })
+        .getByRole("group", {
+          name: exercise === "degrees" ? "Resolutions" : "Answers",
+        })
         .getByRole("button");
       const count = await answers.count();
       // From nothing focused, as answering left the answer clicked focused.
@@ -332,6 +347,7 @@ async function playQuestion(
   );
   await page.goto(`/#/${exercise}`);
   await page.getByRole("button", { name: /^Play/ }).click();
+  if (exercise === "degrees") return find.awaitDegrees(page);
   await expect(
     page.getByRole("group", { name: "Answers" }).getByRole("button").first(),
   ).toBeEnabled();
@@ -344,10 +360,13 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
     await page.setViewportSize({ width: 360, height: 760 });
     await playQuestion(page, exercise, 20);
     // The last answer, reached with the keyboard, then Enter.
-    const last = page
-      .getByRole("group", { name: "Answers" })
-      .getByRole("button")
-      .last();
+    const last =
+      exercise === "degrees"
+        ? find.degreeKeys(page).last()
+        : page
+            .getByRole("group", { name: "Answers" })
+            .getByRole("button")
+            .last();
     await last.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -383,7 +402,7 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
         ] as const,
       );
       await answerWrongly(page, exercise, 20);
-      if (exercise === "intervals") {
+      if (exercise === "intervals" || exercise === "degrees") {
         // The modal covers the controls while open. Dismissing it restores
         // the same answered question, ready for keyboard navigation.
         if (settings === "open") {
@@ -412,7 +431,9 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
       // bar. With the settings folded, the page's height can leave a
       // fraction of a pixel of one off the screen, as with the keyboard.
       const answers = page
-        .getByRole("group", { name: "Answers" })
+        .getByRole("group", {
+          name: exercise === "degrees" ? "Resolutions" : "Answers",
+        })
         .getByRole("button");
       await page.evaluate(() => {
         (document.activeElement as HTMLElement | null)?.blur();

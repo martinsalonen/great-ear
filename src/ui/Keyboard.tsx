@@ -76,6 +76,7 @@ export interface Playable {
   play: (midi: number) => void;
   /** The key last played while its note sounds, or null. */
   pressed: number | null;
+  disabled?: (midi: number) => boolean;
 }
 
 export interface KeyGuide {
@@ -83,6 +84,7 @@ export interface KeyGuide {
   number: string;
   role?: "reference" | "target" | "mistake";
   sounding: boolean;
+  degree?: string;
 }
 
 export function Keyboard({
@@ -128,9 +130,13 @@ export function Keyboard({
   const inPitchOrder = [...whites, ...keys.blacks].sort((a, b) => a - b);
   const guides =
     guide && new Map(inPitchOrder.map((midi) => [midi, guide(midi)]));
-  const [focused, setFocused] = useState<number | null>(null);
+  const [focusOffset, setFocusOffset] = useState<number | null>(null);
   const tabStop =
-    [focused, playable?.pressed, lit[0]?.midi].find(
+    [
+      focusOffset === null ? null : low + focusOffset,
+      playable?.pressed,
+      lit[0]?.midi,
+    ].find(
       (midi): midi is number => midi != null && inPitchOrder.includes(midi),
     ) ?? whites[0];
 
@@ -141,8 +147,11 @@ export function Keyboard({
       tabIndex: midi === tabStop ? 0 : -1,
       "aria-label": playable.name(midi),
       "aria-description": description(midi),
-      onClick: () => playable.play(midi),
-      onFocus: () => setFocused(midi),
+      "aria-disabled": playable.disabled?.(midi),
+      onClick: () => {
+        if (!playable.disabled?.(midi)) playable.play(midi);
+      },
+      onFocus: () => setFocusOffset(midi - low),
     };
 
   /**
@@ -169,7 +178,7 @@ export function Keyboard({
         .querySelector<SVGGElement>(`[data-midi="${to}"]`)
         ?.focus();
     } else if (event.key === "Enter" || event.key === " ") {
-      if (!event.repeat) playable.play(at);
+      if (!event.repeat && !playable.disabled?.(at)) playable.play(at);
     } else {
       return;
     }
@@ -194,7 +203,7 @@ export function Keyboard({
     const info = guides?.get(midi);
     if (!info) return;
     if (info.role) return info.role;
-    if (midi === low + 12) {
+    if (!info.degree && midi === low + 12) {
       return label(midi) || info.sounding ? "octave" : "idle-octave";
     }
     if (!isWhite(midi) && !label(midi) && !info.sounding) return "ebony";
@@ -242,6 +251,22 @@ export function Keyboard({
             <stop offset="45%" stopColor="#294442" />
             <stop offset="100%" stopColor="#102929" />
           </linearGradient>
+          {guides &&
+            inPitchOrder.map((midi) => {
+              const d = guides.get(midi)?.degree;
+              return d && isWhite(midi) ? (
+                <linearGradient
+                  key={midi}
+                  data-degree={d}
+                  id={"tint-" + midi}
+                  x2="0%"
+                  y2="100%"
+                >
+                  <stop stopColor="#fffefa" offset="24%" />
+                  <stop stopColor="var(--paper)" offset="100%" />
+                </linearGradient>
+              ) : null;
+            })}
         </defs>
       )}
       {whites.map((midi, index) => {
@@ -249,9 +274,15 @@ export function Keyboard({
         const x = index * KEY_WIDTH;
         return (
           <g
-            key={midi}
+            key={midi - low}
             className={className("white", midi)}
+            style={
+              guides?.get(midi)?.degree
+                ? ({ "--key-tint": "url(#tint-" + midi + ")" } as CSSProperties)
+                : undefined
+            }
             data-midi={midi}
+            data-degree={guides?.get(midi)?.degree}
             {...asButton(midi)}
           >
             <rect x={x} y={0} width={KEY_WIDTH} height={height} rx={2} />
@@ -285,9 +316,10 @@ export function Keyboard({
         const name = label(midi);
         return (
           <g
-            key={midi}
+            key={midi - low}
             className={className("black", midi)}
             data-midi={midi}
+            data-degree={guides?.get(midi)?.degree}
             {...asButton(midi)}
           >
             <rect
@@ -336,7 +368,8 @@ export function Keyboard({
             <g
               aria-hidden="true"
               pointerEvents="none"
-              key={`guide-${midi}`}
+              key={`guide-${midi - low}`}
+              data-degree={info.degree}
               className={[
                 "key-guide",
                 black ? "on-black" : "",
@@ -346,6 +379,13 @@ export function Keyboard({
                 .filter(Boolean)
                 .join(" ")}
             >
+              {black && info.degree && (
+                <path
+                  d={`M${x - 6.5} ${y - 1.6}h13`}
+                  stroke="var(--ink)"
+                  strokeWidth="1.8"
+                />
+              )}
               {!black && (
                 <path
                   d={`M${x - 9} ${height - 1.6}h18`}

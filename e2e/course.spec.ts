@@ -214,8 +214,10 @@ const places: [
 for (const [exercise, where, settings, progress, lines] of places) {
   test(`${exercise} says what's next at ${where}`, async ({ page }) => {
     await openAt(page, exercise, settings, progress);
-    await expect(find.stepLine(page)).toBeVisible();
-    if (exercise === "intervals") await openCourse(page);
+    if (exercise !== "degrees") await expect(find.stepLine(page)).toBeVisible();
+    if (exercise === "intervals" || exercise === "degrees")
+      await openCourse(page);
+    if (exercise === "degrees") await expect(find.stepLine(page)).toBeVisible();
     await expect(find.courseNext(page)).toHaveText(lines);
   });
 }
@@ -232,7 +234,7 @@ for (const [exercise, preference] of [
     const stored = (name: string) =>
       page.evaluate((key) => localStorage.getItem(key), `great-ear:${name}`);
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals") {
+    if (exercise === "intervals" || exercise === "degrees") {
       const dialog = settingsPanel(page);
       await expect(
         page.getByRole("button", { name: "Settings", exact: true }),
@@ -240,10 +242,10 @@ for (const [exercise, preference] of [
       await expect(dialog).toBeHidden();
       await expect.poll(() => stored(exercise)).not.toBeNull();
       // Neither legacy flag should reopen a modal on the next visit.
-      await page.evaluate(() => {
-        localStorage.setItem("great-ear:settings-open", "true");
-        localStorage.setItem("great-ear:settings-left-open", "true");
-      });
+      await page.evaluate((name) => {
+        localStorage.setItem("great-ear:" + name + "-open", "true");
+        localStorage.setItem("great-ear:" + name + "-left-open", "true");
+      }, preference);
       await page.reload();
       await expect(
         page.getByRole("button", { name: "Settings", exact: true }),
@@ -287,6 +289,23 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await page.goto(`/#/${exercise}`);
     const step = find.stepLine(page);
+    if (exercise === "degrees") {
+      const panel = await openCourse(page);
+      await panel.getByRole("button", { name: "Step up" }).click();
+      const place = await step.innerText();
+      await panel.getByRole("button", { name: "Practise this round" }).click();
+      await chooseFree(page);
+      await expect(
+        page.getByRole("button", { name: /^Your course, Free/ }),
+      ).toBeVisible();
+      await openCourse(page);
+      await expect(step).toHaveText(place);
+      await panel.getByRole("button", { name: "Resume course" }).press("Enter");
+      await expect(
+        page.getByRole("button", { name: /^Your course, Step/ }),
+      ).toBeFocused();
+      return;
+    }
     if (exercise === "intervals") {
       const course = await openCourse(page);
       await course.getByRole("button", { name: "Step up" }).click();
@@ -343,14 +362,15 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals") await openCourse(page);
+    if (exercise === "intervals" || exercise === "degrees")
+      await openCourse(page);
     await expect(find.courseNext(page)).toHaveCount(2);
     const overflow = () =>
       page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );
     expect(await overflow()).toBeLessThanOrEqual(0);
-    if (exercise === "intervals") {
+    if (exercise === "intervals" || exercise === "degrees") {
       const overflow = await coursePanel(page).evaluate(
         (panel) => panel.scrollWidth - panel.clientWidth,
       );
@@ -365,6 +385,8 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
 
 /** Where the answers start on the page, however far it's scrolled. */
 async function answersTop(page: Page): Promise<number> {
+  if (await page.locator(".degree-board").isVisible())
+    return (await find.keyboard(page).boundingBox())!.y;
   return page
     .getByRole("group", { name: "Answers" })
     .evaluate(
@@ -405,19 +427,29 @@ for (const [exercise, settings, progress, text] of news) {
     await page.setViewportSize({ width: 360, height: 760 });
     // One right answer from the next round. The question is drawn, so it
     // starts again from there until the guess is right.
+    if (exercise === "degrees")
+      await page.addInitScript(() => {
+        Math.random = () => 0.001;
+      });
     let before = 0;
     await expect(async () => {
       await openAt(page, exercise, settings, progress(11));
-      if (exercise === "intervals") await openCourse(page);
+      if (exercise === "intervals" || exercise === "degrees")
+        await openCourse(page);
       await expect(find.courseNext(page)).toHaveCount(2);
-      if (exercise === "intervals") await closePanel(page);
+      if (exercise === "intervals" || exercise === "degrees")
+        await closePanel(page);
       before = await answersTop(page);
       await page.getByRole("button", { name: /^Play/ }).click();
-      await page
-        .getByRole("group", { name: "Answers" })
-        .getByRole("button")
-        .first()
-        .click();
+      if (exercise === "degrees") {
+        await find.awaitDegrees(page);
+        await page.keyboard.press("1");
+      } else
+        await page
+          .getByRole("group", { name: "Answers" })
+          .getByRole("button")
+          .first()
+          .click();
       await expect(find.rightResult(page)).toBeVisible({ timeout: 300 });
     }).toPass({ intervals: [0] });
     // It's told in the result itself, which a screen reader reads out.
@@ -429,7 +461,9 @@ for (const [exercise, settings, progress, text] of news) {
 async function expectAnswersClear(page: Page) {
   // Opening Settings may have scrolled the page.
   await page.evaluate(() => window.scrollTo(0, 0));
-  const answers = page.getByRole("group", { name: "Answers" });
+  const answers = (await page.locator(".degree-board").isVisible())
+    ? find.keyboard(page)
+    : page.getByRole("group", { name: "Answers" });
   const bottom = await answers.evaluate(
     (el) => el.getBoundingClientRect().bottom,
   );
@@ -595,7 +629,8 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals") await openCourse(page);
+    if (exercise === "intervals" || exercise === "degrees")
+      await openCourse(page);
     const up = page.getByRole("button", { name: "Step up" });
     await expect(find.courseNext(page)).toHaveCount(2);
     const height = () =>

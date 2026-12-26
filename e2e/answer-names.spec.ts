@@ -37,13 +37,27 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
     await applySettings(page);
     return;
   }
+  if (exercise === "degrees") {
+    const panel = await openSettings(page);
+    await panel.getByRole("radio", { name: "Free" }).check();
+    if (group === "chromatic")
+      await panel.getByRole("radio", { name: "Chromatic" }).check();
+    else
+      await panel
+        .getByRole("combobox", { name: "More scales" })
+        .selectOption(group);
+    for (const chip of await panel
+      .getByRole("group", { name: "Practise" })
+      .getByRole("button")
+      .all())
+      if ((await chip.getAttribute("aria-pressed")) === "false")
+        await chip.click();
+    await applySettings(page);
+    return;
+  }
   await find.settingsSummary(page).click();
   await page.getByRole("radio", { name: "Free" }).check();
-  if (exercise === "degrees") {
-    await page
-      .getByRole("combobox", { name: "More scales" })
-      .selectOption(group);
-  } else if (group === "Minor" || group === "Sevenths" || group === "Triads") {
+  if (group === "Minor" || group === "Sevenths" || group === "Triads") {
     await page.getByRole("radio", { name: group, exact: true }).check();
   } else {
     await page
@@ -51,7 +65,7 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
       .selectOption(group);
   }
 
-  if (exercise === "degrees" || group === "Triads") {
+  if (group === "Triads") {
     const chips = page
       .getByRole("group", { name: "Practise" })
       .getByRole("checkbox");
@@ -65,6 +79,31 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
 // A long word can spill out of the label even when the button and the
 // page fit. Measure the text on each line, leaving out the SVG play icon.
 async function collisions(page: Page) {
+  if (await page.locator(".degree-board").count()) {
+    return page.locator(".degree-stage").evaluate((root) => {
+      const issues: string[] = [];
+      for (const label of root.querySelectorAll(".key-guide")) {
+        const texts = [...label.querySelectorAll("text")].map((t) =>
+          t.getBoundingClientRect(),
+        );
+        const key = root.querySelector(
+          '[data-midi][data-degree="' +
+            label.getAttribute("data-degree") +
+            '"]',
+        )!;
+        for (const rect of texts)
+          if (rect.width > key.getBoundingClientRect().width + 1)
+            issues.push(label.textContent ?? "");
+        for (const [i, t] of texts.entries())
+          if (i && texts[i - 1]!.bottom > t.top + 1)
+            issues.push("overlap " + label.textContent);
+      }
+      for (const tile of root.querySelectorAll(".paths button"))
+        if (tile.scrollWidth > tile.clientWidth + 1)
+          issues.push(tile.textContent ?? "");
+      return issues;
+    });
+  }
   return page.getByRole("group", { name: "Answers" }).evaluate((group) => {
     // The shortcut is a CSS pseudo-element, with no getBoundingClientRect.
     // Measure a copy with the same size and position.
@@ -152,10 +191,13 @@ for (const touch of [true, false]) {
           });
         }
         await chooseGroup(page, exercise, group);
-        const answers = page
-          .getByRole("group", { name: "Answers" })
-          .getByRole("button");
-        await expect(answers).toHaveCount(count);
+        const answers =
+          exercise === "degrees"
+            ? find.degreeKeys(page)
+            : page.getByRole("group", { name: "Answers" }).getByRole("button");
+        await expect(answers).toHaveCount(
+          exercise === "degrees" ? count + 1 : count,
+        );
 
         // Chrome's text setting scales media queries too (#77).
         const cdp = await page.context().newCDPSession(page);
@@ -190,6 +232,7 @@ for (const touch of [true, false]) {
           .actionBar(page)
           .getByRole("button", { name: /^Play/ })
           .click();
+        if (exercise === "degrees") await find.awaitDegrees(page);
         await expect(answers.first()).toBeEnabled({ timeout: 15000 });
         await page.keyboard.press(key);
         if (exercise === "progressions") await page.keyboard.press(key);
@@ -198,6 +241,8 @@ for (const touch of [true, false]) {
           await expect(answers.locator(".play-icon")).toHaveCount(count);
           await expect(answers.locator(".play-icon").last()).toBeVisible();
         }
+        if (exercise === "degrees")
+          await expect(page.locator(".paths button")).toHaveCount(count);
         await check("after");
 
         if (touch && exercise === "intervals") {

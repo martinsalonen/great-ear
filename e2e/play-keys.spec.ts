@@ -43,6 +43,7 @@ async function answerWrongly(page: Page, exercise: Exercise): Promise<void> {
     { key, save },
   );
   await page.goto(`/#/${exercise}`);
+  if (exercise === "degrees") return find.wrongDegree(page);
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
@@ -81,14 +82,18 @@ for (const exercise of ["intervals", "degrees"] as const) {
   }) => {
     await answerWrongly(page, exercise);
     if (exercise === "degrees") {
-      // A degree's path, so a key stays lit to come back to.
       await page
-        .getByRole("group", { name: "Answers" })
+        .getByRole("group", { name: "Resolutions" })
         .getByRole("button")
         .nth(4)
         .click();
-      await expect(find.nowPlaying(page)).toHaveText("", { timeout: 10_000 });
-      await expect(find.litKeyNames(page)).toHaveCount(1);
+      await expect(
+        find.keyboard(page).locator(".ringing").first(),
+      ).toBeVisible();
+      await expect(find.nowPlaying(page)).toHaveText("", { timeout: 10000 });
+      await expect(
+        find.keyboard(page).locator("[data-midi].target, [data-midi].mistake"),
+      ).toHaveCount(2);
     }
     const before = await find.litKeyNames(page).allTextContents();
     const marks = await find.keyboard(page).locator(".mark").count();

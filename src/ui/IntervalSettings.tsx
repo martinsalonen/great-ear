@@ -98,7 +98,7 @@ export function Segments<T extends string | number>({
   );
 }
 
-function Group({
+export function Group({
   label,
   aside,
   children,
@@ -266,15 +266,12 @@ export function IntervalSettings({
   return (
     <>
       <div className="scroll">
-        <Group label="Practice">
-          <Segments
-            options={PRACTICE}
-            value={progressive ? "progressive" : "free"}
-            onChange={(value) =>
-              change(setProgressive(draft, value === "progressive"))
-            }
-          />
-        </Group>
+        <PracticeOptions
+          progressive={progressive}
+          onChange={(value) =>
+            change(setProgressive(draft, value === "progressive"))
+          }
+        />
 
         <Group
           label="Intervals"
@@ -348,14 +345,7 @@ export function IntervalSettings({
           />
         </Group>
 
-        <Group label="Exercise note labels">
-          <Segments
-            options={LABELS}
-            value={draftLabels}
-            onChange={setDraftLabels}
-          />
-        </Group>
-
+        <NoteLabelOptions mode={draftLabels} onChange={setDraftLabels} />
         <Group label="Sound">
           <Segments
             options={SOUND}
@@ -438,5 +428,36 @@ export function IntervalSettings({
         </button>
       </div>
     </>
+  );
+}
+
+export function NoteLabelOptions({
+  mode,
+  onChange,
+}: {
+  mode: LabelMode;
+  onChange: (mode: LabelMode) => void;
+}) {
+  return (
+    <Group label="Exercise note labels">
+      <Segments options={LABELS} value={mode} onChange={onChange} />
+    </Group>
+  );
+}
+export function PracticeOptions({
+  progressive,
+  onChange,
+}: {
+  progressive: boolean;
+  onChange: (mode: "progressive" | "free") => void;
+}) {
+  return (
+    <Group label="Practice">
+      <Segments
+        options={PRACTICE}
+        value={progressive ? "progressive" : "free"}
+        onChange={onChange}
+      />
+    </Group>
   );
 }
