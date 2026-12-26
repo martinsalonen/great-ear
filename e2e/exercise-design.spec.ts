@@ -1,16 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import { applySettings, closePanel, openSettings } from "./interval-panels";
 
 test.use({ hasTouch: true });
 
-test("the opening pair fills the row and Replay stays put above Next", async ({
+test("the opening pair fills the row and Compare replaces Replay above Next", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Math.random = () => 0.001;
+  });
   await page.goto("/intervals");
-  await find.settingsSummary(page).click();
-  await page.getByRole("radio", { name: /Harmonic/ }).check();
-  await find.settingsSummary(page).click();
+  const settings = await openSettings(page);
+  await settings.getByRole("radio", { name: /Harmonic/ }).check();
+  await applySettings(page);
   const answers = page.getByRole("group", { name: "Answers" });
   const fifth = answers.getByRole("button", {
     name: "Perfect 5th",
@@ -30,10 +34,12 @@ test("the opening pair fills the row and Replay stays put above Next", async ({
   await expect(find.keyboard(page)).toHaveCount(0);
   const replay = bar.getByRole("button", { name: "Replay" });
   const before = await replay.boundingBox();
-  await fifth.click();
+  await octave.click();
   const next = bar.getByRole("button", { name: "Next" });
   await expect(next).toBeVisible();
-  expect((await replay.boundingBox())?.y).toBe(before?.y);
+  await expect(replay).toHaveCount(0);
+  const compare = bar.getByRole("button", { name: "Compare" });
+  expect((await compare.boundingBox())?.y).toBe(before?.y);
   expect((await next.boundingBox())?.width).toBe(
     (await bar.boundingBox())?.width,
   );
@@ -99,10 +105,22 @@ for (const size of [24, 32]) {
       const overflow = () =>
         page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect.soft(await overflow(), path).toBe(0);
-      await page.locator("summary").click();
+      const panel =
+        path === "intervals"
+          ? await openSettings(page)
+          : page.locator("details");
+      if (path !== "intervals") await page.locator("summary").click();
       expect.soft(await overflow(), path + " settings").toBe(0);
-      const crowded = await page
-        .locator("details label")
+      if (path === "intervals") {
+        expect
+          .soft(
+            await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+            path,
+          )
+          .toBe(0);
+      }
+      const crowded = await panel
+        .locator(path === "intervals" ? "label, button" : "label")
         .evaluateAll((labels) =>
           labels
             .filter((l) => l.scrollWidth > l.clientWidth + 1)
@@ -110,7 +128,7 @@ for (const size of [24, 32]) {
         );
       expect.soft(crowded, path).toEqual([]);
       if (path === "intervals") {
-        await find.settingsSummary(page).click();
+        await closePanel(page);
         const bar = find.actionBar(page);
         await bar.getByRole("button", { name: "Play", exact: true }).click();
         const answer = page.getByRole("button", {
@@ -182,7 +200,11 @@ for (const [path, correct] of [
       );
       if (size === 24) {
         // A prompt near the top can become the browser's scroll anchor.
-        await find.resultSlot(page).evaluate((el) => el.scrollIntoView());
+        const prompt =
+          path === "intervals"
+            ? page.locator(".practice-display")
+            : find.resultSlot(page);
+        await prompt.evaluate((el) => el.scrollIntoView());
       }
       const bar = find.actionBar(page);
       const replay = bar.getByRole("button", { name: /^Replay/ });
@@ -198,7 +220,19 @@ for (const [path, correct] of [
       await page.touchscreen.tap(old.x + old.width / 2, old.y + old.height / 2);
       await expect(feedback).toBeVisible();
       expect(await page.evaluate(() => scrollY)).toBe(y);
-      expect(await replay.evaluate(coversCenter, old)).toBe(true);
+      if (path === "intervals") {
+        await expect(replay).toHaveCount(0);
+        const next = bar.getByRole("button", { name: "Next" });
+        expect(await next.evaluate(coversCenter, old)).toBe(false);
+        // Wait for the landing note to finish so its caption can't be
+        // mistaken for playback from tapping the answer.
+        await expect(find.nowPlaying(page)).toHaveText("");
+        await answers.first().tap();
+        await expect(find.nowPlaying(page)).toContainText("the one asked");
+        await expect(feedback).toBeVisible();
+      } else {
+        expect(await replay.evaluate(coversCenter, old)).toBe(true);
+      }
     });
   }
 }
@@ -244,7 +278,11 @@ for (const path of exercises) {
       await setSize(size);
       // With enlarged text the heading and course scroll away first.
       // At 200% the piano scrolls with the page below the answer cards.
-      const start = size === 32 && !sequence ? answers : find.resultSlot(page);
+      const prompt =
+        path === "intervals"
+          ? page.locator(".practice-display")
+          : find.resultSlot(page);
+      const start = size === 32 && !sequence ? answers : prompt;
       const y =
         size === 16
           ? 0
@@ -287,7 +325,15 @@ for (const path of exercises) {
           }
         }
         expect(await next.evaluate(coversCenter, button)).toBe(false);
-        expect((await replay.boundingBox())!.y).toBeCloseTo(button.y, 0);
+        const listening =
+          path === "intervals"
+            ? bar.getByRole("button", { name: "Compare" })
+            : replay;
+        if (path === "intervals") {
+          await expect(replay).toHaveCount(0);
+          expect(await listening.evaluate(coversCenter, button)).toBe(true);
+        }
+        expect((await listening.boundingBox())!.y).toBeCloseTo(button.y, 0);
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth - innerWidth,
@@ -341,7 +387,18 @@ for (const path of ["intervals", "chords", "degrees"]) {
       const next = bar.getByRole("button", { name: /^Next/ });
       expect(await next.evaluate(coversCenter, old)).toBe(false);
       expect(await page.evaluate(() => scrollY)).toBe(y);
-      expect((await replay.boundingBox())!.y).toBeCloseTo(old.y, 0);
+      if (path === "intervals") {
+        await expect(replay).toHaveCount(0);
+        if (!correct) {
+          const compare = bar.getByRole("button", { name: "Compare" });
+          expect((await compare.boundingBox())!.y).toBeCloseTo(old.y, 0);
+          expect(await compare.evaluate(coversCenter, old)).toBe(true);
+        }
+        const after = (await answer.boundingBox())!;
+        expect(after.y).toBeCloseTo(box.y, 0);
+      } else {
+        expect((await replay.boundingBox())!.y).toBeCloseTo(old.y, 0);
+      }
     });
   }
 }
@@ -528,7 +585,13 @@ for (const size of [16, 24, 32]) {
       await expect(
         correct ? find.rightResult(page) : find.wrongResult(page),
       ).toBeVisible();
-      expect((await replay.boundingBox())!.y).toBeCloseTo(before.y, 0);
+      await expect(replay).toHaveCount(0);
+      const next = bar.getByRole("button", { name: "Next" });
+      expect(await next.evaluate(coversCenter, before)).toBe(false);
+      if (!correct) {
+        const compare = bar.getByRole("button", { name: "Compare" });
+        expect((await compare.boundingBox())!.y).toBeCloseTo(before.y, 0);
+      }
       await checkHarmonicLabels(page);
       for (const name of ["Split notes", "Compare"]) {
         await expect(bar.getByRole("button", { name })).toHaveCount(
@@ -538,9 +601,14 @@ for (const size of [16, 24, 32]) {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(360);
-      await replay.tap();
+      const asked = page
+        .getByRole("group", { name: "Answers" })
+        .getByRole("button", { name: "Major 2nd", exact: true });
+      await expect(asked).toBeInViewport({ ratio: 1 });
+      await expect(find.nowPlaying(page)).toHaveText("");
+      await asked.tap();
       await expect(find.nowPlaying(page)).toContainText("the one asked");
-      await bar.getByRole("button", { name: "Next" }).tap();
+      await next.tap();
       await expect(find.result(page)).toHaveCount(0);
       await expect(cards.first()).toBeEnabled();
       await expect(cards.first()).toBeInViewport({ ratio: 1 });
@@ -548,7 +616,7 @@ for (const size of [16, 24, 32]) {
   }
 }
 
-// The guided harmonic course has a third listening tool after a mistake.
+// The guided harmonic course offers Split notes alongside Compare after a mistake.
 // Check the actual touch positions at the browser's enlarged text sizes.
 for (const [width, height, size] of [
   [360, 640, 16],
@@ -598,14 +666,22 @@ for (const [width, height, size] of [
     await layout();
     const next = bar.getByRole("button", { name: "Next" });
     const split = bar.getByRole("button", { name: "Split notes" });
-    const after = (await replay.boundingBox())!;
-    expect(after.y).toBeCloseTo(before.y, 0);
-    const splitRow = (await split.boundingBox())!.y;
-    if (size === 24 && width < 336) {
-      expect(splitRow).toBeGreaterThanOrEqual(after.y + after.height);
-    } else if (size === 24) {
-      expect(splitRow).toBeCloseTo(after.y, 0);
-    }
+    await expect(replay).toHaveCount(0);
+    const compare = bar.getByRole("button", { name: "Compare" });
+    const compared = (await compare.boundingBox())!;
+    const splitBox = (await split.boundingBox())!;
+    expect(Math.min(compared.y, splitBox.y)).toBeCloseTo(before.y, 0);
+    expect(await next.evaluate(coversCenter, before)).toBe(false);
+    // Both tools must be separate touch targets, clear of the full-width Next.
+    expect(
+      compared.x + compared.width <= splitBox.x ||
+        splitBox.x + splitBox.width <= compared.x ||
+        compared.y + compared.height <= splitBox.y ||
+        splitBox.y + splitBox.height <= compared.y,
+    ).toBe(true);
+    expect(
+      Math.max(compared.y + compared.height, splitBox.y + splitBox.height),
+    ).toBeLessThanOrEqual((await next.boundingBox())!.y);
     expect((await next.boundingBox())!.width).toBe(
       (await bar.boundingBox())!.width,
     );

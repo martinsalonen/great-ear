@@ -1,78 +1,6 @@
-import { useRef } from "react";
 import { intervalLabel, type IntervalQuestion } from "../core/intervals";
 import { questionEvents } from "../core/schedule";
 import { intervalNote, type LabelMode } from "./intervalLabels";
-
-export function LabelSettings({
-  mode,
-  change,
-}: {
-  mode: LabelMode;
-  change: (mode: LabelMode) => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        className="label-gear"
-        aria-label="Note labels"
-        aria-haspopup="dialog"
-        title="Note labels"
-        onClick={() => dialog.current?.showModal()}
-      >
-        Note labels{" "}
-        <span>
-          {mode === "both"
-            ? "Both"
-            : mode === "numbers"
-              ? "Numbers"
-              : "Solfège"}{" "}
-          ›
-        </span>
-      </button>
-      <dialog
-        ref={dialog}
-        className="label-options"
-        aria-labelledby="label-title"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) dialog.current?.close();
-        }}
-      >
-        <div>
-          <form method="dialog">
-            <strong id="label-title">Note labels</strong>
-            <button aria-label="Close">×</button>
-          </form>
-          {(
-            [
-              ["solfege", "Solfège", "Do"],
-              ["numbers", "Numbers", "1"],
-              ["both", "Both", "Do 1"],
-            ] as const
-          ).map(([value, label, sample]) => (
-            <button
-              type="button"
-              key={value}
-              aria-pressed={mode === value}
-              onClick={() => {
-                change(value);
-                dialog.current?.close();
-              }}
-            >
-              <span aria-hidden="true">{sample}</span>
-              {label}
-              {mode === value && <b aria-hidden="true">✓</b>}
-            </button>
-          ))}
-          <p>
-            Count up from the lower note, Do (1), even when you hear it last.
-          </p>
-        </div>
-      </dialog>
-    </>
-  );
-}
 
 export function Gear() {
   return (
@@ -135,12 +63,10 @@ export function ListeningWave({ active }: { active: boolean }) {
 export function IntervalReadout({
   pair,
   labels,
-  onListen,
   lit,
 }: {
   pair: IntervalQuestion;
   labels: LabelMode;
-  onListen: () => void;
   lit: number[];
 }) {
   const events = questionEvents(pair);
@@ -169,18 +95,7 @@ export function IntervalReadout({
     );
   }
   return (
-    <button
-      className="interval-readout"
-      type="button"
-      onClick={onListen}
-      aria-label={"Hear " + intervalLabel(pair.interval) + " " + direction}
-    >
-      <span className="play-pair">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path fill="currentColor" d="M3 1 15 8 3 15Z" />
-        </svg>
-        Play
-      </span>
+    <div className="interval-readout">
       {pitch(0)}
       <span className="distance">
         <strong>
@@ -194,7 +109,7 @@ export function IntervalReadout({
         </span>
       </span>
       {pitch(1)}
-    </button>
+    </div>
   );
 }
 

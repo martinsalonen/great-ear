@@ -11,6 +11,7 @@ import {
   changeScale,
   changeSound,
   changeStep,
+  changeRound,
   currentProgress,
   nextQuestion,
   resetTally,
@@ -637,4 +638,17 @@ describe("directions within a step (#5)", () => {
     expect(changed.courseNext).toBeNull();
     expect(nextQuestion(changed, fixed(0.5)).mode).toBe("descending");
   });
+});
+
+it("jumps to a course round without discarding points for the current one", () => {
+  const initial = withPoints(progressive(), 5, 1);
+  expect(changeRound(initial, 1, 0)).toBe(initial);
+  const moved = changeRound(initial, 2, 3, fixed(0));
+  expect(currentProgress(moved)).toEqual(
+    currentProgress(atDrill(initial, 2, 3)),
+  );
+  expect(moved.mode).toBe("both");
+  expect(moved.key.octave).toBe(2);
+  const free = setProgressive(initial, false);
+  expect(changeRound(free, 2, 1)).toBe(free);
 });

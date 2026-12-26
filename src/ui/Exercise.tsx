@@ -55,7 +55,9 @@ export function AnswerTile<T extends string | number>({
 }) {
   const picked = result?.chosen === value;
   const right = result?.asked === value;
+  const listen = showPlayIcon && (result !== null || example !== undefined);
   const className = [
+    listen ? "listen-choice" : null,
     "answer",
     right ? "right" : picked ? "picked" : null,
     result && sounding ? "sounding" : null,
@@ -70,9 +72,21 @@ export function AnswerTile<T extends string | number>({
       onClick={() => onPick(value)}
       aria-pressed={example ?? picked}
       aria-keyshortcuts={shortcut}
+      aria-description={
+        listen
+          ? right
+            ? picked
+              ? "Play again. Correct, your answer."
+              : "Play again. Correct answer."
+            : picked
+              ? "Play again. Your answer, incorrect."
+              : "Play again"
+          : undefined
+      }
       data-symbol={symbol}
     >
-      {result && showPlayIcon && <PlayIcon />}
+      {listen && <PlayIcon />}
+
       <span className="answer-label" data-key={shortcut}>
         {children}
       </span>
@@ -122,7 +136,7 @@ export function QuestionActions({
   children?: ReactNode;
   heard: boolean;
   disabled?: boolean;
-  onPlay: MouseEventHandler<HTMLButtonElement>;
+  onPlay?: MouseEventHandler<HTMLButtonElement>;
   onCompare?: () => void;
   onNext?: () => void;
   playLabel?: string;
@@ -132,16 +146,18 @@ export function QuestionActions({
 }) {
   return (
     <div className="controls action-row">
-      <button
-        type="button"
-        className={heard ? "tonal" : "filled"}
-        disabled={disabled}
-        onClick={onPlay}
-        data-key="A"
-        aria-keyshortcuts="A"
-      >
-        {heard ? replayLabel : playLabel}
-      </button>
+      {onPlay && (
+        <button
+          type="button"
+          className={heard ? "tonal" : "filled"}
+          disabled={disabled}
+          onClick={onPlay}
+          data-key="A"
+          aria-keyshortcuts="A"
+        >
+          {heard ? replayLabel : playLabel}
+        </button>
+      )}
       {children}
       {onCompare && (
         <button

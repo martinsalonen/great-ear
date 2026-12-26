@@ -486,15 +486,7 @@ export function changeStep(
   step: number,
   random: () => number = Math.random,
 ): QuizState {
-  if (!state.progressive) return state;
-  const first = startStep(
-    state.scale,
-    step,
-    state.sound,
-    state.progress[state.scale],
-    0,
-  );
-  return goToPlace(state, first, random);
+  return changeRound(state, step, 0, random);
 }
 
 /**
@@ -537,6 +529,19 @@ export function stepBy(
     return withNewQuestion(back, state.question.interval, random);
   }
   const { step, drill } = atPlace(state.scale, place, track);
+  return changeRound(state, step, drill, random);
+}
+
+/** Jump directly to a round with the same rules as moving one round. */
+export function changeRound(
+  state: QuizState,
+  step: number,
+  drill: number,
+  random: () => number = Math.random,
+): QuizState {
+  if (!state.progressive) return state;
+  const track = state.sound;
+  const at = currentProgress(state);
   const next: StepProgress = {
     ...startStep(state.scale, step, track, state.progress[state.scale], drill),
     // A focus lasts through its step's drills.

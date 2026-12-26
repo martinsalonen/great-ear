@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import {
+  chooseFree,
+  closePanel,
+  openCourse,
+  openSettings,
+  expectTotals,
+} from "./interval-panels";
 
 const bar = find.actionBar;
 const play = (page: Page) =>
@@ -65,7 +72,7 @@ test("the unscored opening previews both sounds, hides the answer and waits for 
   await page.keyboard.press("8");
   await examples(page).first().click();
   await expect(find.nowPlaying(page)).toHaveText("Perfect 5th · Together");
-  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  await expectTotals(page, "0 answered");
   expect(await saved(page)).toBe(initial);
   await page.keyboard.press("a");
   await expect(examples(page)).toHaveCount(0);
@@ -115,7 +122,10 @@ test("Split notes follows the correct pitches and can be interrupted without sco
   await expect(find.nowPlaying(page)).toContainText("Lower note");
   await page.keyboard.press("c");
   await expect(find.nowPlaying(page)).toContainText("your choice");
-  await bar(page).getByRole("button", { name: "Replay" }).click();
+  await expect(bar(page).getByRole("button", { name: "Replay" })).toHaveCount(
+    0,
+  );
+  await answers(page).first().click();
   await expect(find.nowPlaying(page)).toContainText("the one asked");
   expect(await saved(page)).toBe(after);
   await split(page).click();
@@ -123,9 +133,7 @@ test("Split notes follows the correct pitches and can be interrupted without sco
   await expect(answers(page).first()).toBeEnabled();
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(split(page)).toHaveCount(0);
-  await expect(page.getByTestId("totals")).toContainText(
-    "1 answered, 0 correct",
-  );
+  await expectTotals(page, "1 answered, 0 correct");
 });
 
 const almostDone = (step: number, drill = 3) => ({
@@ -163,9 +171,7 @@ for (const [scale, progress, correct, expected] of [
     await start(page).click();
     await expect(answers(page).first()).toBeEnabled();
     await expect(find.keyboard(page)).toHaveCount(0);
-    await expect(page.getByTestId("totals")).toContainText(
-      "1 answered, 1 correct",
-    );
+    await expectTotals(page, "1 answered, 1 correct");
   });
 }
 
@@ -186,7 +192,12 @@ for (const [drill, points, newest] of [
     await next(page).click();
     await expect(examples(page)).toHaveCount(0);
     await expect(answers(page).first()).toBeEnabled();
-    await expect(find.settingsSummary(page)).toContainText("Minor");
+    await expect(find.stepLine(page)).toContainText("Step 6");
+    const settings = await openSettings(page);
+    await expect(
+      settings.getByRole("radio", { name: "Minor", exact: true }),
+    ).toBeChecked();
+    await closePanel(page);
     if (drill === 2)
       await expect(find.stepLine(page)).toContainText("high octave");
     expect(JSON.parse((await saved(page))!).progress.minor).toEqual(minor);
@@ -242,7 +253,10 @@ test("an on-demand preview ends on manual navigation, even if the question stays
   });
   await preview.click();
   await expect(examples(page)).toHaveText(["Major 3rd", "Perfect 4th"]);
-  await page.getByRole("button", { name: "Step up" }).click({ timeout: 10000 });
+  const course = await openCourse(page);
+  await course.getByRole("button", { name: "Step up" }).click();
+  await course.getByRole("button", { name: "Start new round" }).click();
+  await expect(course).toBeHidden();
   await expect(examples(page)).toHaveCount(0);
   await expect(find.stepLine(page)).toContainText("low octave");
   await play(page).click();
@@ -250,12 +264,8 @@ test("an on-demand preview ends on manual navigation, even if the question stays
   await expect(preview).toHaveCount(0);
   await page.reload();
   await preview.click();
-  await find.settingsSummary(page).click();
-  await page
-    .getByRole("radio", { name: "Free", exact: true })
-    .check({ timeout: 10000 });
+  await chooseFree(page);
   await expect(examples(page)).toHaveCount(0);
-  await find.settingsSummary(page).click();
   await expect(preview).toHaveCount(0);
   await play(page).click();
   await answers(page).last().click();
@@ -294,7 +304,7 @@ test("retrying a failed Start plays the question after skipping the opening", as
   await play(page).click();
   await expect(answers(page).first()).toBeEnabled();
   await expect(examples(page)).toHaveCount(0);
-  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  await expectTotals(page, "0 answered");
 });
 
 test("Start questions works while samples are loading and cancels all preview notes", async ({
@@ -318,5 +328,5 @@ test("Start questions works while samples are loading and cancels all preview no
   await expect(answers(page).first()).toBeEnabled();
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(examples(page)).toHaveCount(0);
-  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  await expectTotals(page, "0 answered");
 });

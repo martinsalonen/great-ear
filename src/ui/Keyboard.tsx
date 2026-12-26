@@ -194,7 +194,9 @@ export function Keyboard({
     const info = guides?.get(midi);
     if (!info) return;
     if (info.role) return info.role;
-    if (midi === low + 12) return "octave";
+    if (midi === low + 12) {
+      return label(midi) || info.sounding ? "octave" : "idle-octave";
+    }
     if (!isWhite(midi) && !label(midi) && !info.sounding) return "ebony";
   }
 
@@ -234,12 +236,6 @@ export function Keyboard({
             <stop offset="60%" stopColor="#fffefa" />
             <stop offset="97%" stopColor="#f3f0e4" />
             <stop offset="97%" stopColor="#c5cdc8" />
-          </linearGradient>
-          <linearGradient id="upper-do" x2="0%" y2="100%">
-            <stop stopColor="#e2e3de" />
-            <stop offset="8%" stopColor="#fffefa" />
-            <stop offset="65%" stopColor="#fffefa" />
-            <stop offset="100%" stopColor="#dfedf8" />
           </linearGradient>
           <linearGradient id="ebony" x2="100%" y2="25%">
             <stop stopColor="#142d2b" />

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import { applySettings, openSettings } from "./interval-panels";
 
 // Answer with a long name so it gets a mark whether it's right or wrong.
 // The progression marks are on the slots, separate from the answer buttons.
@@ -18,9 +19,27 @@ const groups = [
 
 async function chooseGroup(page: Page, exercise: string, group: string) {
   await page.goto(`/${exercise}`);
+  if (exercise === "intervals") {
+    const settings = await openSettings(page);
+    await settings.getByRole("radio", { name: "Free", exact: true }).check();
+    await settings
+      .getByRole("radio", { name: "Chromatic", exact: true })
+      .check();
+    await settings
+      .getByRole("button", { name: "Select all", exact: true })
+      .click();
+    for (const name of ["Minor 9th", "Major 9th"]) {
+      const ninth = settings.getByRole("button", { name });
+      if ((await ninth.getAttribute("aria-pressed")) !== "true")
+        await ninth.click();
+      await expect(ninth).toHaveAttribute("aria-pressed", "true");
+    }
+    await applySettings(page);
+    return;
+  }
   await find.settingsSummary(page).click();
   await page.getByRole("radio", { name: "Free" }).check();
-  if (exercise === "intervals" || exercise === "degrees") {
+  if (exercise === "degrees") {
     await page
       .getByRole("combobox", { name: "More scales" })
       .selectOption(group);
@@ -32,12 +51,7 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
       .selectOption(group);
   }
 
-  if (exercise === "intervals") {
-    await page.getByRole("button", { name: "All", exact: true }).click();
-    for (const name of ["Minor 9th", "Major 9th"]) {
-      await page.getByRole("checkbox", { name }).check();
-    }
-  } else if (exercise === "degrees" || group === "Triads") {
+  if (exercise === "degrees" || group === "Triads") {
     const chips = page
       .getByRole("group", { name: "Practise" })
       .getByRole("checkbox");
@@ -56,7 +70,7 @@ async function collisions(page: Page) {
     // Measure a copy with the same size and position.
     function shortcutBox(label: HTMLElement) {
       const key = getComputedStyle(label, "::after");
-      if (key.content === "none") return;
+      if (key.content === "none" || key.display === "none") return;
       const copy = document.createElement("span");
       for (const prop of [
         "position",
@@ -146,12 +160,16 @@ for (const touch of [true, false]) {
         // Chrome's text setting scales media queries too (#77).
         const cdp = await page.context().newCDPSession(page);
         async function check(state: string) {
-          for (const [width, standard] of [
+          const sizes: [number, number][] = [
             [412, 20],
             [320, 20],
             [360, 24],
             [320, 24],
-          ] as const) {
+          ];
+          // Desktop Intervals shares the row with the piano from 900px.
+          if (exercise === "intervals" && !touch)
+            sizes.unshift([900, 24], [1280, 20]);
+          for (const [width, standard] of sizes) {
             await page.setViewportSize({ width, height: 760 });
             await cdp.send("Page.setFontSizes", { fontSizes: { standard } });
             await expect(page.locator("html")).toHaveCSS(
@@ -176,6 +194,10 @@ for (const touch of [true, false]) {
         await page.keyboard.press(key);
         if (exercise === "progressions") await page.keyboard.press(key);
         await expect(find.result(page)).toBeVisible();
+        if (exercise === "intervals") {
+          await expect(answers.locator(".play-icon")).toHaveCount(count);
+          await expect(answers.locator(".play-icon").last()).toBeVisible();
+        }
         await check("after");
 
         if (touch && exercise === "intervals") {

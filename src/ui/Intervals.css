@@ -1,60 +1,3 @@
-.label-options {
-  width: min(19rem, 88vw);
-  padding: 0;
-  color: var(--on);
-  background: var(--surface);
-  border: 1px solid var(--outline-var);
-  border-radius: 1.2rem;
-  box-shadow: 0 12px 48px #102f292b;
-}
-.label-options::backdrop {
-  background: #0b302d38;
-}
-.label-options > div {
-  padding: 0.6rem 0.8rem 1rem;
-}
-.label-options form,
-.label-options button {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.label-options form {
-  justify-content: space-between;
-  padding-left: 0.5rem;
-}
-.label-options button {
-  border: none;
-  background: none;
-  min-height: 2.8rem;
-  padding: 0.45rem 0.7rem;
-  width: 100%;
-  border-radius: 0.7rem;
-  justify-content: start;
-  color: var(--on);
-}
-.label-options form button {
-  width: 2.8rem;
-  justify-content: center;
-  font-size: 1.4rem;
-}
-.label-options button[aria-pressed="true"] {
-  background: var(--primary-container);
-  color: var(--on-primary-container);
-}
-.label-options button span {
-  width: 2.25rem;
-  font-weight: 700;
-}
-.label-options b {
-  margin-left: auto;
-}
-.label-options p {
-  font-size: 0.875rem;
-  line-height: 1.45;
-  color: var(--on-var);
-  margin: 0.7rem 0.5rem 0;
-}
 .page-intervals .answers .answer {
   background: var(--surface);
   border: 1.5px solid color-mix(in srgb, var(--primary) 62%, var(--outline-var));
@@ -93,7 +36,7 @@
   color: var(--primary);
   border: 1.5px solid var(--primary);
 }
-.page-intervals .action-row button.filled:only-child::before,
+.page-intervals .action-row button.filled:not(.next):only-child::before,
 .try-example::before {
   content: "";
   display: inline-block;
@@ -262,9 +205,6 @@ main.page-intervals .step-caption h2 {
 .progress-toggle svg {
   color: var(--primary);
 }
-.progress-toggle[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
 .progress-toggle span {
   position: absolute;
   width: 100%;
@@ -279,27 +219,6 @@ main.page-intervals .step-caption h2 {
   display: block;
   height: 100%;
   background: var(--primary);
-}
-#practice-progress {
-  margin-block: 1.5rem;
-  max-width: 35rem;
-  margin-inline: auto;
-}
-#practice-progress.goals-open {
-  position: absolute;
-  z-index: 5;
-  top: 3.75rem;
-  right: 0;
-  left: 0;
-  background: var(--surface);
-  padding: 1rem;
-  border: 1px solid var(--outline-var);
-  border-radius: 1.25rem;
-  box-shadow: 0 5px 16px #11383221;
-  margin-block: 0;
-}
-.page-intervals .course .step-button {
-  border-radius: 50%;
 }
 .practice-display {
   display: flex;
@@ -480,37 +399,20 @@ main.page-intervals .step-caption h2 {
   gap: 8px;
   width: 100%;
   height: 56px;
-  padding: 0 10px 0 6px;
+  box-sizing: border-box;
+  padding: 0 8px;
   border: 1px solid #a1ccbb;
   background: var(--card);
   border-radius: 16px;
   color: var(--on);
   letter-spacing: -0.02em;
 }
-.page-intervals .interval-readout:hover {
-  background: var(--primary-container);
-}
-.play-pair,
 .pitch,
 .distance {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-}
-.play-pair {
-  background: #006b67;
-  color: white;
-  border-radius: 10px;
-  width: 46px;
-  height: calc(100% - 10px);
-  font-size: 11px;
-  gap: 2px;
-  line-height: 12px;
-}
-.play-pair svg {
-  width: 15px;
-  height: 15px;
 }
 .pitch {
   line-height: 1.25;
@@ -630,11 +532,6 @@ main.page-intervals .step-caption h2 {
   stroke: #405f80;
   stroke-width: 1.3;
 }
-.guided-keys g.white.octave:not(.lit) rect:first-child {
-  fill: url(#upper-do);
-  stroke: #193733;
-  stroke-width: 0.94;
-}
 /* Let the woodwork fill its frame, keeping type and circles proportional. */
 .keyboard.guided-keys :is(text, circle) {
   transform-box: fill-box;
@@ -663,6 +560,26 @@ main.page-intervals .step-caption h2 {
   font-size: 6.5px;
 }
 .guided-keys .key-guide.on-black .syllable {
+  font-size: 7px;
+}
+/* Keep the upper Do readable on its natural key when it is only a landmark. */
+.guided-keys .key-guide.idle-octave {
+  --ink: #5d706e;
+}
+.guided-keys .key-guide.idle-octave.on-black {
+  --ink: #b6cac5;
+}
+.guided-keys .key-guide.idle-octave path {
+  display: none;
+}
+.guided-keys .key-guide.idle-octave text {
+  font-size: 6.5px;
+  font-weight: 500;
+}
+.guided-keys .key-guide.idle-octave .syllable {
+  font-size: 7.5px;
+}
+.guided-keys .key-guide.idle-octave.on-black .syllable {
   font-size: 7px;
 }
 .guided-keys .key-guide .stamp {
@@ -765,23 +682,8 @@ main.page-intervals .step-caption h2 {
 }
 .page-intervals
   .answers:not(:has(> :nth-child(3)))
-  .answer:is(:has(.play-icon), [aria-pressed="true"])::before,
-.page-intervals
-  .practice-choices:has(.now-playing[data-prompt^="Try"])
-  .answers:not(:has(> :nth-child(3)))
-  .answer::before {
-  content: "▶  Hear example" / "";
-}
-.page-intervals .answers:not(:has(> :nth-child(3))) .answer.right::before {
-  content: "▶  Correct answer" / "";
-}
-.page-intervals .answers:not(:has(> :nth-child(3))) .answer.picked::before {
-  content: "▶  Your answer" / "";
-}
-.page-intervals
-  .answers:not(:has(> :nth-child(3)))
-  .answer.right[aria-pressed="true"]::before {
-  content: "▶  Correct" / "";
+  .answer.listen-choice::before {
+  content: none;
 }
 .page-intervals .practice-choices .answers .answer.right {
   border-color: #087347;
@@ -806,9 +708,6 @@ main.page-intervals .step-caption h2 {
 }
 .page-intervals .answers:not(:has(> :nth-child(3))) .answer.picked .mark {
   background: #b33921;
-}
-.page-intervals .answers:not(:has(> :nth-child(3))) .answer .play-icon {
-  display: none;
 }
 .page-intervals .interval-stage .action-bar {
   padding: 6px 0 0;
@@ -885,7 +784,6 @@ main.page-intervals .step-caption h2 {
   }
   .page-intervals .interval-readout {
     gap: 3px;
-    padding-right: 3px;
   }
   .pitch {
     min-width: 35px;
@@ -970,8 +868,7 @@ main.page-intervals .step-caption h2 {
   .page-intervals .action-bar {
     grid-column: 1;
   }
-  .page-intervals .settings[open],
-  .page-intervals .quiz-page > :is(h3, p, table, .controls, .confirm) {
+  .page-intervals .quiz-page > .sample-credit {
     max-width: 40rem;
     margin-inline: auto;
   }
@@ -1053,9 +950,6 @@ main.page-intervals .step-caption h2 {
   min-height: var(--action);
 }
 @container (width < 18rem) {
-  .page-intervals .quiz-page:not(.harmonic-course) .action-row .next {
-    flex-basis: auto;
-  }
   .page-intervals
     .quiz-page:not(.harmonic-course)
     .action-row
@@ -1064,16 +958,6 @@ main.page-intervals .step-caption h2 {
   }
 }
 
-#practice-progress,
-.page-intervals .quiz-page details.settings {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 40rem;
-  margin-inline: auto;
-}
-.page-intervals .quiz-page details.settings {
-  margin-block: 1.5rem 0;
-}
 .page-intervals .practice-gear {
   position: absolute;
   top: calc(-1 * var(--head));
@@ -1099,58 +983,6 @@ main.page-intervals .step-caption h2 {
     var(--primary-container) 98%,
     transparent 100%
   );
-}
-#interval-menu {
-  position: fixed;
-  inset: calc(var(--head) - 5px + env(safe-area-inset-top))
-    max(18px, (100vw - min(35rem, 100vw)) / 2) auto auto;
-  margin: 0;
-  padding: 0 16px 6px;
-  box-sizing: border-box;
-  width: min(16rem, 94vw);
-  border-radius: 1rem;
-  background: var(--surface);
-  color: var(--on);
-  border: 1px solid var(--outline-var);
-  box-shadow: 0 6px 24px #102f2926;
-}
-#interval-menu > div,
-#interval-menu > button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-#interval-menu button {
-  background: transparent;
-  padding: 0;
-  color: var(--on);
-  min-height: 44px;
-}
-#interval-menu > button {
-  width: 100%;
-  font-size: 0.94rem;
-  font-weight: 500;
-  border: 0;
-  border-bottom: 1px solid var(--outline-var);
-  border-radius: 0;
-  text-align: left;
-}
-#interval-menu > button:last-child {
-  border: 0;
-}
-#interval-menu > div button {
-  font-size: 1.4rem;
-  width: 44px;
-  margin-right: -10px;
-  color: var(--on-var);
-  font-weight: 400;
-}
-#interval-menu > button span {
-  font-size: 0.9rem;
-  color: var(--on-var);
-}
-#interval-menu button:hover {
-  color: var(--primary);
 }
 .page-intervals .quiz-page .action-bar .controls.action-row button {
   padding-block: 0;
@@ -1182,9 +1014,6 @@ main.page-intervals .step-caption h2 {
   font-size: 10px;
 }
 @container (width < 12rem) {
-  .page-intervals .quiz-page.harmonic-course .action-row {
-    grid-template-rows: repeat(3, var(--action));
-  }
   .page-intervals .practice-title {
     column-gap: 0;
   }
@@ -1198,9 +1027,6 @@ main.page-intervals .step-caption h2 {
   }
 }
 @media (min-width: 900px) and (min-height: 536px) {
-  #interval-menu {
-    right: max(18px, (100vw - 67.5rem)/2);
-  }
   .page-intervals .interval-stage {
     min-height: min(800px, calc(100svh - var(--head) - var(--credit)));
   }
@@ -1336,7 +1162,7 @@ main.page-intervals .step-caption h2 {
   }
 }
 /* With a mouse, reserve the right edge for the shortcut and the result. */
-@media (hover: hover) and (pointer: fine) {
+@media (min-width: 740px) and (hover: hover) and (pointer: fine) {
   .page-intervals .practice-choices .interval-names .answer {
     padding-inline: 3px max(29px, 1.6rem);
     min-height: max(56px, 3rem);
@@ -1357,7 +1183,7 @@ main.page-intervals .step-caption h2 {
   }
 }
 /* Shorten the margins before falling back to two columns for large text. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 739px) {
   @container (width < 22rem) {
     .page-intervals .practice-choices .interval-names {
       gap: 4px;
@@ -1421,5 +1247,153 @@ main.page-intervals .step-caption h2 {
   }
   .page-intervals .practice-choices .interval-names .answer-label {
     font-size: min(0.9375rem, 15px);
+  }
+}
+
+/* Listening uses the same targets as answering. Reserve opposite edges for
+   the result and the play triangle. Shortcuts stay active in listening mode. */
+.page-intervals .practice-choices .answers .answer.listen-choice {
+  padding-inline: 28px;
+}
+.page-intervals .practice-choices .listen-choice .play-icon {
+  top: 50%;
+  left: auto;
+  right: 15px;
+  width: 10px;
+  height: 12px;
+  transform: translateY(-50%);
+  opacity: 0.8;
+}
+.page-intervals .answers .listen-choice .answer-label[data-key]::after {
+  display: none;
+}
+.page-intervals .practice-choices .answers .listen-choice .mark {
+  left: 10px;
+  top: 50%;
+  bottom: auto;
+  right: auto;
+  transform: translateY(-50%);
+}
+.page-intervals .practice-choices .interval-names .answer.listen-choice {
+  padding-inline: 19px;
+}
+.page-intervals .interval-names .listen-choice .play-icon {
+  right: 8px;
+  width: 8px;
+  height: 10px;
+}
+.page-intervals .practice-choices .answers.interval-names .listen-choice .mark {
+  left: 5px;
+}
+@container (width < 24rem) {
+  .page-intervals .practice-choices .answers .answer.listen-choice {
+    padding-inline: 22px;
+  }
+  .page-intervals .practice-choices .listen-choice .play-icon {
+    right: 10px;
+    width: 9px;
+    height: 11px;
+  }
+  .page-intervals .practice-choices .answers .listen-choice .mark {
+    left: 6px;
+    width: 14px;
+    height: 14px;
+    font-size: 10px;
+  }
+  .page-intervals .practice-choices .answers.interval-names .listen-choice {
+    padding-inline: 15px;
+  }
+  .page-intervals .interval-names .listen-choice .play-icon {
+    right: 5px;
+    width: 7px;
+    height: 9px;
+  }
+  .page-intervals
+    .practice-choices
+    .answers.interval-names
+    .listen-choice
+    .mark {
+    left: 3px;
+    width: 11px;
+    height: 11px;
+    font-size: 8px;
+  }
+}
+@container (width < 20rem) {
+  .page-intervals
+    .practice-choices
+    .answers:not(.interval-names)
+    .listen-choice
+    .answer-label {
+    font-size: min(0.97rem, 4.35vw);
+  }
+}
+/* Keep Next clear of the last tap on Replay. Harmonic listening tools
+   occupy the upper row. Melodic comparisons stay beside Next. */
+.page-intervals .quiz-page.harmonic-course .action-bar .controls.action-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, var(--action));
+}
+.page-intervals .harmonic-course .action-row > button:is(.tonal, .filled) {
+  grid-column: 1/-1;
+}
+.page-intervals .harmonic-course .action-row > .next {
+  grid-row: 2;
+}
+.page-intervals .harmonic-course .action-row:has(.next) > .tonal {
+  grid-column: auto;
+}
+.page-intervals
+  .quiz-page:not(.harmonic-course)
+  .controls.action-row
+  .tonal:not(:only-child) {
+  flex: 1.3;
+}
+.page-intervals .listen-hint {
+  display: none;
+}
+@media (pointer: coarse) {
+  .page-intervals .quiz-page:not(.harmonic-course) .listen-hint {
+    display: block;
+    flex: 1.3;
+    text-align: center;
+    font-size: min(0.9rem, 3.8vw);
+    line-height: 1.25;
+    color: var(--on-var);
+    align-self: center;
+  }
+}
+.page-intervals
+  .practice-choices
+  .answers
+  .answer.listen-choice.right[aria-pressed="true"]
+  .mark {
+  background: white;
+  color: #087347;
+}
+
+main.page-intervals .practice-gear.stats-icon {
+  right: 40px;
+}
+main.page-intervals .practice-gear.stats-icon svg {
+  width: 21px;
+  height: 21px;
+}
+main.page-intervals .practice-gear:hover {
+  background: #d5ede7;
+  color: #074845;
+}
+@container study (height < 300px) {
+  .guided-keys .key-guide:not(.on-black, .idle-octave) .syllable {
+    font-size: 9.75px;
+  }
+  .guided-keys
+    .key-guide:not(.on-black, .idle-octave)
+    text:not(.outcome, .syllable) {
+    font-size: 8px;
+  }
+  .guided-keys .key-guide.on-black:not(.idle-octave) .syllable {
+    font-size: 7.5px;
   }
 }

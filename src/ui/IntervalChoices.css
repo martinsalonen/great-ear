@@ -1,0 +1,39 @@
+/* A shortcut gives way to the play icon on grading. Reserve both edges
+   from the start so the name stays centred between the icon and the mark. */
+@media (min-width: 740px) and (hover: hover) and (pointer: fine) {
+  .page-intervals .practice-choices .answers.interval-names .answer {
+    padding-inline: 24px;
+  }
+  .page-intervals .interval-names .answer-label[data-key]::after {
+    right: 6px;
+  }
+}
+
+/* The narrow three-column grid has no extra space beside a name.
+   Physical shortcuts still work, and the roomier two-column sets keep
+   their badges in a narrow desktop window. */
+@media (width < 740px) {
+  .page-intervals
+    .interval-names:is(:has(> :nth-child(8)), :not(:has(> :nth-child(4))))
+    .answer-label[data-key]::after {
+    content: none;
+  }
+}
+
+/* With enlarged text, the side-by-side layout leaves less than a word
+   between the two icons in a three-column grid. */
+@media (min-width: 900px) and (min-height: 536px) and (width < 46rem) {
+  .page-intervals .practice-choices .interval-names {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Two short lines leave a clear gap between the name and both symbols. */
+@media (width <= 354px) {
+  .page-intervals
+    .practice-choices
+    .interval-names:has(> :nth-child(8))
+    .answer-label {
+    max-width: 7ch;
+    text-wrap: balance;
+  }
+}
