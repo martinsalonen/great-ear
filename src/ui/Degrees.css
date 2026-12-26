@@ -31,8 +31,10 @@
   touch-action: manipulation;
 }
 .degree-stage button[aria-disabled="true"] {
-  opacity: 0.54;
   cursor: default;
+}
+.degree-stage button[aria-disabled="true"]:not(.answer) {
+  opacity: 0.54;
 }
 .degree-top {
   grid-area: top;
@@ -530,7 +532,9 @@ main .degree-name h2 .exercise-icon {
   border-radius: 16px;
   box-sizing: border-box;
 }
-.degree-stage .ear-grid button.answer:disabled {
+.degree-stage
+  .ear-grid
+  button.answer[aria-disabled="true"]:not(.right, .picked) {
   background: transparent;
   color: var(--on-var);
   border-color: var(--outline-var);

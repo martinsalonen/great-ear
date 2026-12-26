@@ -1,7 +1,7 @@
 import type { Degree } from "../core/degrees";
 import { degreeKey } from "./shortcuts";
 import type { LabelMode } from "./intervalLabels";
-import { degreeText } from "./degreeText";
+import { degreeText, describeDegree } from "./degreeText";
 import { AnswerTile } from "./Exercise";
 
 export function DegreeTiles({
@@ -39,6 +39,12 @@ export function DegreeTiles({
                 result={result}
                 shortcut={degreeKey(d)}
                 disabled={disabled}
+                keepFocus
+                playDescription={
+                  d === 1
+                    ? `Play ${describeDegree(d, mode)}`
+                    : `Play ${describeDegree(d, mode)} resolving to ${mode === "numbers" ? "1" : "Do"}`
+                }
                 onPick={onPick}
                 sounding={sounding === d}
               >

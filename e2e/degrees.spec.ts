@@ -148,6 +148,85 @@ test("paper labels stay on the answer keys as tiles switch from answers to resol
   await expectTotals(page, "1 answered, 0 correct");
 });
 
+test("a correct double tap counts once and Replay keeps the grade and focus", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await listen(page);
+  const doTile = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button")
+    .first();
+  await doTile.dblclick();
+  await expect(find.rightResult(page)).toBeVisible();
+  await expectTotals(page, "1 answered, 1 correct");
+  const correct = paths(page).first();
+  const mi = paths(page).nth(1);
+  await mi.focus();
+  const colour = () =>
+    correct.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const before = await colour();
+  await page.keyboard.press("a");
+  await expect(mi).toBeDisabled();
+  expect.soft(await colour()).toEqual(before);
+  await expect.soft(mi).toBeFocused({ timeout: 500 });
+  await mi.dispatchEvent("click");
+  await expect(mi).toBeDisabled();
+  await expect(mi).toBeEnabled({ timeout: 12000 });
+  await expect(mi).toBeFocused();
+  await expect(mi).toHaveAccessibleDescription(/resolving to Do/);
+  await expectTotals(page, "1 answered, 1 correct");
+});
+
+test("chromatic resolution buttons and piano stay put on a small phone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "great-ear:degrees",
+      JSON.stringify({
+        version: 1,
+        progressive: false,
+        settings: {
+          scale: "chromatic",
+          degrees: [1, "b2", 2, "b3", 3, 4, "b5", 5, "b6", 6, "b7", 7],
+        },
+      }),
+    ),
+  );
+  await open(page);
+  const boxes = () =>
+    Promise.all(
+      [piano(page), page.locator(".ear-grid"), find.actionBar(page)].map((l) =>
+        l.boundingBox(),
+      ),
+    );
+  const initial = await boxes();
+  await listen(page);
+  expect(await boxes()).toEqual(initial);
+  await page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button")
+    .last()
+    .click();
+  await expect(find.wrongResult(page)).toBeVisible();
+  await expect(paths(page)).toHaveCount(12);
+  await expect(button(page, "Next")).toBeInViewport({ ratio: 1 });
+  expect(await boxes()).toEqual(initial);
+  const wrong = paths(page).last();
+  await button(page, "Note only").click();
+  const fill = () =>
+    wrong.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const marked = await fill();
+  await button(page, "Replay").click();
+  await expect(wrong).toBeDisabled();
+  expect(await fill()).toEqual(marked);
+  expect(await boxes()).toEqual(initial);
+});
+
 test("low So keeps the same focused key as its octave changes and resolves to the upper Do", async ({
   page,
 }) => {
