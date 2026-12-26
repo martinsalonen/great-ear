@@ -551,14 +551,21 @@ export function IntervalQuiz() {
   const stage = useRef<HTMLDivElement>(null);
   const previewing = preview !== null;
   useLayoutEffect(() => {
-    if (!guidedHarmonic || (!previewing && !heard)) return;
+    if (lastResult || (!previewing && !heard)) return;
     const area = stage.current;
-    if (area) {
+    if (!area) return;
+    if (guidedHarmonic) {
       area.scrollIntoView({
         block: area.offsetHeight > window.innerHeight ? "start" : "nearest",
       });
+    } else if (
+      asking.length >= 8 &&
+      area.getBoundingClientRect().bottom > window.innerHeight
+    ) {
+      // A dense grid can extend under the sticky bar on short phones.
+      area.scrollIntoView({ block: "end" });
     }
-  }, [guidedHarmonic, previewing, heard, question]);
+  }, [guidedHarmonic, previewing, heard, question, asking.length, lastResult]);
 
   // Keyboard shortcuts (shortcuts.ts), with the same rules as the buttons.
   // Space and Enter go to the next question, but still press a button

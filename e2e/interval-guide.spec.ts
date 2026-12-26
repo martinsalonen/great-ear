@@ -504,3 +504,54 @@ test.describe("later Intervals on a phone", () => {
     });
   }
 });
+
+test.describe("Chromatic on a short phone", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 640 } });
+  test("keeps all twelve choices clear of the controls through grading", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.001;
+      localStorage.setItem(
+        "great-ear:intervals",
+        JSON.stringify({
+          version: 2,
+          settings: { progressive: true, scale: "chromatic" },
+          progress: {
+            chromatic: {
+              melodic: { step: 11, drill: 0, points: 3, newest: 0 },
+            },
+          },
+        }),
+      );
+    });
+    await page.goto("/intervals");
+    await find
+      .actionBar(page)
+      .getByRole("button", { name: "Play", exact: true })
+      .tap();
+    const cards = answers(page).getByRole("button");
+    await expect(cards).toHaveCount(12);
+    await expect(cards.first()).toBeEnabled();
+    const check = async () => {
+      const row = (await answers(page).boundingBox())!;
+      const bar = (await find.actionBar(page).boundingBox())!;
+      expect(row.y).toBeGreaterThanOrEqual(0);
+      expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
+      return row;
+    };
+    const before = await check();
+    await cards.nth(3).tap();
+    await expect(find.wrongResult(page)).toBeVisible();
+    expect(await check()).toEqual(before);
+    const label = cards.nth(3).locator(".answer-label");
+    const mark = cards.nth(3).locator(".mark");
+    const play = cards.nth(3).locator(".play-icon");
+    const text = (await label.boundingBox())!;
+    const left = (await mark.boundingBox())!;
+    expect(text.x - left.x - left.width).toBeGreaterThanOrEqual(4);
+    expect(
+      (await play.boundingBox())!.x - text.x - text.width,
+    ).toBeGreaterThanOrEqual(4);
+  });
+});

@@ -33,7 +33,8 @@
     .practice-choices
     .interval-names:has(> :nth-child(8))
     .answer-label {
-    max-width: 7ch;
+    max-width: 3.75em;
+    overflow-wrap: normal;
     text-wrap: balance;
   }
 }
