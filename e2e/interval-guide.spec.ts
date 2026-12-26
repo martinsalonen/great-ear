@@ -342,6 +342,7 @@ for (const sound of ["melodic", "harmonic"] as const) {
     await rounds.nth(1).click();
     await check();
     await panel.getByRole("button", { name: /^Minor step 3,/ }).click();
+    await expect(selected).toContainText("Step 4 adds Minor 3rd");
     await panel.getByRole("button", { name: /^Minor step 4,/ }).click();
     await check();
     await rounds.nth(2).click();

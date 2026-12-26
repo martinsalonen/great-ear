@@ -380,7 +380,7 @@ export function recordAnswer(
   scale: Scale,
   answer: RecentAnswer,
   sound: Sound,
-  group?: Progress[Scale],
+  groups: Progress = {},
 ): { progress: StepProgress; added: IntervalName | null } {
   const step = clampStep(scale, progress.step);
   const drill = drillOf({ ...progress, step }, scale, sound);
@@ -408,10 +408,8 @@ export function recordAnswer(
       added: null,
     };
   }
-  return {
-    progress: startStep(scale, step + 1, sound, group),
-    added: newestInterval(scale, step + 1),
-  };
+  const advanced = courseRound(groups, scale, sound, step + 1);
+  return { progress: advanced, added: stepNewest(advanced, scale) };
 }
 
 /** Start at the first unfinished round unless the learner chose one
@@ -618,15 +616,34 @@ export function newIn(
   return ladder(scale).filter((name) => !known.includes(name));
 }
 
-/** The saved round or the starting point earned in other groups, whichever
- * is further. The course map and automatic promotion use the same focus. */
+/** Entry is earned from other groups. When revisiting an earlier step,
+ * completing this same group mustn't change the entry interval. */
 export function courseEntry(
   progress: Progress,
   scale: Scale,
   track: Sound,
 ): StepProgress {
-  const saved = progressFor(progress, scale, track);
-  const { step, ...focus } = startOf(scale, masteredGroups(progress, track));
-  if (saved.step >= step) return saved;
+  const others = { ...progress };
+  delete others[scale];
+  const { step, ...focus } = startOf(scale, masteredGroups(others, track));
   return { ...startStep(scale, step, track, progress[scale]), ...focus };
+}
+
+/** Whether earned, browsed or previewed, a round at the course entry step
+ * teaches the interval carried into that group. Manual jumps reset points. */
+export function courseRound(
+  progress: Progress,
+  scale: Scale,
+  sound: Sound,
+  step: number,
+  drill?: number,
+): StepProgress {
+  const round = startStep(scale, step, sound, progress[scale], drill);
+  const saved = progressFor(progress, scale, sound);
+  const source =
+    saved.step === step ? saved : courseEntry(progress, scale, sound);
+  if (source.step === step && source.focus !== undefined) {
+    return { ...round, focus: source.focus };
+  }
+  return round;
 }

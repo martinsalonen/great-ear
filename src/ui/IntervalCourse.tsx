@@ -17,7 +17,7 @@ import {
   type QuizState,
 } from "../core/quiz";
 import {
-  courseEntry,
+  courseRound,
   stepIntervals,
   progressFor,
   COURSE_GROUPS,
@@ -34,7 +34,6 @@ import {
   finalStep,
   lastStep,
   placeOf,
-  newestInterval,
   newestToMoveUp,
   stepNewest,
   towardsMoveUp,
@@ -45,10 +44,19 @@ import {
 import { CourseBar, CourseNext } from "./course";
 import { roundName, levelName } from "./intervalCourseText";
 /** What comes after this drill, for `CourseNext`. */
-function nextUp(scale: Scale, track: Sound, progress: StepProgress) {
+function nextUp(draft: QuizState) {
+  const { scale, sound: track } = draft;
+  const progress = currentProgress(draft);
   const complete = progress.step >= finalStep(scale);
-  const adds = newestInterval(scale, progress.step + 1);
-  const level = adds === null ? nextLevel(scale, track) : null;
+  const following = courseRound(
+    draft.progress,
+    scale,
+    track,
+    progress.step + 1,
+  );
+  const adds = stepNewest(following, scale);
+  const level =
+    following.step >= finalStep(scale) ? nextLevel(scale, track) : null;
   const next = drillsFor(track, progress.step)[
     nextDrill(progress, scale, track)
   ];
@@ -101,20 +109,17 @@ function roundLabel(drill: Drill) {
     : "Middle";
 }
 
-function stepName(scale: Scale, step: number, entry: StepProgress) {
-  if (step >= finalStep(scale)) return "Complete";
-  if (step === 1) return "Fifth and octave";
-  const focus =
-    step === entry.step
-      ? stepNewest(entry, scale)
-      : newestInterval(scale, step);
+function stepName(scale: Scale, progress: StepProgress) {
+  if (progress.step >= finalStep(scale)) return "Complete";
+  if (progress.step === 1) return "Fifth and octave";
+  const focus = stepNewest(progress, scale);
   return focus ? intervalLabel(focus) : "Review";
 }
 
 function Route({
   scale,
   first,
-  entry,
+  name,
   current,
   savedStep,
   selected,
@@ -122,7 +127,7 @@ function Route({
 }: {
   scale: Scale;
   first: number;
-  entry: StepProgress;
+  name: (n: number) => string;
   current?: number;
   savedStep?: number;
   selected?: number;
@@ -150,13 +155,7 @@ function Route({
         <button
           type="button"
           key={n}
-          aria-label={
-            SCALE_INFO[scale].label +
-            " step " +
-            n +
-            ", " +
-            stepName(scale, n, entry)
-          }
+          aria-label={SCALE_INFO[scale].label + " step " + n + ", " + name(n)}
           aria-pressed={selected === n}
           aria-description={
             savedStep === n
@@ -254,7 +253,6 @@ export function IntervalCourse({
           {scales.map((group, i) => {
             const active = base.scale === group;
             const saved = progressFor(base.progress, group, sound);
-            const entry = courseEntry(base.progress, group, sound);
             const current = active ? saved.step : undefined;
             const selected = scale === group ? step : undefined;
             function pick(n: number, pointer: boolean) {
@@ -290,10 +288,13 @@ export function IntervalCourse({
                       key={first}
                       scale={group}
                       first={first}
-                      entry={
-                        group === scale && progress.focus !== undefined
-                          ? progress
-                          : entry
+                      name={(n) =>
+                        stepName(
+                          group,
+                          selected === n
+                            ? progress
+                            : courseRound(base.progress, group, sound, n),
+                        )
                       }
                       current={current}
                       savedStep={base.progress[group]?.[sound]?.step}
@@ -319,7 +320,7 @@ export function IntervalCourse({
               </div>
               <h3>
                 {!complete && step > 1 && focus ? "Adds " : ""}
-                {stepName(scale, step, progress)}
+                {stepName(scale, progress)}
               </h3>
             </div>
             <div className="step-buttons">
@@ -390,7 +391,7 @@ export function IntervalCourse({
             </>
           )}
           <LadderBar scale={scale} sound={sound} progress={progress} />
-          <CourseNext {...nextUp(scale, sound, progress)} />
+          <CourseNext {...nextUp(draft)} />
         </section>
       </div>
       <div className="bottom">

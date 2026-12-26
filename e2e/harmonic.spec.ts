@@ -218,6 +218,26 @@ test("Split and Together replay the last card and switch card playback without s
 const almostDone = (step: number, drill = 3) => ({
   harmonic: { step, drill, points: 11, newest: 5 },
 });
+test("holding Enter on Next cannot skip the new harmonic example", async ({
+  page,
+}) => {
+  await open(page, "major", { major: almostDone(1) });
+  await play(page).click();
+  await answers(page).first().click();
+  await expect(find.rightResult(page)).toBeVisible();
+  await next(page).focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(next(page)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(start(page)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(examples(page)).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await expect(answers(page).first()).toBeEnabled();
+});
+
 for (const [scale, progress, correct, expected] of [
   [
     "major",

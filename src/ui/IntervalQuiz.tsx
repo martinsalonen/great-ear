@@ -609,6 +609,16 @@ export function IntervalQuiz() {
       tabbed.current = true;
       return;
     }
+    // Next keeps focus as it becomes Replay or Start questions. Suppress
+    // the browser's repeated clicks until the learner releases Enter.
+    if (
+      event.repeat &&
+      event.key === "Enter" &&
+      target?.closest(".action-bar button")
+    ) {
+      event.preventDefault();
+      return;
+    }
     const shortcut = shortcutFor(event);
     if (!shortcut) return;
     if (

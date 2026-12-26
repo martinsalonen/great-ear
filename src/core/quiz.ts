@@ -22,10 +22,11 @@ import {
 } from "./intervals";
 import {
   atPlace,
+  courseEntry,
+  courseRound,
   drillOf,
   finalPlace,
   finalStep,
-  courseEntry,
   NEWEST_SHARE,
   nextLevel,
   placeOf,
@@ -33,7 +34,6 @@ import {
   progressFor,
   recordAnswer,
   rotationAt,
-  startStep,
   stepIntervals,
   stepNewest,
   withProgress,
@@ -363,7 +363,7 @@ export function answerQuestion(
     state.scale,
     { interval: asked, correct },
     track,
-    state.progress[state.scale],
+    state.progress,
   );
   const completed =
     progress.step > was.step && progress.step >= finalStep(state.scale);
@@ -399,7 +399,7 @@ function moveOn(
   const existing = progressFor(state.progress, scale, track);
   const entry = courseEntry(state.progress, scale, track);
   const progress =
-    existing === entry
+    existing.step >= entry.step
       ? state.progress
       : withProgress(state.progress, scale, track, entry);
   return followLadder(
@@ -531,17 +531,13 @@ export function changeRound(
   random: () => number = Math.random,
 ): QuizState {
   if (!state.progressive) return state;
-  const track = state.sound;
-  const at = currentProgress(state);
-  // A direct jump to the entry step must carry the same focus as Step up.
-  // Once on that step, keep its focus through every round, including null.
-  const source =
-    at.step === step ? at : courseEntry(state.progress, state.scale, track);
-  const next: StepProgress = {
-    ...startStep(state.scale, step, track, state.progress[state.scale], drill),
-    ...(step === source.step &&
-      source.focus !== undefined && { focus: source.focus }),
-  };
+  const next = courseRound(
+    state.progress,
+    state.scale,
+    state.sound,
+    step,
+    drill,
+  );
   return goToPlace(state, next, random);
 }
 

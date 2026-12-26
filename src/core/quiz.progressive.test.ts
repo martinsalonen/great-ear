@@ -443,6 +443,12 @@ describe("the course", () => {
       expect(currentProgress(changeRound(minor, 3, 0))).not.toHaveProperty(
         "focus",
       );
+      for (const step of [5, 7]) {
+        const later = changeRound(minor, step, 0, fixed(0));
+        expect(currentProgress(changeRound(later, 4, 1, fixed(0)))).toEqual(
+          currentProgress(direct),
+        );
+      }
       const fresh = changeScale(initial, "minor", fixed(0));
       expect(currentProgress(changeRound(fresh, 4, 1))).not.toHaveProperty(
         "focus",
@@ -454,6 +460,25 @@ describe("the course", () => {
         points: 0,
         newest: 0,
       });
+    },
+  );
+
+  it.each(["melodic", "harmonic"] as const)(
+    "earning %s Minor step 4 from below keeps the same target as Step up",
+    (sound) => {
+      const completed = changeStep(
+        changeSound(progressive(), sound),
+        7,
+        fixed(0),
+      );
+      const minor = changeScale(completed, "minor", fixed(0));
+      const last = sound === "melodic" ? 5 : 3;
+      const before = withPoints(changeRound(minor, 3, last, fixed(0)), 11, 5);
+      const earned = answerQuestion(before, before.question.interval);
+      expect(earned.introduced).toBe("3m");
+      expect(currentProgress(earned)).toEqual(
+        currentProgress(stepBy(before, 1, fixed(0))),
+      );
     },
   );
 
