@@ -539,6 +539,8 @@ for (const [width, height, gap, singleCount] of [
     await expect(page.getByRole("group", { name: "Examples" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Answers" })).toHaveCount(0);
     await expect(find.nowPlaying(page)).toContainText(/Lower note|Upper note/);
+    // Let the pair sound so the deliberate third tap is outside the double-tap guard.
+    await expect(find.nowPlaying(page)).toContainText("Together");
     await bar.getByRole("button", { name: "Start questions" }).tap();
     await expect(page.getByRole("group", { name: "Answers" })).toBeVisible();
   });
@@ -649,10 +651,10 @@ for (const [width, height, size] of [
       );
     };
     await bar.getByRole("button", { name: "Play", exact: true }).tap();
-    await expect(find.nowPlaying(page)).toContainText("Together");
-    await layout();
-    // Let the first note separate so Start is a distinct tap from Play.
     await expect(find.nowPlaying(page)).toContainText(/Lower note|Upper note/);
+    await layout();
+    // The pair follows the two separate notes. Start is now a distinct tap.
+    await expect(find.nowPlaying(page)).toContainText("Together");
     await bar.getByRole("button", { name: "Start questions" }).tap();
     const wrong = page
       .getByRole("group", { name: "Answers" })

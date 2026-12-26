@@ -6,7 +6,7 @@ import {
 } from "./intervals";
 import { drillOf, stepIntervals, stepNewest } from "./progress";
 import { currentProgress, type QuizState } from "./quiz";
-import { questionEvents, sequenceEvents } from "./schedule";
+import { harmonicEvents, melodicEvents } from "./schedule";
 
 /** The opening pair is new on both sides. Later only the second is new. */
 export interface HarmonicPreview {
@@ -65,55 +65,42 @@ export function firstHarmonicLesson(state: QuizState): boolean {
   );
 }
 
-function separate(question: IntervalQuestion): IntervalQuestion {
-  return { ...question, direction: "ascending" };
+/** One example at a time. Introduce the fifth first, then lead with the
+ * new interval whenever the learner earns a later step. */
+export function firstExample(lesson: HarmonicPreview) {
+  return lesson.examples[lesson.opening ? 0 : 1];
 }
 
-/** The learner has already heard the question together. */
-export function splitNotes(question: IntervalQuestion) {
-  return demonstration([separate(question), question], 1);
-}
-
-/** A card replays its own example. In the full preview, play the
- * familiar comparison just once, then break down the new sound. */
-export function previewNotes(
-  preview: HarmonicPreview,
-  card?: IntervalQuestion,
+/** Shorten just the lead-in. The final pair always uses the same pitches,
+ * volume and duration as the question. Keep the readout harmonic while
+ * the audio cues pick out each key individually. */
+export function splitNotes(
+  question: IntervalQuestion,
+  pace: "slow" | "example" | "feedback" = "slow",
 ) {
-  const [first, second] = preview.examples;
-  const show = (q: IntervalQuestion) => [q, separate(q), q];
-  const questions = card
-    ? show(card)
-    : [...(preview.opening ? show(first) : [first]), ...show(second)];
-  // About six seconds for the pair, five for a later introduction.
-  return demonstration(questions, preview.opening ? 0.56 : 0.72);
-}
-
-/** Keep piano, captions and lights on the same clock, including the
- * separate attacks. Only the note being demonstrated lights up. */
-function demonstration(questions: IntervalQuestion[], scale: number) {
-  const { events, parts } = sequenceEvents(questions, 0.3);
-  const steps = parts.flatMap(({ question, start }) => {
-    const notes = questionEvents(question);
-    if (question.direction === "harmonic") {
-      return [{ time: start * scale, question, notes, caption: "Together" }];
-    }
-    return notes.map((note, i) => ({
-      time: (start + note.time) * scale,
-      question,
-      notes: [note],
-      caption: i === 0 ? "Lower note" : "Upper note",
-    }));
-  });
+  const scale = pace === "feedback" ? 0.35 : pace === "example" ? 0.55 : 1;
+  const singles = melodicEvents({ ...question, direction: "ascending" });
+  const upper = singles[1]!;
+  const together = (upper.time + upper.duration + 0.3) * scale;
+  const lead = singles.map((note) => ({
+    ...note,
+    time: note.time * scale,
+    duration: note.duration * scale,
+  }));
+  const pair = harmonicEvents(question).map((note) => ({
+    ...note,
+    time: together,
+  }));
+  const steps = [
+    { time: 0, question, notes: [lead[0]!], caption: "Lower note" },
+    { time: lead[1]!.time, question, notes: [lead[1]!], caption: "Upper note" },
+    { time: together, question, notes: pair, caption: "Together" },
+  ];
   return {
-    events: events.map((event) => ({
-      ...event,
-      time: event.time * scale,
-      duration: event.duration * scale,
-    })),
+    events: [...lead, ...pair],
     steps,
-    end: parts.at(-1)!.end * scale,
+    end: together + pair[0]!.duration,
   };
 }
 
-export type Demonstration = ReturnType<typeof demonstration>;
+export type Demonstration = ReturnType<typeof splitNotes>;

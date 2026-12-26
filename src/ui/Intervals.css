@@ -321,8 +321,7 @@ main.page-intervals .step-caption h2 {
 
 .verdict-line,
 .verdict-line strong,
-.verdict-line .try-example,
-.reference-hint {
+.verdict-line .try-example {
   display: flex;
   align-items: center;
 }
@@ -373,24 +372,10 @@ main.page-intervals .step-caption h2 {
 .verdict-line > b {
   color: var(--stamp);
 }
-.reference-hint {
-  margin-top: 5px;
-  line-height: 1.3;
-  letter-spacing: -0.016em;
-  color: var(--on-var);
-  font-size: min(0.875rem, 3.8vw);
-  gap: 7px;
-}
-.reference-hint i {
-  display: block;
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  background: #185987;
-  box-shadow:
-    inset 0 0 0 4px #185987,
-    inset 0 0 0 6px white;
-  border-radius: 50%;
+.page-intervals .harmonic-examples .answer[aria-pressed="true"] {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+  border: 2px solid var(--primary);
 }
 .page-intervals .interval-readout {
   display: flex;
@@ -526,7 +511,7 @@ main.page-intervals .step-caption h2 {
   stroke-width: 1.8;
 }
 .guided-keys
-  g.lit:not(.reference, .target, .mistake, .octave)
+  g.lit:not(.reference, .target, .mistake, .octave, .ringing)
   rect:first-child {
   fill: #e2ebf5;
   stroke: #405f80;

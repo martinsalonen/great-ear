@@ -118,13 +118,11 @@ export function Verdict({
   description,
   points,
   listen,
-  hint,
 }: {
   correct?: boolean;
   description: string;
   points?: number;
   listen?: () => void;
-  hint?: string;
 }) {
   return (
     <div className="verdict" data-correct={correct}>
@@ -165,12 +163,6 @@ export function Verdict({
           <span>Not scored</span>
         ) : null}
       </div>
-      {hint && (
-        <div className="reference-hint">
-          <i aria-hidden="true" />
-          {hint}
-        </div>
-      )}
     </div>
   );
 }

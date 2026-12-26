@@ -41,7 +41,7 @@ import {
 import {
   firstHarmonicLesson,
   previewFor,
-  previewNotes,
+  firstExample,
   splitNotes,
   type Demonstration,
   type HarmonicPreview,
@@ -75,7 +75,6 @@ import { ExerciseIcon } from "./ExerciseIcons";
 import { Gear, IntervalReadout, ListeningWave, Verdict } from "./IntervalGuide";
 import "./Intervals.css";
 import "./IntervalChoices.css";
-import { PlayIcon } from "./PlayIcon";
 import { keyLabel, shortcutFor } from "./shortcuts";
 import {
   hasSaved,
@@ -233,7 +232,7 @@ export function IntervalQuiz() {
   // A preview belongs to this visit and to one unanswered question.
   const [preview, setPreview] = useState<{
     lesson: HarmonicPreview;
-    rest: IntervalQuestion;
+    selected: IntervalQuestion;
     opener?: PreviewTap;
   } | null>(null);
   // An example can be replayed and explored without touching the scored question.
@@ -383,8 +382,9 @@ export function IntervalQuiz() {
     lesson: HarmonicPreview,
     { card, opener }: { card?: IntervalQuestion; opener?: PreviewTap } = {},
   ) {
-    setPreview({ lesson, rest: card ?? lesson.examples[1], opener });
-    demonstrate(previewNotes(lesson, card), () => {
+    const selected = card ?? firstExample(lesson);
+    setPreview({ lesson, selected, opener });
+    demonstrate(splitNotes(selected, "example"), () => {
       if (lesson.opening && quiz.scale === "major") setOpeningPlayed(true);
     });
   }
@@ -464,10 +464,8 @@ export function IntervalQuiz() {
     play(comparison(question, chosen), "interval", true);
   }
 
-  /**
-   * Answers the question. A right answer plays the note the interval lands
-   * on, as a short reply that ties the sound to its name.
-   */
+  /** Always resolve a harmonic answer with the interval that was asked,
+   * even when the learner chose a different one. */
   function answer(interval: IntervalName) {
     const state = answerQuestion(quiz, interval);
     if (!state.lastResult) return;
@@ -476,7 +474,9 @@ export function IntervalQuiz() {
       scored(progress.points, state.lastResult.correct) - progress.points;
     setEarned(quiz.progressive && !complete && delta ? delta : undefined);
     setQuiz(state);
-    if (state.lastResult.correct) play([question], "landing", true);
+    if (question.direction === "harmonic")
+      demonstrate(splitNotes(question, "feedback"));
+    else if (state.lastResult.correct) play([question], "landing", true);
   }
 
   function next() {
@@ -613,6 +613,14 @@ export function IntervalQuiz() {
         // As the answers: only once the question has been heard, and only
         // the intervals on offer.
         if (!asking.some(({ name }) => name === interval)) return;
+        if (preview) {
+          const card = preview.lesson.examples.find(
+            (q) => q.interval === interval,
+          );
+          if (!card) return;
+          showPreview(preview.lesson, { card });
+          break;
+        }
         if (introduction) {
           tryExample(interval);
           break;
@@ -679,8 +687,7 @@ export function IntervalQuiz() {
   const asked = intervalLabel(question.interval);
   const notes = notesText(question);
   const from = displayNote(question.root);
-  const displayed =
-    introduction || (preview ? (playing ?? preview.rest) : question);
+  const displayed = introduction || preview?.selected || question;
   const questionNotes: KeyNote[] = questionEvents(displayed);
   const rootKey = Math.min(...questionNotes.map(({ midi }) => midi));
   const litKeys = (shown ?? questionNotes).map(litKey);
@@ -760,7 +767,11 @@ export function IntervalQuiz() {
       : question.interval === "5P"
         ? "a fifth"
         : "a " + asked.toLowerCase();
-  const heading = openingPair ? "Fifth or octave?" : "Which interval?";
+  const heading = preview
+    ? "Try both sounds"
+    : openingPair
+      ? "Fifth or octave?"
+      : "Which interval?";
   // What just changed, for `ResultSlot`.
   const news = [
     newRoot,
@@ -773,7 +784,9 @@ export function IntervalQuiz() {
         : `New: ${drillNews(rotationAt(scale, progress, sound))}`,
   ];
 
-  const prompt = instructions(mode, sound);
+  const prompt = openOnPlay
+    ? "Play an example first. Then start the quiz."
+    : instructions(mode, sound);
   const showPrompt = !visible && followed !== prompt;
   const hasNews = news.some(Boolean);
 
@@ -931,12 +944,8 @@ export function IntervalQuiz() {
             >
               {preview ? (
                 <div className="result-slot preview-intro" role="status">
-                  <strong>Unscored preview</strong>
-                  <p>
-                    {preview.lesson.opening
-                      ? "Listen for the two notes in each interval."
-                      : `Compare the two sounds. Listen for the ${intervalLabel(preview.lesson.examples[1].interval).toLowerCase()}.`}
-                  </p>
+                  <strong>Example · Not scored</strong>
+                  <p>Lower note, upper note, then both.</p>
                 </div>
               ) : (
                 <ResultSlot
@@ -969,11 +978,6 @@ export function IntervalQuiz() {
                     lastResult.correct ? "Correct!" : "It was " + feedback + "."
                   }
                   points={quiz.progressive ? earned : undefined}
-                  hint={
-                    sound === "harmonic" && !hasNews
-                      ? "Both pitches sound together."
-                      : undefined
-                  }
                 />
               )}
             </div>
@@ -1049,10 +1053,10 @@ export function IntervalQuiz() {
                 : lastResult
                   ? undefined
                   : preview
-                    ? "Tap an example to hear it again."
-                    : !heard && sound === "melodic"
-                      ? undefined
-                      : "How far apart were the notes?"
+                    ? "Tap a card to hear that interval."
+                    : heard
+                      ? "How far apart were the notes?"
+                      : undefined
             }
           >
             {preview
@@ -1060,7 +1064,7 @@ export function IntervalQuiz() {
                 ? "Loading piano…"
                 : playing && caption
                   ? `${intervalLabel(playing.interval)} · ${caption}`
-                  : !playing && "Tap an example to hear it again."
+                  : !playing && "Tap a card to hear that interval."
               : tapped
                 ? `Playing: ${displayNote(tapped.note)}`
                 : caption
@@ -1069,6 +1073,9 @@ export function IntervalQuiz() {
                     (example
                       ? `${intervalLabel(example.interval)} (${notesText(example)})`
                       : lastResult &&
+                        // A split interval waits for the first piano cue
+                        // before announcing its lower note.
+                        shown?.length !== 0 &&
                         `Playing: ${playingText(playing, question, lastResult.chosen)}`)}
           </p>
           {!visible && !heard && sound === "melodic" && !playing && (
@@ -1081,27 +1088,23 @@ export function IntervalQuiz() {
             </button>
           )}
           {preview ? (
-            <div className="answers named" role="group" aria-label="Examples">
+            <div
+              className="answers named harmonic-examples"
+              role="group"
+              aria-label="Examples"
+            >
               {preview.lesson.examples.map((example) => (
-                <button
+                <AnswerTile
                   key={example.interval}
-                  type="button"
-                  className={
-                    playing?.interval === example.interval
-                      ? "answer sounding"
-                      : "answer"
-                  }
-                  data-symbol={
-                    ALL_INTERVALS.find((i) => i.name === example.interval)
-                      ?.short
-                  }
-                  onClick={() => showPreview(preview.lesson, { card: example })}
+                  value={example.interval}
+                  result={null}
+                  shortcut={keyLabel(example.interval)}
+                  example={preview.selected.interval === example.interval}
+                  disabled={false}
+                  onPick={() => showPreview(preview.lesson, { card: example })}
                 >
-                  <PlayIcon />
-                  <span className="answer-label">
-                    {intervalLabel(example.interval)}
-                  </span>
-                </button>
+                  {intervalLabel(example.interval)}
+                </AnswerTile>
               ))}
             </div>
           ) : (
@@ -1154,13 +1157,13 @@ export function IntervalQuiz() {
             }
             onNext={lastResult ? next : undefined}
           >
-            {lesson && (preview || !openOnPlay) && (
+            {lesson && !preview && !openOnPlay && (
               <button
                 type="button"
                 className="tonal preview-button"
                 onClick={() => showPreview(lesson)}
               >
-                {preview ? "Replay preview" : "Preview"}
+                Hear an example
               </button>
             )}
             {lastResult?.correct && !guidedHarmonic && (
