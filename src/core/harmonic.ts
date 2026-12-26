@@ -84,7 +84,7 @@ export function splitNotes(
   pace: "slow" | "example" | "feedback" = "slow",
 ) {
   // Three equal subdivisions. Only the last one rings out.
-  const spacing = { feedback: 1 / 3, example: 0.55, slow: NOTE_SPACING }[pace];
+  const spacing = { feedback: 0.375, example: 0.55, slow: NOTE_SPACING }[pace];
   const together = 2 * spacing;
   const lead = melodicEvents({ ...question, direction: "ascending" }).map(
     (note, i) => ({
