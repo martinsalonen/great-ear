@@ -153,8 +153,8 @@ describe("harmonic previews", () => {
       "Together",
     ]);
     expect(steps[0]!.time).toBe(0);
-    expect(steps[1]!.time).toBeCloseTo(0.375, 3);
-    expect(steps[2]!.time).toBeCloseTo(0.75, 3);
+    expect(steps[1]!.time).toBeCloseTo(0.42, 3);
+    expect(steps[2]!.time).toBeCloseTo(0.84, 3);
     expect(events[0]!.duration).toBeLessThan(events[1]!.time);
     expect(events[1]!.time + events[1]!.duration).toBeLessThan(events[2]!.time);
     expect(events.slice(2).map((event) => ({ ...event, time: 0 }))).toEqual(
