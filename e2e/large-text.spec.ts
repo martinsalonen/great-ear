@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import * as find from "./find";
+import { chooseFree } from "./interval-panels";
 
 /**
  * After an answer, the page is no wider than a narrow phone with text at
@@ -18,9 +19,13 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       });
     });
     await page.goto(`/#/${exercise}`);
-    await find.settingsSummary(page).click();
-    await page.getByText("Free", { exact: true }).click();
-    await find.settingsSummary(page).click();
+    if (exercise === "intervals") {
+      await chooseFree(page);
+    } else {
+      await find.settingsSummary(page).click();
+      await page.getByText("Free", { exact: true }).click();
+      await find.settingsSummary(page).click();
+    }
     const answer = page
       .getByRole("group", { name: "Answers" })
       .getByRole("button")
@@ -49,11 +54,55 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
   });
 }
 
+// The live status carries the full sentence. The visible verdict, pitch
+// readout and piano must fit the space reserved before answering.
+test("intervals keeps room for long results at 360px with 20px text (#62)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.addInitScript(() => {
+    Math.random = () => 0.9;
+    localStorage.setItem(
+      "great-ear:intervals",
+      JSON.stringify({
+        version: 2,
+        settings: {
+          progressive: false,
+          key: { root: "Db", octave: 4 },
+          intervals: ["4P", "5P"],
+        },
+      }),
+    );
+  });
+  await page.goto("/intervals");
+  await page.evaluate(() => (document.documentElement.style.fontSize = "20px"));
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const answers = page.getByRole("group", { name: "Answers" });
+  const fourth = answers.getByRole("button", {
+    name: "Perfect 4th",
+    exact: true,
+  });
+  await expect(fourth).toBeEnabled();
+  const top = () =>
+    answers.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  const before = await top();
+  await fourth.click();
+  await expect(find.wrongResult(page)).toHaveText(
+    "Not quite: it was Perfect 5th (D♭4 ↑ A♭4). You chose Perfect 4th.",
+  );
+  const readout = page.locator(".interval-readout");
+  await expect(readout).toContainText("D♭4");
+  await expect(readout).toContainText("A♭4");
+  await expect(page.locator(".verdict")).toBeVisible();
+  expect(await top()).toBeCloseTo(before, 0);
+  const piano = (await find.keyboard(page).boundingBox())!;
+  expect(piano.y + piano.height).toBeLessThanOrEqual(
+    (await answers.boundingBox())!.y,
+  );
+});
+
 // Check the longest text directly, independent of the random question.
 for (const [exercise, feedback] of Object.entries({
-  intervals: [
-    "Not quite: it was Perfect 5th (D♭4 ↑ A♭4). You chose Perfect 4th.",
-  ],
   degrees: [
     "Not quite: it was ♭5 se (B𝄫 in E♭ major). You chose ♯4 fi. Path to do: se → fa → mi → re → do.",
   ],
@@ -77,7 +126,7 @@ for (const [exercise, feedback] of Object.entries({
     await expect(page.getByRole("button", { name: /^Replay/ })).toBeVisible();
     const slot = find.resultSlot(page);
     const before = (await slot.boundingBox())?.height;
-    await page.keyboard.press(exercise === "intervals" ? "5" : "1");
+    await page.keyboard.press("1");
     await expect(find.result(page)).toBeVisible();
     for (const text of feedback) {
       await find.result(page).evaluate((p, text) => {

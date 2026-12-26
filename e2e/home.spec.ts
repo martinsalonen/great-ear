@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import * as find from "./find";
+import { closePanel, openSettings } from "./interval-panels";
 
 test("lists the exercises and opens the interval quiz", async ({ page }) => {
   const errors: string[] = [];
@@ -140,6 +141,13 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(
           page.locator("details", { hasText: "How to play" }),
         ).toHaveCSS("background-color", tint);
+      } else if (new URL(page.url()).pathname === "/intervals") {
+        const panel = await openSettings(page);
+        const selected = panel.locator("label").filter({
+          has: page.getByRole("radio", { name: "Progressive", checked: true }),
+        });
+        await expect(selected).toHaveCSS("background-color", tint);
+        await closePanel(page);
       } else {
         await find.settingsSummary(page).click();
         const selected = page.locator("label").filter({

@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import {
+  applySettings,
+  chooseFree,
+  closePanel,
+  coursePanel,
+  openCourse,
+  openSettings,
+  settingsPanel,
+} from "./interval-panels";
 
 /**
  * What the course brings next, and the way back to it from free practice
@@ -206,6 +215,7 @@ for (const [exercise, where, settings, progress, lines] of places) {
   test(`${exercise} says what's next at ${where}`, async ({ page }) => {
     await openAt(page, exercise, settings, progress);
     await expect(find.stepLine(page)).toBeVisible();
+    if (exercise === "intervals") await openCourse(page);
     await expect(find.courseNext(page)).toHaveText(lines);
   });
 }
@@ -222,6 +232,32 @@ for (const [exercise, preference] of [
     const stored = (name: string) =>
       page.evaluate((key) => localStorage.getItem(key), `great-ear:${name}`);
     await page.goto(`/#/${exercise}`);
+    if (exercise === "intervals") {
+      const dialog = settingsPanel(page);
+      await expect(
+        page.getByRole("button", { name: "Settings", exact: true }),
+      ).toBeVisible();
+      await expect(dialog).toBeHidden();
+      await expect.poll(() => stored(exercise)).not.toBeNull();
+      // Neither legacy flag should reopen a modal on the next visit.
+      await page.evaluate(() => {
+        localStorage.setItem("great-ear:settings-open", "true");
+        localStorage.setItem("great-ear:settings-left-open", "true");
+      });
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "Settings", exact: true }),
+      ).toBeVisible();
+      await expect(dialog).toBeHidden();
+      await openSettings(page);
+      await dialog.getByRole("radio", { name: "Free", exact: true }).check();
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: /^Your course,/ }),
+      ).toBeVisible();
+      await expect(dialog).toBeHidden();
+      return;
+    }
     const settings = find.settingsPanel(page);
     await expect(settings).not.toHaveAttribute("open");
 
@@ -251,6 +287,38 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await page.goto(`/#/${exercise}`);
     const step = find.stepLine(page);
+    if (exercise === "intervals") {
+      const course = await openCourse(page);
+      await course.getByRole("button", { name: "Step up" }).click();
+      await course.getByRole("button", { name: "Practise step 1" }).click();
+      await expect(find.levelLine(page)).toContainText("Major descending");
+      const place = await step.innerText();
+      await chooseFree(page);
+      await expect(step).toHaveCount(0);
+      await expect(find.courseNext(page)).toHaveCount(0);
+      const resume = page.getByRole("button", { name: "Resume course" });
+      await expect(
+        page.getByRole("button", { name: "Settings", exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(
+        page.getByRole("button", { name: "Your stats", exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(resume).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(course).toBeVisible();
+      const saved = course.getByRole("button", { name: "Resume step 1" });
+      await saved.focus();
+      await page.keyboard.press("Enter");
+      await expect(step).toHaveText(place);
+      await expect(find.levelLine(page)).toContainText("Major descending");
+      await expect(resume).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /^Your course,/ }),
+      ).toBeFocused();
+      return;
+    }
     await page.getByRole("button", { name: "Step up" }).click();
     const place = await step.innerText();
     await find.settingsSummary(page).click();
@@ -275,12 +343,20 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
+    if (exercise === "intervals") await openCourse(page);
     await expect(find.courseNext(page)).toHaveCount(2);
     const overflow = () =>
       page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );
     expect(await overflow()).toBeLessThanOrEqual(0);
+    if (exercise === "intervals") {
+      const overflow = await coursePanel(page).evaluate(
+        (panel) => panel.scrollWidth - panel.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      await closePanel(page);
+    }
     await expect(page.getByRole("button", { name: /^Play/ })).toBeInViewport({
       ratio: 1,
     });
@@ -332,7 +408,9 @@ for (const [exercise, settings, progress, text] of news) {
     let before = 0;
     await expect(async () => {
       await openAt(page, exercise, settings, progress(11));
+      if (exercise === "intervals") await openCourse(page);
       await expect(find.courseNext(page)).toHaveCount(2);
+      if (exercise === "intervals") await closePanel(page);
       before = await answersTop(page);
       await page.getByRole("button", { name: /^Play/ }).click();
       await page
@@ -401,21 +479,22 @@ for (const [width, height, size] of [
     await setTextSize(page, size);
     await page.goto("/#/intervals");
     const level = find.levelLine(page);
-    const settings = find.settingsSummary(page);
     await expect(level).toHaveText("Level 1 of 3 · Major ascending");
     const before = await answersTop(page);
     await expectAnswersClear(page);
 
-    await settings.click();
-    await page
-      .getByRole("combobox", { name: "More scales" })
-      .selectOption({ label: "Chromatic" });
-    await settings.click();
+    const settings = await openSettings(page);
+    await settings
+      .getByRole("radio", { name: "Chromatic", exact: true })
+      .check();
+    await applySettings(page);
     await expect(level).toHaveText("Level 3 of 3 · Chromatic ascending");
     expect(await answersTop(page)).toBeCloseTo(before, 0);
     await expectAnswersClear(page);
 
-    await page.getByRole("button", { name: "Step up" }).click();
+    const course = await openCourse(page);
+    await course.getByRole("button", { name: "Step up" }).click();
+    await course.getByRole("button", { name: "Practise step 1" }).click();
     await expect(level).toHaveText("Level 3 of 3 · Chromatic descending");
     expect(await answersTop(page)).toBeCloseTo(before, 0);
     await expectAnswersClear(page);
@@ -516,6 +595,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
+    if (exercise === "intervals") await openCourse(page);
     const up = page.getByRole("button", { name: "Step up" });
     await expect(find.courseNext(page)).toHaveCount(2);
     const height = () =>

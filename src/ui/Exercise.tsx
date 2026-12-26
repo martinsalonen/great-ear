@@ -35,8 +35,10 @@ export function AnswerTile<T extends string | number>({
   result,
   shortcut,
   symbol,
+  showPlayIcon = true,
   disabled,
   sounding,
+  example,
   onPick,
   children,
 }: {
@@ -44,14 +46,18 @@ export function AnswerTile<T extends string | number>({
   result: { asked: T; chosen: T } | null;
   shortcut: string;
   symbol?: string;
+  showPlayIcon?: boolean;
   disabled: boolean;
   sounding?: boolean;
+  example?: boolean;
   onPick: (value: T) => void;
   children: ReactNode;
 }) {
   const picked = result?.chosen === value;
   const right = result?.asked === value;
+  const listen = showPlayIcon && (result !== null || example !== undefined);
   const className = [
+    listen ? "listen-choice" : null,
     "answer",
     right ? "right" : picked ? "picked" : null,
     result && sounding ? "sounding" : null,
@@ -64,11 +70,23 @@ export function AnswerTile<T extends string | number>({
       className={className}
       disabled={disabled}
       onClick={() => onPick(value)}
-      aria-pressed={picked}
+      aria-pressed={example ?? picked}
       aria-keyshortcuts={shortcut}
+      aria-description={
+        listen
+          ? right
+            ? picked
+              ? "Play again. Correct, your answer."
+              : "Play again. Correct answer."
+            : picked
+              ? "Play again. Your answer, incorrect."
+              : "Play again"
+          : undefined
+      }
       data-symbol={symbol}
     >
-      {result && <PlayIcon />}
+      {listen && <PlayIcon />}
+
       <span className="answer-label" data-key={shortcut}>
         {children}
       </span>
@@ -102,7 +120,8 @@ export function ActionBar({
   );
 }
 
-/** Keep Play mounted as it becomes Replay, so keyboard focus stays with it. */
+/** Keep the same button focused from Play to Replay, and to Next when it
+ * replaces Replay. Exercises that show both need distinct keys. */
 export function QuestionActions({
   children,
   heard,
@@ -118,7 +137,7 @@ export function QuestionActions({
   children?: ReactNode;
   heard: boolean;
   disabled?: boolean;
-  onPlay: MouseEventHandler<HTMLButtonElement>;
+  onPlay?: MouseEventHandler<HTMLButtonElement>;
   onCompare?: () => void;
   onNext?: () => void;
   playLabel?: string;
@@ -128,16 +147,19 @@ export function QuestionActions({
 }) {
   return (
     <div className="controls action-row">
-      <button
-        type="button"
-        className={heard ? "tonal" : "filled"}
-        disabled={disabled}
-        onClick={onPlay}
-        data-key="A"
-        aria-keyshortcuts="A"
-      >
-        {heard ? replayLabel : playLabel}
-      </button>
+      {onPlay && (
+        <button
+          key="play"
+          type="button"
+          className={heard ? "tonal" : "filled"}
+          disabled={disabled}
+          onClick={onPlay}
+          data-key="A"
+          aria-keyshortcuts="A"
+        >
+          {heard ? replayLabel : playLabel}
+        </button>
+      )}
       {children}
       {onCompare && (
         <button
@@ -152,6 +174,7 @@ export function QuestionActions({
       )}
       {onNext && (
         <button
+          key={onPlay ? "next" : "play"}
           type="button"
           className="filled next"
           onClick={onNext}

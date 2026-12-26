@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import {
+  chooseFree,
+  closePanel,
+  openCourse,
+  openSettings,
+  expectTotals,
+} from "./interval-panels";
 
 const bar = find.actionBar;
 const play = (page: Page) =>
@@ -11,7 +18,9 @@ const skipOpening = (page: Page) =>
   start(page).click({ position: { x: 32, y: 20 } });
 const next = (page: Page) => bar(page).getByRole("button", { name: "Next" });
 const split = (page: Page) =>
-  bar(page).getByRole("button", { name: "Split notes" });
+  bar(page).getByRole("button", { name: "Split", exact: true });
+const together = (page: Page) =>
+  bar(page).getByRole("button", { name: "Together", exact: true });
 const examples = (page: Page) =>
   page.getByRole("group", { name: "Examples" }).getByRole("button");
 const answers = (page: Page) =>
@@ -42,39 +51,56 @@ async function open(page: Page, scale = "major", progress = {}, extra = {}) {
   await expect(play(page)).toBeVisible();
 }
 
-test("the unscored opening previews both sounds, hides the answer and waits for Start", async ({
+test("the unscored opening plays one example at a time and waits for Start", async ({
   page,
 }) => {
   await open(page);
   const initial = await saved(page);
+  await expect(
+    page.getByText("Play an example first. Then start the quiz."),
+  ).toBeVisible();
+  await expect(find.nowPlaying(page)).not.toHaveAttribute(
+    "data-prompt",
+    "How far apart were the notes?",
+  );
   await play(page).click();
   await expect(examples(page)).toHaveText(["Perfect 5th", "Octave"]);
   await expect(answers(page)).toHaveCount(0);
   await expect(find.keyboard(page).locator("[role=button]")).toHaveCount(0);
   const marked = find.keyboard(page).locator("g:has(.mark)");
   await expect(marked).toHaveAttribute("data-midi", "54"); // F♯3, not C3.
-  await page.keyboard.press("5");
-  await expect(find.nowPlaying(page)).toHaveText("Octave · Together", {
-    timeout: 8000,
-  });
+  await expect(page.getByText("Example · Not scored")).toBeVisible();
+  await expect(examples(page).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toHaveText("Perfect 5th · Together");
   await expect(find.nowPlaying(page)).toHaveText(
-    "Tap an example to hear it again.",
+    "Tap a card to hear that interval.",
   );
+  await expect(find.litKeyNames(page)).toHaveText(["F♯", "C♯"]);
+  await page.keyboard.press("8");
+  await expect(examples(page).last()).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toHaveText("Octave · Together");
   await expect(find.litKeyNames(page)).toHaveText(["F♯", "F♯"]);
   await expect(marked).toHaveAttribute("data-midi", "54");
-  await page.keyboard.press("8");
   await examples(page).first().click();
   await expect(find.nowPlaying(page)).toHaveText("Perfect 5th · Together");
-  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  await expectTotals(page, "0 answered");
   expect(await saved(page)).toBe(initial);
   await page.keyboard.press("a");
   await expect(examples(page)).toHaveCount(0);
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(answers(page).first()).toBeEnabled();
   await answers(page).first().click();
+  await expect(together(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toHaveText(
+    "Playing: Perfect 5th, the one asked",
+  );
+  await expect(find.litKeyNames(page)).toHaveText(["C", "G"]);
   await expect(find.rightResult(page)).toContainText("Perfect 5th (C3 + G3)");
   await expect(marked).toHaveAttribute("data-midi", "48");
-  await expect(split(page)).toHaveCount(0);
+  await page.keyboard.press("8");
+  await expect(find.nowPlaying(page)).toContainText("Octave (C3 + C4)");
+  await expect(find.litKeyNames(page)).toHaveText(["C", "C"]);
+  await checkTriplet(page, () => split(page).click(), "Octave");
   await next(page).click();
   await expect(answers(page).first()).toBeEnabled();
   await expect(examples(page)).toHaveCount(0);
@@ -91,46 +117,127 @@ test("A can start the question immediately after tapping Play", async ({
   await expect(answers(page).first()).toBeEnabled();
 });
 
-test("Split notes follows the correct pitches and can be interrupted without scoring", async ({
+/** Capture each cue in the browser. The short upper note can fall
+ * entirely between two ordinary Playwright assertions. */
+async function checkTriplet(
+  page: Page,
+  press: () => Promise<void>,
+  label: "Perfect 5th" | "Octave" = "Perfect 5th",
+) {
+  const cues = await find.nowPlaying(page).evaluateHandle((caption) => {
+    const seen: { caption: string; keys: string[]; readout: string }[] = [];
+    const observer = new MutationObserver(() => {
+      const text = caption.textContent;
+      if (!text || text === seen.at(-1)?.caption) return;
+      seen.push({
+        caption: text,
+        keys: [...document.querySelectorAll(".keyboard .lit text")].map(
+          (el) => el.textContent,
+        ),
+        readout:
+          document.querySelector(".interval-readout .distance span")
+            ?.textContent ?? "",
+      });
+      if (text.endsWith("Together")) observer.disconnect();
+    });
+    observer.observe(caption, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return seen;
+  });
+  await press();
+  await expect(page.getByText("Both pitches sound together.")).toHaveCount(0);
+  await expect.poll(async () => (await cues.jsonValue()).length).toBe(3);
+  const top = label === "Octave" ? "C" : "G";
+  const readout = (label === "Octave" ? 12 : 7) + " semitones together";
+  expect(await cues.jsonValue()).toEqual([
+    { caption: label + " · Lower note", keys: ["C"], readout },
+    { caption: label + " · Upper note", keys: [top], readout },
+    { caption: label + " · Together", keys: ["C", top], readout },
+  ]);
+  await cues.dispose();
+}
+
+test("wrong harmonic answers in Free practice play the question and Next cancels it", async ({
+  page,
+}) => {
+  await open(page);
+  await chooseFree(page);
+  await play(page).click();
+  await checkTriplet(page, () => answers(page).last().click());
+  await expect(find.wrongResult(page)).toBeVisible();
+  await next(page).click();
+  await expect(answers(page).first()).toBeEnabled();
+  await expect(find.keyboard(page)).toHaveCount(0);
+  await expectTotals(page, "1 answered, 0 correct");
+});
+
+test("Split and Together replay the last card and switch card playback without scoring", async ({
   page,
 }) => {
   await open(page);
   await play(page).click();
   await skipOpening(page);
   await expect(split(page)).toHaveCount(0);
-  await answers(page).last().click();
+  await checkTriplet(page, () => answers(page).last().click());
   await expect(find.wrongResult(page)).toBeVisible();
   const after = await saved(page);
-  await split(page).click();
-  for (const [phase, keys] of [
-    ["Lower note", ["C"]],
-    ["Upper note", ["G"]],
-    ["Together", ["C", "G"]],
-  ] as const) {
-    await expect(find.nowPlaying(page)).toHaveText("Perfect 5th · " + phase);
-    await expect(find.litKeyNames(page)).toHaveText([...keys]);
-  }
-  await expect(find.nowPlaying(page)).toHaveText("");
-  await page.keyboard.press("s");
-  await expect(find.nowPlaying(page)).toContainText("Lower note");
+  await expect(split(page)).toHaveAttribute("aria-pressed", "true");
+  await checkTriplet(page, () => answers(page).last().click(), "Octave");
+  await together(page).click();
+  await expect(together(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toContainText("Octave (C3 + C4)");
+  await expect(find.litKeyNames(page)).toHaveText(["C", "C"]);
+  await answers(page).first().click();
+  await expect(find.nowPlaying(page)).toContainText(
+    "Perfect 5th, the one asked",
+  );
+  await expect(find.litKeyNames(page)).toHaveText(["C", "G"]);
+  await checkTriplet(page, () => page.keyboard.press("s"));
   await page.keyboard.press("c");
   await expect(find.nowPlaying(page)).toContainText("your choice");
-  await bar(page).getByRole("button", { name: "Replay" }).click();
-  await expect(find.nowPlaying(page)).toContainText("the one asked");
+  await expect(bar(page).getByRole("button", { name: "Replay" })).toHaveCount(
+    0,
+  );
+  await checkTriplet(page, () => answers(page).first().click());
+  await expect(split(page)).toHaveAttribute("aria-pressed", "true");
   expect(await saved(page)).toBe(after);
-  await split(page).click();
   await next(page).click();
   await expect(answers(page).first()).toBeEnabled();
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(split(page)).toHaveCount(0);
-  await expect(page.getByTestId("totals")).toContainText(
-    "1 answered, 0 correct",
-  );
+  await expectTotals(page, "1 answered, 0 correct");
+  await answers(page).first().click();
+  await expect(find.rightResult(page)).toBeVisible();
+  await expect(together(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toContainText("the one asked");
 });
 
 const almostDone = (step: number, drill = 3) => ({
   harmonic: { step, drill, points: 11, newest: 5 },
 });
+test("holding Enter on Next cannot skip the new harmonic example", async ({
+  page,
+}) => {
+  await open(page, "major", { major: almostDone(1) });
+  await play(page).click();
+  await answers(page).first().click();
+  await expect(find.rightResult(page)).toBeVisible();
+  await next(page).focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(next(page)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(start(page)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(examples(page)).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await expect(answers(page).first()).toBeEnabled();
+});
+
 for (const [scale, progress, correct, expected] of [
   [
     "major",
@@ -156,16 +263,16 @@ for (const [scale, progress, correct, expected] of [
     await expect(examples(page)).toHaveCount(0);
     await next(page).click();
     await expect(examples(page)).toHaveText([...expected]);
-    await expect(find.nowPlaying(page)).toHaveText(expected[0] + " · Together");
     await expect(find.nowPlaying(page)).toHaveText(
       expected[1] + " · Lower note",
     );
+    await expect(examples(page).last()).toHaveAttribute("aria-pressed", "true");
+    await examples(page).first().click();
+    await expect(find.nowPlaying(page)).toHaveText(expected[0] + " · Together");
     await start(page).click();
     await expect(answers(page).first()).toBeEnabled();
     await expect(find.keyboard(page)).toHaveCount(0);
-    await expect(page.getByTestId("totals")).toContainText(
-      "1 answered, 1 correct",
-    );
+    await expectTotals(page, "1 answered, 1 correct");
   });
 }
 
@@ -186,7 +293,12 @@ for (const [drill, points, newest] of [
     await next(page).click();
     await expect(examples(page)).toHaveCount(0);
     await expect(answers(page).first()).toBeEnabled();
-    await expect(find.settingsSummary(page)).toContainText("Minor");
+    await expect(find.stepLine(page)).toContainText("Step 6");
+    const settings = await openSettings(page);
+    await expect(
+      settings.getByRole("radio", { name: "Minor", exact: true }),
+    ).toBeChecked();
+    await closePanel(page);
     if (drill === 2)
       await expect(find.stepLine(page)).toContainText("high octave");
     expect(JSON.parse((await saved(page))!).progress.minor).toEqual(minor);
@@ -237,12 +349,15 @@ test("an on-demand preview ends on manual navigation, even if the question stays
 }) => {
   await open(page, "major", { major: almostDone(3, 0) });
   const preview = bar(page).getByRole("button", {
-    name: "Preview",
+    name: "Hear an example",
     exact: true,
   });
   await preview.click();
   await expect(examples(page)).toHaveText(["Major 3rd", "Perfect 4th"]);
-  await page.getByRole("button", { name: "Step up" }).click({ timeout: 10000 });
+  const course = await openCourse(page);
+  await course.getByRole("button", { name: "Step up" }).click();
+  await course.getByRole("button", { name: "Start new round" }).click();
+  await expect(course).toBeHidden();
   await expect(examples(page)).toHaveCount(0);
   await expect(find.stepLine(page)).toContainText("low octave");
   await play(page).click();
@@ -250,17 +365,13 @@ test("an on-demand preview ends on manual navigation, even if the question stays
   await expect(preview).toHaveCount(0);
   await page.reload();
   await preview.click();
-  await find.settingsSummary(page).click();
-  await page
-    .getByRole("radio", { name: "Free", exact: true })
-    .check({ timeout: 10000 });
+  await chooseFree(page);
   await expect(examples(page)).toHaveCount(0);
-  await find.settingsSummary(page).click();
   await expect(preview).toHaveCount(0);
   await play(page).click();
   await answers(page).last().click();
   await expect(find.wrongResult(page)).toBeVisible();
-  await expect(split(page)).toHaveCount(0);
+  await expect(split(page)).toHaveAttribute("aria-pressed", "true");
 });
 
 test("failed piano loading leaves the preview available to retry", async ({
@@ -272,7 +383,7 @@ test("failed piano loading leaves the preview available to retry", async ({
   await expect(page.getByRole("alert")).toContainText("Couldn't load");
   await expect(answers(page)).toHaveCount(0);
   await page.unroute("**/*.mp3");
-  await bar(page).getByRole("button", { name: "Replay preview" }).click();
+  await examples(page).first().click();
   await expect(find.nowPlaying(page)).toContainText("Together");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await start(page).click();
@@ -294,7 +405,7 @@ test("retrying a failed Start plays the question after skipping the opening", as
   await play(page).click();
   await expect(answers(page).first()).toBeEnabled();
   await expect(examples(page)).toHaveCount(0);
-  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  await expectTotals(page, "0 answered");
 });
 
 test("Start questions works while samples are loading and cancels all preview notes", async ({
@@ -318,5 +429,5 @@ test("Start questions works while samples are loading and cancels all preview no
   await expect(answers(page).first()).toBeEnabled();
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(examples(page)).toHaveCount(0);
-  await expect(page.getByTestId("totals")).toContainText("0 answered");
+  await expectTotals(page, "0 answered");
 });

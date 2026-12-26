@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import { closePanel, openSettings, settingsPanel } from "./interval-panels";
 
 /**
- * After an answer the keyboard joins the button bar, so it's in view next
- * to Replay and Compare (#29). The bar is taller then, so these check that
+ * After an answer the keyboard sits above the listening tools (#29).
+ * For Intervals it's in the display above the choices. The bar is taller then, so these check that
  * the result and every answer can still be read and reached, on small
  * phones and with larger text. Chromatic practice has the most answers, and
  * a wrong answer the most buttons and the longest result; in Chords,
@@ -121,7 +122,7 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
       // The result and every answer can be scrolled clear of the bar.
       const bar = find.actionBar(page);
       const targets = [
-        find.result(page),
+        exercise === "intervals" ? page.locator(".verdict") : find.result(page),
         ...(await page
           .getByRole("group", { name: "Answers" })
           .getByRole("button")
@@ -371,6 +372,7 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
       page,
     }) => {
       await page.setViewportSize({ width: 760, height: 360 });
+      // Old Intervals saves may still have the inline settings preference.
       await page.addInitScript(
         ([key, open]) => localStorage.setItem(key, open),
         [
@@ -381,6 +383,17 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
         ] as const,
       );
       await answerWrongly(page, exercise, 20);
+      if (exercise === "intervals") {
+        // The modal covers the controls while open. Dismissing it restores
+        // the same answered question, ready for keyboard navigation.
+        if (settings === "open") {
+          const panel = await openSettings(page);
+          await expect(panel).toBeInViewport({ ratio: 1 });
+          await closePanel(page);
+        }
+        await expect(settingsPanel(page)).toBeHidden();
+        await expect(find.wrongResult(page)).toBeVisible();
+      }
       const bar = find.actionBar(page);
       // Not at the bottom of the screen, where it would cover almost all of
       // it.

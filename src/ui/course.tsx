@@ -60,18 +60,17 @@ export function CourseNext({
   level,
 }: {
   round: string | null;
-  step: { number: number; adds: string } | null;
+  /** A review step exists but adds no new material. */
+  step: { number: number; adds: string | null } | null;
   /** `number` is null where the course's levels have none. */
   level: { number: number | null; name: string } | null;
 }) {
   const ahead: string[] = [];
   if (round !== null) ahead.push(`Next round: ${round}`);
   if (step) {
-    ahead.push(
-      round === null
-        ? `Next: step ${step.number} adds ${step.adds}`
-        : `Step ${step.number} adds ${step.adds}`,
-    );
+    const label = round === null ? "Next: step" : "Step";
+    const detail = step.adds === null ? "is a review" : "adds " + step.adds;
+    ahead.push(`${label} ${step.number} ${detail}`);
   } else if (level) {
     if (level.number === null) {
       ahead.push(round === null ? `Next: ${level.name}` : `Then ${level.name}`);

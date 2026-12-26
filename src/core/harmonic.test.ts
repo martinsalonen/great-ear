@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   firstHarmonicLesson,
   previewFor,
-  previewNotes,
+  firstExample,
   splitNotes,
 } from "./harmonic";
 import { intervalQuestion, TONICS, type Scale } from "./intervals";
@@ -94,58 +94,73 @@ describe("harmonic previews", () => {
     }
   });
 
-  it("breaks down both opening sounds and finishes each with the pair", () => {
-    const state = guided();
-    const before = toSaved(state);
-    const lesson = previewFor(state)!;
-    const { events, steps, end } = previewNotes(lesson);
-    expect(steps.map((s) => s.caption)).toEqual([
-      "Together",
-      "Lower note",
-      "Upper note",
-      "Together",
-      "Together",
-      "Lower note",
-      "Upper note",
-      "Together",
-    ]);
-    expect(steps.map((s) => s.question.interval)).toEqual([
-      "5P",
-      "5P",
-      "5P",
-      "5P",
-      "8P",
-      "8P",
-      "8P",
-      "8P",
-    ]);
-    expect(end).toBeGreaterThan(6);
-    expect(end).toBeLessThan(6.5);
-    for (const step of steps) {
-      expect(
-        events.filter((e) => e.time === step.time).map((e) => e.midi),
-      ).toEqual(step.notes.map((n) => n.midi));
+  it("stays on one example and opens later lessons on their focus", () => {
+    const quiz = guided();
+    const before = toSaved(quiz);
+    const lesson = previewFor(quiz)!;
+    expect(firstExample(lesson)).toBe(lesson.examples[0]);
+    for (const card of lesson.examples) {
+      const { steps, events, end } = splitNotes(card, "example");
+      expect(steps.map((step) => step.caption)).toEqual([
+        "Lower note",
+        "Upper note",
+        "Together",
+      ]);
+      expect(steps.every((step) => step.question === card)).toBe(true);
+      expect(steps.map((step) => step.notes.length)).toEqual([1, 1, 2]);
+      expect(end).toBeCloseTo(2.3);
+      for (const step of steps) {
+        expect(events.filter((event) => event.time === step.time)).toEqual(
+          step.notes,
+        );
+      }
     }
-    expect(
-      previewNotes(lesson, lesson.examples[0]).steps.map(
-        (s) => s.question.interval,
-      ),
-    ).toEqual(["5P", "5P", "5P", "5P"]);
-    expect(toSaved(state)).toEqual(before);
+    const later = previewFor(guided("major", 3))!;
+    expect(firstExample(later).interval).toBe("4P");
+    expect(later.examples[0].interval).toBe("3M");
+    expect(toSaved(quiz)).toEqual(before);
   });
 
-  it("plays the familiar sound once, then breaks down the new one", () => {
-    const { steps, end } = previewNotes(previewFor(guided("major", 3))!);
-    expect(steps.map((s) => s.question.interval)).toEqual([
-      "3M",
-      "4P",
-      "4P",
-      "4P",
-      "4P",
+  it.each(["feedback", "example", "slow"] as const)(
+    "spaces the three attacks evenly and syncs the keys at %s speed",
+    (pace) => {
+      const { events, steps } = splitNotes(
+        intervalQuestion("Db3", "3m", "harmonic"),
+        pace,
+      );
+      const spacing = events[1]!.time;
+      expect(spacing).toBeGreaterThan(0);
+      expect(events.map((note) => note.time)).toEqual([
+        0,
+        spacing,
+        2 * spacing,
+        2 * spacing,
+      ]);
+      expect(steps.map((step) => step.time)).toEqual([0, spacing, 2 * spacing]);
+      expect(events[0]!.duration).toEqual(events[1]!.duration);
+      expect(events[0]!.duration).toBeLessThan(spacing);
+    },
+  );
+
+  it("plays a triplet ending on the unchanged harmonic question", () => {
+    const q = intervalQuestion("F#3", "5P", "harmonic");
+    const { events, steps, end } = splitNotes(q, "feedback");
+    expect(events.map((e) => e.note)).toEqual(["F#3", "C#4", "F#3", "C#4"]);
+    expect(steps.map((step) => step.caption)).toEqual([
+      "Lower note",
+      "Upper note",
+      "Together",
     ]);
-    expect(steps.map((s) => s.notes.length)).toEqual([2, 2, 1, 1, 2]);
-    expect(end).toBeGreaterThan(5);
-    expect(end).toBeLessThan(5.5);
+    expect(steps[0]!.time).toBe(0);
+    expect(steps[1]!.time).toBeCloseTo(0.46, 3);
+    expect(steps[2]!.time).toBeCloseTo(0.92, 3);
+    expect(events[0]!.duration).toBeLessThan(events[1]!.time);
+    expect(events[1]!.time + events[1]!.duration).toBeLessThan(events[2]!.time);
+    expect(events.slice(2).map((event) => ({ ...event, time: 0 }))).toEqual(
+      harmonicEvents(q),
+    );
+    expect(steps.flatMap((step) => step.notes)).toEqual(events);
+    expect(end).toBeCloseTo(steps[2]!.time + 1.2);
   });
 
   it("splits the original pitches low to high and finishes with the exact question", () => {
@@ -157,10 +172,10 @@ describe("harmonic previews", () => {
       "Upper note",
       "Together",
     ]);
-    expect(steps.map((s) => s.time)).toEqual([0, 0.93, 2.13]);
+    expect(steps.map((s) => s.time)).toEqual([0, 0.93, 1.86]);
     expect(events.slice(2).map((e) => ({ ...e, time: 0 }))).toEqual(
       harmonicEvents(q),
     );
-    expect(end).toBeCloseTo(3.63);
+    expect(end).toBeCloseTo(3.06);
   });
 });

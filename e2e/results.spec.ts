@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import * as find from "./find";
+import { chooseFree } from "./interval-panels";
 
 for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
   test(`${exercise} keeps the same result status through answers and Next (#3, #63)`, async ({
@@ -14,9 +15,13 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
         document.documentElement.style.fontSize = "20px";
       });
     }
-    await find.settingsSummary(page).click();
-    await page.getByText("Free", { exact: true }).click();
-    await find.settingsSummary(page).click();
+    if (exercise === "intervals") {
+      await chooseFree(page);
+    } else {
+      await find.settingsSummary(page).click();
+      await page.getByText("Free", { exact: true }).click();
+      await find.settingsSummary(page).click();
+    }
     const slot = find.resultSlot(page);
     const status = slot.locator("p[role=status]");
     await expect(status).toBeEmpty();

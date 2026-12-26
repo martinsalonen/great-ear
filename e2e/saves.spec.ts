@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
 import * as find from "./find";
+import {
+  chooseFree,
+  expectTotals,
+  openStats,
+  settingsPanel,
+} from "./interval-panels";
 
 /**
  * After a rollback, or with an older offline copy, the app can find a save
@@ -30,34 +36,46 @@ for (const { route, newer } of exercises) {
       save,
     ] as const);
     await page.goto(`/#/${route}`);
-    await expect(totals).toHaveText(none);
+    if (route === "intervals") await expectTotals(page, none);
+    else await expect(totals).toHaveText(none);
 
     // Free practice starts with a question, not with new sounds to learn.
-    if ((await find.settingsPanel(page).getAttribute("open")) === null) {
-      await find.settingsSummary(page).click();
+    if (route === "intervals") {
+      await chooseFree(page);
+    } else {
+      if ((await find.settingsPanel(page).getAttribute("open")) === null) {
+        await find.settingsSummary(page).click();
+      }
+      await page.getByText("Free", { exact: true }).click();
     }
-    await page.getByText("Free", { exact: true }).click();
     await page.getByRole("button", { name: /^Play( question)?$/ }).click();
     const answer = page
       .getByRole("group", { name: "Answers" })
       .getByRole("button")
       .first();
     await expect(answer).toBeEnabled();
-    await expect(async () => {
-      // A progression takes an answer for each of its chords.
-      if (await answer.isEnabled()) await answer.click();
-      await expect(totals).not.toHaveText(none, { timeout: 200 });
-    }).toPass();
+    if (route === "intervals") {
+      await answer.click();
+      await expectTotals(page, /^1 answered,/);
+    } else {
+      await expect(async () => {
+        // A progression takes an answer for each of its chords.
+        if (await answer.isEnabled()) await answer.click();
+        await expect(totals).not.toHaveText(none, { timeout: 200 });
+      }).toPass();
+    }
     expect(await stored()).toBe(save);
 
     // The next visit finds it too.
     await page.reload();
-    await expect(totals).toHaveText(none);
+    if (route === "intervals") await expectTotals(page, none);
+    else await expect(totals).toHaveText(none);
     expect(await stored()).toBe(save);
 
     // Without such a save, it's saved as usual.
     await page.evaluate((name) => localStorage.removeItem(name), key);
     await page.reload();
+    if (route === "intervals") await openStats(page);
     await expect(totals).toBeVisible();
     await expect.poll(stored).toContain(`"version":${newer - 1}`);
   });
@@ -86,5 +104,8 @@ test("what was saved under the app's old name is kept", async ({ page }) => {
   expect(await stored("ear-trainer:settings-open")).toBeNull();
   // The old name's "open" is kept but not followed: the app used to store it
   // without the learner opening the settings.
-  await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
+  await expect(settingsPanel(page)).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Settings", exact: true }),
+  ).toBeVisible();
 });

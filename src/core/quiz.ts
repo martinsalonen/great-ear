@@ -22,10 +22,11 @@ import {
 } from "./intervals";
 import {
   atPlace,
+  courseEntry,
+  courseRound,
   drillOf,
   finalPlace,
   finalStep,
-  masteredGroups,
   NEWEST_SHARE,
   nextLevel,
   placeOf,
@@ -33,8 +34,6 @@ import {
   progressFor,
   recordAnswer,
   rotationAt,
-  startOf,
-  startStep,
   stepIntervals,
   stepNewest,
   withProgress,
@@ -364,7 +363,7 @@ export function answerQuestion(
     state.scale,
     { interval: asked, correct },
     track,
-    state.progress[state.scale],
+    state.progress,
   );
   const completed =
     progress.step > was.step && progress.step >= finalStep(state.scale);
@@ -398,19 +397,11 @@ function moveOn(
 ): QuizState {
   const { scale, track } = level;
   const existing = progressFor(state.progress, scale, track);
-  // The step's new interval, if it has one, may not be its last: Minor
-  // starts at P5, P8, m3, P4, M2, new for its minor 3rd.
-  const { step: start, ...focus } = startOf(
-    scale,
-    masteredGroups(state.progress, track),
-  );
+  const entry = courseEntry(state.progress, scale, track);
   const progress =
-    existing.step >= start
+    existing.step >= entry.step
       ? state.progress
-      : withProgress(state.progress, scale, track, {
-          ...startStep(scale, start, track, state.progress[scale]),
-          ...focus,
-        });
+      : withProgress(state.progress, scale, track, entry);
   return followLadder(
     {
       ...state,
@@ -486,15 +477,7 @@ export function changeStep(
   step: number,
   random: () => number = Math.random,
 ): QuizState {
-  if (!state.progressive) return state;
-  const first = startStep(
-    state.scale,
-    step,
-    state.sound,
-    state.progress[state.scale],
-    0,
-  );
-  return goToPlace(state, first, random);
+  return changeRound(state, step, 0, random);
 }
 
 /**
@@ -537,11 +520,24 @@ export function stepBy(
     return withNewQuestion(back, state.question.interval, random);
   }
   const { step, drill } = atPlace(state.scale, place, track);
-  const next: StepProgress = {
-    ...startStep(state.scale, step, track, state.progress[state.scale], drill),
-    // A focus lasts through its step's drills.
-    ...(step === at.step && at.focus !== undefined && { focus: at.focus }),
-  };
+  return changeRound(state, step, drill, random);
+}
+
+/** Jump directly to a round with the same rules as moving one round. */
+export function changeRound(
+  state: QuizState,
+  step: number,
+  drill: number,
+  random: () => number = Math.random,
+): QuizState {
+  if (!state.progressive) return state;
+  const next = courseRound(
+    state.progress,
+    state.scale,
+    state.sound,
+    step,
+    drill,
+  );
   return goToPlace(state, next, random);
 }
 

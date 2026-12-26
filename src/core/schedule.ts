@@ -32,7 +32,7 @@ export const SECOND_NOTE_DURATION = 0.9;
 export const NOTE_SPACING = 0.93;
 
 /** How long the two notes of a harmonic interval sound together. */
-export const HARMONIC_DURATION = 1.5;
+export const HARMONIC_DURATION = 1.2;
 
 /** How hard each of two notes played together is struck. */
 export const HARMONIC_VELOCITY = 0.7;

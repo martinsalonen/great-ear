@@ -11,6 +11,7 @@ import {
   changeScale,
   changeSound,
   changeStep,
+  changeRound,
   currentProgress,
   nextQuestion,
   resetTally,
@@ -425,6 +426,62 @@ describe("the course", () => {
     }
   });
 
+  it.each(["melodic", "harmonic"] as const)(
+    "direct %s round selection teaches the same interval as entering Minor from Major",
+    (sound) => {
+      const initial = changeSound(progressive(), sound, fixed(0));
+      const completed = changeStep(initial, 7, fixed(0));
+      const minor = changeScale(completed, "minor", fixed(0));
+      const direct = changeRound(minor, 4, 1, fixed(0));
+      const sequential = stepBy(stepBy(completed, 1, fixed(0)), 1, fixed(0));
+      expect(currentProgress(direct)).toEqual(currentProgress(sequential));
+      expect(currentProgress(direct)).toMatchObject({
+        step: 4,
+        drill: 1,
+        focus: "3m",
+      });
+      expect(currentProgress(changeRound(minor, 3, 0))).not.toHaveProperty(
+        "focus",
+      );
+      for (const step of [5, 7]) {
+        const later = changeRound(minor, step, 0, fixed(0));
+        expect(currentProgress(changeRound(later, 4, 1, fixed(0)))).toEqual(
+          currentProgress(direct),
+        );
+      }
+      const fresh = changeScale(initial, "minor", fixed(0));
+      expect(currentProgress(changeRound(fresh, 4, 1))).not.toHaveProperty(
+        "focus",
+      );
+      const saved = withPoints(direct, 7, 3);
+      expect(changeRound(saved, 4, 1)).toBe(saved);
+      expect(currentProgress(changeRound(saved, 4, 2))).toMatchObject({
+        focus: "3m",
+        points: 0,
+        newest: 0,
+      });
+    },
+  );
+
+  it.each(["melodic", "harmonic"] as const)(
+    "earning %s Minor step 4 from below keeps the same target as Step up",
+    (sound) => {
+      const completed = changeStep(
+        changeSound(progressive(), sound),
+        7,
+        fixed(0),
+      );
+      const minor = changeScale(completed, "minor", fixed(0));
+      const last = sound === "melodic" ? 5 : 3;
+      const before = withPoints(changeRound(minor, 3, last, fixed(0)), 11, 5);
+      const earned = answerQuestion(before, before.question.interval);
+      expect(earned.introduced).toBe("3m");
+      expect(currentProgress(earned)).toEqual(
+        currentProgress(stepBy(before, 1, fixed(0))),
+      );
+    },
+  );
+
   it("asks the new interval more often there", () => {
     const next = nextQuestion(
       answerQuestion(oneFromComplete(), oneFromComplete().question.interval),
@@ -637,4 +694,17 @@ describe("directions within a step (#5)", () => {
     expect(changed.courseNext).toBeNull();
     expect(nextQuestion(changed, fixed(0.5)).mode).toBe("descending");
   });
+});
+
+it("jumps to a course round without discarding points for the current one", () => {
+  const initial = withPoints(progressive(), 5, 1);
+  expect(changeRound(initial, 1, 0)).toBe(initial);
+  const moved = changeRound(initial, 2, 3, fixed(0));
+  expect(currentProgress(moved)).toEqual(
+    currentProgress(atDrill(initial, 2, 3)),
+  );
+  expect(moved.mode).toBe("both");
+  expect(moved.key.octave).toBe(2);
+  const free = setProgressive(initial, false);
+  expect(changeRound(free, 2, 1)).toBe(free);
 });
