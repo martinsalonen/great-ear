@@ -1264,7 +1264,8 @@ main.page-intervals .step-caption h2 {
   right: auto;
   transform: translateY(-50%);
 }
-.page-intervals .practice-choices .interval-names .answer.listen-choice {
+/* Reserve the same space before grading so longer names never rewrap. */
+.page-intervals .practice-choices .answers.interval-names .answer {
   padding-inline: 19px;
 }
 .page-intervals .interval-names .listen-choice .play-icon {
@@ -1290,7 +1291,7 @@ main.page-intervals .step-caption h2 {
     height: 14px;
     font-size: 10px;
   }
-  .page-intervals .practice-choices .answers.interval-names .listen-choice {
+  .page-intervals .practice-choices .answers.interval-names .answer {
     padding-inline: 15px;
   }
   .page-intervals .interval-names .listen-choice .play-icon {
