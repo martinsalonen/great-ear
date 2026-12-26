@@ -6,7 +6,12 @@ import {
 } from "./intervals";
 import { drillOf, stepIntervals, stepNewest } from "./progress";
 import { currentProgress, type QuizState } from "./quiz";
-import { harmonicEvents, melodicEvents } from "./schedule";
+import {
+  harmonicEvents,
+  melodicEvents,
+  NOTE_SPACING,
+  NOTE_DURATION,
+} from "./schedule";
 
 /** The opening pair is new on both sides. Later only the second is new. */
 export interface HarmonicPreview {
@@ -78,15 +83,16 @@ export function splitNotes(
   question: IntervalQuestion,
   pace: "slow" | "example" | "feedback" = "slow",
 ) {
-  const scale = pace === "feedback" ? 0.35 : pace === "example" ? 0.55 : 1;
-  const singles = melodicEvents({ ...question, direction: "ascending" });
-  const upper = singles[1]!;
-  const together = (upper.time + upper.duration + 0.3) * scale;
-  const lead = singles.map((note) => ({
-    ...note,
-    time: note.time * scale,
-    duration: note.duration * scale,
-  }));
+  // Three equal subdivisions. Only the last one rings out.
+  const spacing = { feedback: 1 / 3, example: 0.55, slow: NOTE_SPACING }[pace];
+  const together = 2 * spacing;
+  const lead = melodicEvents({ ...question, direction: "ascending" }).map(
+    (note, i) => ({
+      ...note,
+      time: i * spacing,
+      duration: spacing * (NOTE_DURATION / NOTE_SPACING),
+    }),
+  );
   const pair = harmonicEvents(question).map((note) => ({
     ...note,
     time: together,

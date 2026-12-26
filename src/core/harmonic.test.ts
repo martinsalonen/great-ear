@@ -122,7 +122,28 @@ describe("harmonic previews", () => {
     expect(toSaved(quiz)).toEqual(before);
   });
 
-  it("plays quick individual notes before the unchanged harmonic question", () => {
+  it.each(["feedback", "example", "slow"] as const)(
+    "spaces the three attacks evenly and syncs the keys at %s speed",
+    (pace) => {
+      const { events, steps } = splitNotes(
+        intervalQuestion("Db3", "3m", "harmonic"),
+        pace,
+      );
+      const spacing = events[1]!.time;
+      expect(spacing).toBeGreaterThan(0);
+      expect(events.map((note) => note.time)).toEqual([
+        0,
+        spacing,
+        2 * spacing,
+        2 * spacing,
+      ]);
+      expect(steps.map((step) => step.time)).toEqual([0, spacing, 2 * spacing]);
+      expect(events[0]!.duration).toEqual(events[1]!.duration);
+      expect(events[0]!.duration).toBeLessThan(spacing);
+    },
+  );
+
+  it("plays a triplet ending on the unchanged harmonic question", () => {
     const q = intervalQuestion("F#3", "5P", "harmonic");
     const { events, steps, end } = splitNotes(q, "feedback");
     expect(events.map((e) => e.note)).toEqual(["F#3", "C#4", "F#3", "C#4"]);
@@ -132,8 +153,8 @@ describe("harmonic previews", () => {
       "Together",
     ]);
     expect(steps[0]!.time).toBe(0);
-    expect(steps[1]!.time).toBeCloseTo(0.326, 2);
-    expect(steps[2]!.time).toBeCloseTo(0.746, 2);
+    expect(steps[1]!.time).toBeCloseTo(1 / 3);
+    expect(steps[2]!.time).toBeCloseTo(2 / 3);
     expect(events[0]!.duration).toBeLessThan(events[1]!.time);
     expect(events[1]!.time + events[1]!.duration).toBeLessThan(events[2]!.time);
     expect(events.slice(2).map((event) => ({ ...event, time: 0 }))).toEqual(
@@ -152,10 +173,10 @@ describe("harmonic previews", () => {
       "Upper note",
       "Together",
     ]);
-    expect(steps.map((s) => s.time)).toEqual([0, 0.93, 2.13]);
+    expect(steps.map((s) => s.time)).toEqual([0, 0.93, 1.86]);
     expect(events.slice(2).map((e) => ({ ...e, time: 0 }))).toEqual(
       harmonicEvents(q),
     );
-    expect(end).toBeCloseTo(3.63);
+    expect(end).toBeCloseTo(3.36);
   });
 });
