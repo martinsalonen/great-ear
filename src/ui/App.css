@@ -1839,13 +1839,12 @@ footer p {
  * the result share one place, with the controls in a bar at the bottom.
  */
 
-/* Intervals uses the app's teal. The other exercises take their accents
+/* Intervals and Scale degrees use the app's teal. The other exercises take their accents
    from their start-page cards. Answer feedback keeps its own colours. */
 .chord-page,
 .progression-page,
 .melody-page,
-.memory-page,
-.degree-page {
+.memory-page {
   --primary: var(--exercise-ink);
   --primary-container: var(--exercise-bg);
   --on-primary: var(--surface);

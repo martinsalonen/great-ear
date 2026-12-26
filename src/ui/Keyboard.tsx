@@ -1,18 +1,11 @@
 /**
- * A piano keyboard that shows what's sounding (#153): the lit key carries
- * the note's degree name, so it doesn't rely on colour alone. The
- * scale-degree, interval and chord (#23) exercises show it only after an
- * answer or during unscored practice, so it can never give the
- * answer away, and then in the button bar, next to Replay and Compare, so
- * it's in view while they play (#29).
- *
- * In melodic examples and after an answer in Intervals and Scale degrees its keys can be played
- * (#31): each is a button named with its note, such as "E♭4". As a
- * picture only, during an introduction or in Chords, screen readers skip
- * it, and the page says the same in words.
+ * A playable keyboard with a separate layer of pitch labels. Scale degrees
+ * shows the same choices throughout a question and reveals the target only
+ * after grading. Intervals and Chords can also use the keyboard as a picture.
  */
 
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
+import { DegreePaper, DegreeWash } from "./DegreePaper";
 import { WHITE_KEYS, keysFrom, isWhite } from "./keyboardLayout";
 
 /**
@@ -209,6 +202,21 @@ export function Keyboard({
     if (!isWhite(midi) && !label(midi) && !info.sounding) return "ebony";
   }
 
+  const paperKeys = inPitchOrder.filter((midi) => guides?.get(midi)?.degree);
+  function wash(midi: number, x: number, black: boolean) {
+    const info = guides?.get(midi);
+    if (!info?.degree) return null;
+    return (
+      <DegreeWash
+        x={x}
+        width={black ? blackWidth : KEY_WIDTH}
+        height={black ? blackHeight : height}
+        black={black}
+        twoLines={Boolean(info.name && info.number)}
+      />
+    );
+  }
+
   const className = (color: string, midi: number) =>
     [
       color,
@@ -251,22 +259,6 @@ export function Keyboard({
             <stop offset="45%" stopColor="#294442" />
             <stop offset="100%" stopColor="#102929" />
           </linearGradient>
-          {guides &&
-            inPitchOrder.map((midi) => {
-              const d = guides.get(midi)?.degree;
-              return d && isWhite(midi) ? (
-                <linearGradient
-                  key={midi}
-                  data-degree={d}
-                  id={"tint-" + midi}
-                  x2="0%"
-                  y2="100%"
-                >
-                  <stop stopColor="#fffefa" offset="24%" />
-                  <stop stopColor="var(--paper)" offset="100%" />
-                </linearGradient>
-              ) : null;
-            })}
         </defs>
       )}
       {whites.map((midi, index) => {
@@ -276,16 +268,12 @@ export function Keyboard({
           <g
             key={midi - low}
             className={className("white", midi)}
-            style={
-              guides?.get(midi)?.degree
-                ? ({ "--key-tint": "url(#tint-" + midi + ")" } as CSSProperties)
-                : undefined
-            }
             data-midi={midi}
             data-degree={guides?.get(midi)?.degree}
             {...asButton(midi)}
           >
             <rect x={x} y={0} width={KEY_WIDTH} height={height} rx={2} />
+            {wash(midi, x, false)}
             {/* Both below the black keys, clear of them. */}
             {marked.includes(midi) && (
               <circle
@@ -329,6 +317,7 @@ export function Keyboard({
               height={blackHeight}
               rx={1.5}
             />
+            {wash(midi, x, true)}
             {marked.includes(midi) && (
               <circle
                 className="mark"
@@ -379,14 +368,16 @@ export function Keyboard({
                 .filter(Boolean)
                 .join(" ")}
             >
-              {black && info.degree && (
-                <path
-                  d={`M${x - 6.5} ${y - 1.6}h13`}
-                  stroke="var(--ink)"
-                  strokeWidth="1.8"
+              {info.degree && (
+                <DegreePaper
+                  x={x}
+                  height={y}
+                  black={Boolean(black)}
+                  twoLines={Boolean(info.name && info.number)}
+                  index={paperKeys.indexOf(midi)}
                 />
               )}
-              {!black && (
+              {!black && !info.degree && (
                 <path
                   d={`M${x - 9} ${height - 1.6}h18`}
                   stroke="var(--ink, #405f80)"

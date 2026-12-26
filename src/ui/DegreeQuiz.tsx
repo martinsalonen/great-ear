@@ -25,6 +25,7 @@ import {
 } from "../core/degreeSchedule";
 import {
   displayNote,
+  SCALE_DEGREES,
   resolution,
   scaleLabel,
   keyName,
@@ -96,6 +97,7 @@ export function DegreeQuiz() {
   const label = (d: Degree) => describeDegree(d, mode);
   const home = mode === "numbers" ? "1" : "Do";
   const comparing = sound === "comparison";
+  const playingFeedback = comparing || sound === "reply" || sound === "path";
   function ask(state: DegreeQuizState, replay: boolean) {
     setIntro(null);
     setPlayed(true);
@@ -152,7 +154,13 @@ export function DegreeQuiz() {
     if (answering) {
       const d = degreeAt(offset, degrees);
       if (d !== undefined) answer(d, offset === 12, time);
-    } else if (!graded || time - lastAnswer.current > 350) single(midi);
+    } else if (
+      !graded ||
+      !playingFeedback ||
+      degreeAt(offset, degrees) !== lastResult?.chosen ||
+      time - lastAnswer.current > 350
+    )
+      single(midi);
   }
   function change(state: DegreeQuizState) {
     if (question !== state.question) {
@@ -248,15 +256,15 @@ export function DegreeQuiz() {
           : "Find the note";
   const detail = lastResult
     ? correct
-      ? "Tap a degree to hear its resolution."
-      : "You chose " + label(lastResult.chosen) + ". Compare both notes."
+      ? "Tap a degree to resolve to " + home + "."
+      : "You chose " + label(lastResult.chosen) + "."
     : intro
       ? "Hear its path home before the question."
       : asking
         ? "Remember the final note."
         : heard
-          ? "Tap your answer on the piano."
-          : "Play the question, then tap a key.";
+          ? "Tap a button or a piano key."
+          : "Answer with a button or a piano key.";
   const bar = cue
     ? displayNote(note(cue.midi))
     : locked
@@ -264,7 +272,7 @@ export function DegreeQuiz() {
       : graded
         ? "Single notes"
         : answering
-          ? "Choose a key"
+          ? keyName(tonic, settings.scale)
           : "Tap a key to play";
   const newest = level && step ? newestAt(level, step.step) : null;
   const left =
@@ -279,8 +287,6 @@ export function DegreeQuiz() {
           ? label(newest) + " · " + left + " to go"
           : "Step " + step.step + " · " + step.points + "/" + TO_MOVE_UP
       : "Free practice";
-  const stopping = comparing || sound === "reply" || sound === "path";
-  const comparisonLabel = stopping ? "Stop" : correct ? "Resolve" : "Compare";
   const status = lastResult
     ? (correct ? "Correct: " : "Not quite: it was ") +
       label(asked) +
@@ -335,7 +341,11 @@ export function DegreeQuiz() {
   return (
     <section className="degree-page" aria-labelledby="degrees-heading">
       <PracticeTools open={setPanel} />
-      <div className="degree-stage" data-many={degrees.length > 7}>
+      <div
+        className="degree-stage"
+        data-many={degrees.length > 4}
+        data-dense={degrees.length > 8}
+      >
         <div className="degree-top">
           <div className="degree-meta">
             <span>{keyName(tonic, settings.scale)}</span>
@@ -353,15 +363,6 @@ export function DegreeQuiz() {
               <ExerciseIcon exercise="degrees" />
               Scale degrees
             </h2>
-            <button
-              type="button"
-              aria-disabled={locked}
-              onClick={() => {
-                if (!locked) single(low);
-              }}
-            >
-              <span aria-hidden="true">♫ </span>Hear {home}
-            </button>
           </div>
         </div>
         <div className="degree-wave">
@@ -371,14 +372,28 @@ export function DegreeQuiz() {
           className="degree-message"
           data-result={lastResult ? (correct ? "correct" : "wrong") : undefined}
         >
-          <h3
-            className={
-              graded ? (correct ? "degree-right" : "degree-wrong") : undefined
-            }
-          >
-            {title}
-          </h3>
-          {error ? <p role="alert">{error}</p> : <p>{hint || detail}</p>}
+          <div>
+            <h3
+              className={
+                graded ? (correct ? "degree-right" : "degree-wrong") : undefined
+              }
+            >
+              {title}
+            </h3>
+            {error ? <p role="alert">{error}</p> : <p>{hint || detail}</p>}
+          </div>
+          {lastResult && !lastResult.correct && (
+            <div className="degree-compare">
+              <button
+                type="button"
+                aria-label="Compare"
+                aria-keyshortcuts="C"
+                onClick={() => compare(lastResult.chosen)}
+              >
+                Compare
+              </button>
+            </div>
+          )}
           <p className="visually-hidden" role="status">
             {status || (intro ? title : "")}
             {update && <span className="announcement"> {update}</span>}
@@ -409,7 +424,7 @@ export function DegreeQuiz() {
               }}
               guide={(midi) => {
                 const offset = midi - low;
-                const d = degreeAt(offset, degrees);
+                const d = degreeAt(offset, SCALE_DEGREES[settings.scale]);
                 if (d === undefined) return undefined;
                 const chosen =
                   lastResult?.chosen === d &&
@@ -420,7 +435,8 @@ export function DegreeQuiz() {
                   offset === (correct && selection?.upper ? 12 : semitones(d));
                 return {
                   ...degreeText(d, mode),
-                  degree: String(d),
+                  // Keep the same answer labels throughout the question.
+                  degree: degrees.includes(d) ? String(d) : undefined,
                   sounding: cue?.midi === midi,
                   role: target ? "target" : chosen ? "mistake" : undefined,
                 };
@@ -429,43 +445,23 @@ export function DegreeQuiz() {
           </div>
         </div>
         <div className="degree-feedback">
-          {lastResult ? (
-            <>
-              <div className="degree-resolve" data-stopping={stopping}>
-                <div>
-                  <h3>Resolve to {home}</h3>
-                  <p>Play single notes on the piano.</p>
-                </div>
-                <button
-                  type="button"
-                  aria-label={comparisonLabel}
-                  onClick={() => {
-                    if (stopping) stop();
-                    else if (correct) path(asked);
-                    else compare(lastResult.chosen);
-                  }}
-                >
-                  {comparisonLabel}
-                </button>
-              </div>
-              <DegreeTiles
-                low={low}
-                degrees={degrees}
-                mode={mode}
-                sounding={cue?.route}
-                onPick={path}
-              />
-            </>
-          ) : (
-            <p>
-              {degrees.includes(1)
-                ? "Both " +
-                  home +
-                  " keys count as " +
-                  (mode === "solfege" ? "the same answer." : "1.")
-                : "Choose from the labelled keys."}
-            </p>
-          )}
+          <DegreeTiles
+            degrees={degrees}
+            mode={mode}
+            result={lastResult && { asked, chosen: lastResult.chosen }}
+            disabled={locked || (!graded && !answering)}
+            sounding={cue?.route}
+            onPick={(d) => {
+              const time = performance.now();
+              if (!graded) answer(d, false, time);
+              else if (
+                !playingFeedback ||
+                d !== lastResult?.chosen ||
+                time - lastAnswer.current > 350
+              )
+                path(d);
+            }}
+          />
           <span className="visually-hidden now-playing" role="status">
             {cue?.route && comparing
               ? (cue.route === asked ? "You heard: " : "You chose: ") +
@@ -482,7 +478,7 @@ export function DegreeQuiz() {
             aria-disabled={!heard || locked}
             aria-keyshortcuts="N"
           >
-            Note only
+            <span aria-hidden="true">♫ </span> Note only
           </button>
           <button
             type="button"
@@ -513,7 +509,7 @@ export function DegreeQuiz() {
           </button>
           {graded && (
             <button type="button" className="filled" onClick={next}>
-              Next
+              <span aria-hidden="true">→</span> Next
             </button>
           )}
         </div>

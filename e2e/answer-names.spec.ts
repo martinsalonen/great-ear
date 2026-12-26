@@ -82,23 +82,26 @@ async function collisions(page: Page) {
   if (await page.locator(".degree-board").count()) {
     return page.locator(".degree-stage").evaluate((root) => {
       const issues: string[] = [];
+      const bounds = [
+        ...root.querySelectorAll("[data-midi] rect:first-child"),
+      ].map((r) => r.getBoundingClientRect());
       for (const label of root.querySelectorAll(".key-guide")) {
         const texts = [...label.querySelectorAll("text")].map((t) =>
           t.getBoundingClientRect(),
         );
-        const key = root.querySelector(
-          '[data-midi][data-degree="' +
-            label.getAttribute("data-degree") +
-            '"]',
-        )!;
-        for (const rect of texts)
-          if (rect.width > key.getBoundingClientRect().width + 1)
+        for (const rect of texts) {
+          const center = rect.x + rect.width / 2;
+          const key = bounds.find(
+            (k) => Math.abs(k.x + k.width / 2 - center) < 1,
+          );
+          if (!key || rect.width > key.width + 1)
             issues.push(label.textContent ?? "");
+        }
         for (const [i, t] of texts.entries())
           if (i && texts[i - 1]!.bottom > t.top + 1)
             issues.push("overlap " + label.textContent);
       }
-      for (const tile of root.querySelectorAll(".paths button"))
+      for (const tile of root.querySelectorAll(".ear-grid button"))
         if (tile.scrollWidth > tile.clientWidth + 1)
           issues.push(tile.textContent ?? "");
       return issues;
@@ -242,7 +245,7 @@ for (const touch of [true, false]) {
           await expect(answers.locator(".play-icon").last()).toBeVisible();
         }
         if (exercise === "degrees")
-          await expect(page.locator(".paths button")).toHaveCount(count);
+          await expect(page.locator(".ear-grid button")).toHaveCount(count);
         await check("after");
 
         if (touch && exercise === "intervals") {

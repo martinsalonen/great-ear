@@ -1,59 +1,56 @@
-import { semitones, type Degree } from "../core/degrees";
+import type { Degree } from "../core/degrees";
 import { degreeKey } from "./shortcuts";
 import type { LabelMode } from "./intervalLabels";
+import { degreeText } from "./degreeText";
+import { AnswerTile } from "./Exercise";
 
-import { isWhite } from "./keyboardLayout";
-import { degreeText, describeDegree } from "./degreeText";
 export function DegreeTiles({
-  low,
   degrees,
   mode,
   sounding,
   onPick,
+  result,
+  disabled,
 }: {
-  low: number;
   degrees: readonly Degree[];
   mode: LabelMode;
   sounding?: Degree;
-  onPick: (degree: Degree) => void;
+  onPick: (d: Degree) => void;
+  result: { asked: Degree; chosen: Degree } | null;
+  disabled: boolean;
 }) {
+  const size = degrees.length;
+  const cols = size <= 4 ? size : size <= 6 || size === 9 ? 3 : 4;
   return (
-    <div
-      className="paths"
-      role="group"
-      aria-label="Resolutions"
-      style={
-        {
-          "--cols": degrees.length,
-          "--small":
-            degrees.length > 7 ? Math.ceil(degrees.length / 2) : degrees.length,
-        } as React.CSSProperties
-      }
-    >
-      {degrees.map((d) => {
-        const { name, number } = degreeText(d, mode);
-        return (
-          <button
-            type="button"
-            className={sounding === d ? "sounding" : ""}
-            key={d}
-            data-degree={d}
-            data-black={!isWhite(low + semitones(d))}
-            aria-keyshortcuts={degreeKey(d)}
-            aria-label={
-              "Play " +
-              describeDegree(d, mode) +
-              (d === 1
-                ? ""
-                : " resolving to " + (mode === "numbers" ? "1" : "Do"))
-            }
-            onClick={() => onPick(d)}
-          >
-            {name && <strong>{name}</strong>}
-            {number && <span>{number}</span>}
-          </button>
-        );
-      })}
+    <div className="page-intervals answer-block">
+      <div className="practice-choices">
+        <div
+          className="answers named interval-names ear-grid"
+          style={{ "--columns": cols } as React.CSSProperties}
+          role="group"
+          aria-label={result ? "Resolutions" : "Answers"}
+        >
+          {degrees.map((d) => {
+            const { name, number } = degreeText(d, mode);
+            return (
+              <AnswerTile<Degree>
+                key={d}
+                value={d}
+                result={result}
+                shortcut={degreeKey(d)}
+                disabled={disabled}
+                onPick={onPick}
+                sounding={sounding === d}
+              >
+                {name && <span>{name}</span>}
+                {number && (
+                  <span className={name ? "degree-figure" : ""}>{number}</span>
+                )}
+              </AnswerTile>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

@@ -77,7 +77,10 @@ test("answers on either Do, remembers the selected key, plays the question at it
   await expect(keys(page, "1").last()).toHaveClass(/target/);
   await expect(keys(page, "1").first()).toHaveClass(/pressed/);
   await expect(button(page, "Compare")).toHaveCount(0);
-  await expect(button(page, "Resolve")).toBeVisible();
+  await expect(button(page, "Resolve")).toHaveCount(0);
+  await expect(paths(page).locator(".play-icon")).toHaveCount(3);
+  await paths(page).nth(1).click();
+  await expect(keys(page, "3")).toHaveClass(/pressed/);
   await expectTotals(page, "1 answered, 1 correct");
 });
 
@@ -96,12 +99,52 @@ test("a mistake compares the chosen and correct paths automatically, then offers
   await expect(button(page, "Compare")).toBeVisible();
   await button(page, "Compare").click();
   await expect(find.nowPlaying(page)).toHaveText("You chose: So · 5");
-  await button(page, "Stop").click();
-  await expect(find.nowPlaying(page)).toHaveText("");
-  await expect(piano(page).locator(".pressed")).toHaveCount(0);
+  await expect(button(page, "Stop")).toHaveCount(0);
+  await expect(button(page, "Compare")).toBeVisible();
+  // A new playback takes over immediately from comparison.
   await paths(page).nth(1).click();
   await expect(keys(page, "3")).toHaveClass(/pressed/);
   await expect(keys(page, "1").first()).toHaveClass(/pressed/);
+  await expectTotals(page, "1 answered, 0 correct");
+});
+
+test("paper labels stay on the answer keys as tiles switch from answers to resolutions", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, 0.098);
+  const papers = piano(page).locator(".degree-paper");
+  const tiles = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const positions = () =>
+    papers.evaluateAll((nodes) =>
+      nodes.map((el) => el.getAttribute("transform")),
+    );
+  await expect(tiles).toHaveCount(3);
+  await expect(tiles.first()).toBeDisabled();
+  await expect(papers).toHaveCount(4);
+  await expect(
+    piano(page).locator(".key-guide.on-black .degree-paper"),
+  ).toHaveCount(3);
+  await expect(piano(page).locator(".key-guide:not([data-degree])")).toHaveText(
+    ["Re2", "Fa4", "La6", "Ti7"],
+  );
+  await expect(piano(page).locator(".degree-wash")).toHaveCount(4);
+  const before = await positions();
+  await listen(page);
+  await expect(tiles.last()).toBeEnabled();
+  await tiles.last().dblclick();
+  await expect(find.wrongResult(page)).toContainText("You chose So");
+  await expect(find.nowPlaying(page)).toContainText("You chose: So");
+  await expect(piano(page).locator(".target .degree-paper")).toHaveCount(1);
+  await expect(piano(page).locator(".mistake .degree-paper")).toHaveCount(1);
+  await expect(paths(page).locator(".play-icon")).toHaveCount(3);
+  expect(await positions()).toEqual(before);
+  await paths(page).nth(1).click();
+  await expect(paths(page).nth(1)).toHaveClass(/sounding/);
+  await keys(page, "1").first().click();
+  await expect(find.nowPlaying(page)).toContainText("Playing:");
   await expectTotals(page, "1 answered, 0 correct");
 });
 
@@ -151,7 +194,11 @@ test("label changes preserve the question, focus and score and are shared with I
   await openSettings(page);
   await page.getByRole("radio", { name: "Numbers" }).check();
   await applySettings(page);
-  await expect(paths(page)).toHaveText(["1", "3", "5"]);
+  await expect(paths(page).locator(".answer-label")).toHaveText([
+    "1",
+    "3",
+    "5",
+  ]);
   await expect(find.wrongResult(page)).toContainText("You chose 3");
   expect(await saved(page)).toBe(after);
   await page.goto("/intervals");
@@ -211,7 +258,7 @@ test("Minor keeps altered spellings and letter shortcuts", async ({ page }) => {
   await listen(page);
   await press(page, "e");
   await expect(find.wrongResult(page)).toContainText("Me · ♭3");
-  await expect(paths(page).nth(1)).toHaveText("Me♭3");
+  await expect(paths(page).nth(1).locator(".answer-label")).toHaveText("Me♭3");
   await page.reload();
   await expect(keys(page, "b3")).toHaveCount(1);
   await expectTotals(page, "1 answered");
