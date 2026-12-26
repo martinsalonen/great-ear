@@ -617,3 +617,16 @@ export function newIn(
 ): IntervalName[] {
   return ladder(scale).filter((name) => !known.includes(name));
 }
+
+/** The saved round or the starting point earned in other groups, whichever
+ * is further. The course map and automatic promotion use the same focus. */
+export function courseEntry(
+  progress: Progress,
+  scale: Scale,
+  track: Sound,
+): StepProgress {
+  const saved = progressFor(progress, scale, track);
+  const { step, ...focus } = startOf(scale, masteredGroups(progress, track));
+  if (saved.step >= step) return saved;
+  return { ...startStep(scale, step, track, progress[scale]), ...focus };
+}

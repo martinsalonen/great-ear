@@ -120,7 +120,8 @@ export function ActionBar({
   );
 }
 
-/** Keep Play mounted as it becomes Replay, so keyboard focus stays with it. */
+/** Keep the same button focused from Play to Replay, and to Next when it
+ * replaces Replay. Exercises that show both need distinct keys. */
 export function QuestionActions({
   children,
   heard,
@@ -148,6 +149,7 @@ export function QuestionActions({
     <div className="controls action-row">
       {onPlay && (
         <button
+          key="play"
           type="button"
           className={heard ? "tonal" : "filled"}
           disabled={disabled}
@@ -172,6 +174,7 @@ export function QuestionActions({
       )}
       {onNext && (
         <button
+          key={onPlay ? "next" : "play"}
           type="button"
           className="filled next"
           onClick={onNext}

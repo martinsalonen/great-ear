@@ -5,6 +5,7 @@ import {
   closePanel,
   coursePanel,
   openSettings,
+  openCourse,
   expectTotals,
   settingsPanel,
 } from "./interval-panels";
@@ -299,6 +300,91 @@ for (const width of [390, 1280]) {
     expect(await cards.boundingBox()).toEqual(before);
     await control("Next").click();
     await expect(status).toHaveCSS("clip-path", "none");
+  });
+}
+
+for (const sound of ["melodic", "harmonic"] as const) {
+  test(`Minor keeps its entry focus through ${sound} round and map navigation`, async ({
+    page,
+  }) => {
+    await page.addInitScript((sound) => {
+      if (!localStorage.getItem("great-ear:intervals")) {
+        localStorage.setItem(
+          "great-ear:intervals",
+          JSON.stringify({
+            version: 2,
+            settings: { progressive: true, sound },
+            progress: {
+              major: { [sound]: { step: 7, drill: 0, points: 0, newest: 0 } },
+            },
+          }),
+        );
+      }
+    }, sound);
+    await page.goto("/intervals");
+    const panel = await openCourse(page);
+    const up = panel.getByRole("button", { name: "Step up" });
+    const selected = panel.getByRole("region", { name: "Selected step" });
+    const check = async () => {
+      await expect(selected).toContainText("Identify the minor 3rd 5 times");
+      await expect(selected.getByRole("heading")).toHaveText("Adds Minor 3rd");
+      await expect(
+        panel.getByRole("button", { name: "Minor step 4, Minor 3rd" }),
+      ).toHaveAttribute("aria-pressed", "true");
+    };
+    await up.click();
+    await check();
+    await up.click();
+    await check();
+    const rounds = panel
+      .getByRole("group", { name: "Rounds" })
+      .getByRole("button");
+    await rounds.nth(1).click();
+    await check();
+    await panel.getByRole("button", { name: /^Minor step 3,/ }).click();
+    await panel.getByRole("button", { name: /^Minor step 4,/ }).click();
+    await check();
+    await rounds.nth(2).click();
+    await check();
+    await panel.getByRole("button", { name: "Practise step 4" }).click();
+    await expect
+      .poll(
+        async () => JSON.parse((await saved(page))!).progress.minor?.[sound],
+      )
+      .toMatchObject({ step: 4, drill: 2, focus: "3m" });
+    await page.reload();
+    await openCourse(page);
+    await check();
+    await expect(rounds.nth(2)).toHaveAttribute("aria-pressed", "true");
+  });
+}
+
+for (const digit of ["5", "8"]) {
+  test(`keyboard focus follows Replay to Next and back after answering with ${digit}`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Math.random = () => 0.001;
+    });
+    await page.goto("/intervals");
+    const bar = find.actionBar(page);
+    const play = bar.getByRole("button", { name: "Play", exact: true });
+    await play.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(play).toBeFocused();
+    await page.keyboard.press("Enter");
+    const replay = bar.getByRole("button", { name: "Replay" });
+    await expect(replay).toBeFocused();
+    await expect(answers(page).getByRole("button").first()).toBeEnabled();
+    await page.keyboard.press(digit);
+    await expect(
+      digit === "5" ? find.rightResult(page) : find.wrongResult(page),
+    ).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Next" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(replay).toBeFocused();
+    await expect(find.result(page)).toHaveCount(0);
   });
 }
 

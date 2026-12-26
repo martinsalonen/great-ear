@@ -25,7 +25,7 @@ import {
   drillOf,
   finalPlace,
   finalStep,
-  masteredGroups,
+  courseEntry,
   NEWEST_SHARE,
   nextLevel,
   placeOf,
@@ -33,7 +33,6 @@ import {
   progressFor,
   recordAnswer,
   rotationAt,
-  startOf,
   startStep,
   stepIntervals,
   stepNewest,
@@ -398,19 +397,11 @@ function moveOn(
 ): QuizState {
   const { scale, track } = level;
   const existing = progressFor(state.progress, scale, track);
-  // The step's new interval, if it has one, may not be its last: Minor
-  // starts at P5, P8, m3, P4, M2, new for its minor 3rd.
-  const { step: start, ...focus } = startOf(
-    scale,
-    masteredGroups(state.progress, track),
-  );
+  const entry = courseEntry(state.progress, scale, track);
   const progress =
-    existing.step >= start
+    existing === entry
       ? state.progress
-      : withProgress(state.progress, scale, track, {
-          ...startStep(scale, start, track, state.progress[scale]),
-          ...focus,
-        });
+      : withProgress(state.progress, scale, track, entry);
   return followLadder(
     {
       ...state,
@@ -542,10 +533,14 @@ export function changeRound(
   if (!state.progressive) return state;
   const track = state.sound;
   const at = currentProgress(state);
+  // A direct jump to the entry step must carry the same focus as Step up.
+  // Once on that step, keep its focus through every round, including null.
+  const source =
+    at.step === step ? at : courseEntry(state.progress, state.scale, track);
   const next: StepProgress = {
     ...startStep(state.scale, step, track, state.progress[state.scale], drill),
-    // A focus lasts through its step's drills.
-    ...(step === at.step && at.focus !== undefined && { focus: at.focus }),
+    ...(step === source.step &&
+      source.focus !== undefined && { focus: source.focus }),
   };
   return goToPlace(state, next, random);
 }

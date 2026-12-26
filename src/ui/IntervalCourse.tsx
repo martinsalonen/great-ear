@@ -17,6 +17,7 @@ import {
   type QuizState,
 } from "../core/quiz";
 import {
+  courseEntry,
   stepIntervals,
   progressFor,
   COURSE_GROUPS,
@@ -100,18 +101,20 @@ function roundLabel(drill: Drill) {
     : "Middle";
 }
 
-function stepName(scale: Scale, step: number) {
-  const newest = newestInterval(scale, step);
-  return newest === null
-    ? "Complete"
-    : step === 1
-      ? "Fifth and octave"
-      : intervalLabel(newest);
+function stepName(scale: Scale, step: number, entry: StepProgress) {
+  if (step >= finalStep(scale)) return "Complete";
+  if (step === 1) return "Fifth and octave";
+  const focus =
+    step === entry.step
+      ? stepNewest(entry, scale)
+      : newestInterval(scale, step);
+  return focus ? intervalLabel(focus) : "Review";
 }
 
 function Route({
   scale,
   first,
+  entry,
   current,
   savedStep,
   selected,
@@ -119,6 +122,7 @@ function Route({
 }: {
   scale: Scale;
   first: number;
+  entry: StepProgress;
   current?: number;
   savedStep?: number;
   selected?: number;
@@ -147,7 +151,11 @@ function Route({
           type="button"
           key={n}
           aria-label={
-            SCALE_INFO[scale].label + " step " + n + ", " + stepName(scale, n)
+            SCALE_INFO[scale].label +
+            " step " +
+            n +
+            ", " +
+            stepName(scale, n, entry)
           }
           aria-pressed={selected === n}
           aria-description={
@@ -204,7 +212,15 @@ export function IntervalCourse({
     : [...COURSE_GROUPS, base.scale];
   const group = SCALE_INFO[scale].label;
   function select(group: Scale, n: number, index?: number) {
-    const source = changeScale(base, group);
+    // A level entered with Step up can have a focus that isn't saved yet.
+    // Always return to base for the saved step so browsing can't lose points.
+    const source =
+      group === scale &&
+      n === step &&
+      saved.step !== n &&
+      progress.focus !== undefined
+        ? draft
+        : changeScale(base, group);
     const at = currentProgress(source);
     const chosen = index ?? (at.step === n ? drillOf(at, group, sound) : 0);
     setDraft(changeRound(source, n, chosen));
@@ -238,6 +254,7 @@ export function IntervalCourse({
           {scales.map((group, i) => {
             const active = base.scale === group;
             const saved = progressFor(base.progress, group, sound);
+            const entry = courseEntry(base.progress, group, sound);
             const current = active ? saved.step : undefined;
             const selected = scale === group ? step : undefined;
             function pick(n: number, pointer: boolean) {
@@ -273,6 +290,11 @@ export function IntervalCourse({
                       key={first}
                       scale={group}
                       first={first}
+                      entry={
+                        group === scale && progress.focus !== undefined
+                          ? progress
+                          : entry
+                      }
                       current={current}
                       savedStep={base.progress[group]?.[sound]?.step}
                       selected={selected}
@@ -296,8 +318,8 @@ export function IntervalCourse({
                 {!complete && " · Step " + step}
               </div>
               <h3>
-                {!complete && step > 1 ? "Adds " : ""}
-                {stepName(scale, step)}
+                {!complete && step > 1 && focus ? "Adds " : ""}
+                {stepName(scale, step, progress)}
               </h3>
             </div>
             <div className="step-buttons">
