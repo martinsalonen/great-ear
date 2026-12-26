@@ -287,7 +287,8 @@ test("the last answer of a step keeps its keys until Next introduces La without 
   await expect(
     page.getByRole("paragraph").filter({ hasText: "Next up: La · 6" }),
   ).toBeVisible();
-  await button(page, "Next").click();
+  const box = (await button(page, "Next").boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
   await expect(
     page.getByRole("heading", { name: "New: La · 6" }),
   ).toBeVisible();
@@ -404,6 +405,7 @@ test("a delayed sample cannot unlock a different practice mode", async ({
   await button(page, "Play question").click();
   try {
     await sample;
+    await expect(button(page, "Loading…")).toBeDisabled();
     const draft = await openSettings(page);
     await draft.getByRole("radio", { name: "Free", exact: true }).check();
     await applySettings(page);

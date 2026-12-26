@@ -70,6 +70,7 @@ export function DegreeQuiz() {
   const [score, setScore] = useState({ right: 0, total: 0 });
   const [played, setPlayed] = useState(false);
   const tabbed = useRef(false);
+  const introTap = useRef<{ time: number; x: number; y: number } | null>(null);
   const lastAnswer = useRef(-Infinity);
   const { sound, heard, loading, cue, play, error, stop } = useDegreePlayback();
   const { question, settings, lastResult } = quiz;
@@ -165,7 +166,10 @@ export function DegreeQuiz() {
     }
     setQuiz(state);
   }
-  function next() {
+  function next(event?: React.MouseEvent<HTMLButtonElement>) {
+    introTap.current = event?.detail
+      ? { time: event.timeStamp, x: event.clientX, y: event.clientY }
+      : null;
     const state = nextDegreeQuestion(quiz);
     change(state);
     const added = state.introduced;
@@ -485,12 +489,23 @@ export function DegreeQuiz() {
             className={graded ? "" : "filled"}
             aria-keyshortcuts="A"
             aria-disabled={asking}
-            onClick={() => {
+            onClick={(event) => {
+              // Play replaces Next under the finger when a new degree is
+              // introduced. Ignore a second tap there, but allow keyboard play.
+              const from = introTap.current;
+              if (
+                intro &&
+                from &&
+                event.detail &&
+                event.timeStamp - from.time < 500 &&
+                Math.hypot(event.clientX - from.x, event.clientY - from.y) < 24
+              )
+                return;
               if (!asking) ask(quiz, played);
             }}
           >
             <span aria-hidden="true">{played ? "↻" : "▶"}</span>{" "}
-            {loading && asking && !played
+            {loading && asking
               ? "Loading…"
               : played
                 ? "Replay"
