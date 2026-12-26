@@ -14,6 +14,7 @@
   --on-var: #3d4946;
   --outline-var: #c9d4d1;
   --primary: #00696a;
+  --wave-ink: var(--primary);
   --on-primary: #ffffff;
   --primary-container: #c4e9e6;
   --on-primary-container: #002020;

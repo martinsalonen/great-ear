@@ -86,6 +86,7 @@ main .degree-name h2 .exercise-icon {
 }
 .degree-wave {
   grid-area: wave;
+  --primary: var(--wave-ink);
   position: relative;
   container-type: size;
 }
@@ -154,6 +155,7 @@ main .degree-name h2 .exercise-icon {
   height: 100%;
   width: 100%;
   max-width: none;
+  overflow: visible;
   display: block;
 }
 .degree-keys g[aria-disabled="true"] {
@@ -348,7 +350,7 @@ main .degree-name h2 .exercise-icon {
   }
   .degree-stage,
   .degree-stage[data-many="true"] {
-    grid-template-areas: "top message" "wave board" "controls feedback";
+    grid-template-areas: "top wave" "message board" "controls feedback";
     grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
     grid-template-rows: auto clamp(170px, 38svh, 328px) minmax(162px, auto);
     column-gap: min(6vw, 72px);
@@ -357,7 +359,7 @@ main .degree-name h2 .exercise-icon {
     min-height: min(850px, calc(100svh - var(--head) - 24px));
   }
   .degree-message {
-    align-content: end;
+    align-content: center;
   }
   main .degree-name h2 {
     font-size: clamp(2rem, 3.2vw, 2.6rem);
@@ -475,7 +477,7 @@ main .degree-name h2 .exercise-icon {
   }
   .degree-stage .degree-feedback,
   .degree-stage[data-many="true"] .degree-feedback {
-    min-height: 164px;
+    min-height: 166px;
   }
 }
 #sheet .degree-options .course-next {

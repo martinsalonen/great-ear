@@ -9,7 +9,12 @@ import {
   startDegreeCourse,
   toSavedDegrees,
 } from "../core/degreeQuiz";
-import { finalDegreeStep } from "../core/degreeProgress";
+import {
+  finalDegreeStep,
+  newestAt,
+  newestStillNeeded,
+  degreeLevelNumber,
+} from "../core/degreeProgress";
 import {
   comparisonPlayback,
   hearPlayback,
@@ -93,9 +98,13 @@ export function DegreeQuiz() {
   function ask(state: DegreeQuizState, replay: boolean) {
     setIntro(null);
     setPlayed(true);
+    const events = questionEvents(state.question, replay || state.withCadence);
+    const target = events[events.length - 1]!;
     play(state.lastResult ? "review" : "question", {
-      events: questionEvents(state.question, replay || state.withCadence),
-      shown: [],
+      events,
+      shown: state.lastResult
+        ? [{ midi: target.midi, start: target.time }]
+        : [],
     });
   }
   function playNote() {
@@ -150,6 +159,9 @@ export function DegreeQuiz() {
       setIntro(null);
       setSelection(null);
       setPlayed(false);
+    } else if (state.progressive !== quiz.progressive) {
+      stop();
+      setIntro(null);
     }
     setQuiz(state);
   }
@@ -179,7 +191,12 @@ export function DegreeQuiz() {
     )
       return;
     event.preventDefault();
-    if (locked) return;
+    if (
+      locked &&
+      !(graded && key.kind === "next") &&
+      !(sound === "intro" && (key.kind === "play" || key.kind === "next"))
+    )
+      return;
     switch (key.kind) {
       case "degree": {
         const d = askedDegree(key.degree, degrees);
@@ -225,19 +242,17 @@ export function DegreeQuiz() {
         : heard
           ? "Which note did you hear?"
           : "Find the note";
-  const detail =
-    error ||
-    (lastResult
-      ? correct
-        ? "Tap a degree to hear its resolution."
-        : "You chose " + label(lastResult.chosen) + ". Compare both notes."
-      : intro
-        ? "Hear its path home before the question."
-        : asking
-          ? "Remember the final note."
-          : heard
-            ? "Tap your answer on the piano."
-            : "Play the question, then tap a key.");
+  const detail = lastResult
+    ? correct
+      ? "Tap a degree to hear its resolution."
+      : "You chose " + label(lastResult.chosen) + ". Compare both notes."
+    : intro
+      ? "Hear its path home before the question."
+      : asking
+        ? "Remember the final note."
+        : heard
+          ? "Tap your answer on the piano."
+          : "Play the question, then tap a key.";
   const bar = cue
     ? displayNote(note(cue.midi))
     : locked
@@ -247,11 +262,18 @@ export function DegreeQuiz() {
         : answering
           ? "Choose a key"
           : "Tap a key to play";
+  const newest = level && step ? newestAt(level, step.step) : null;
+  const left =
+    level && step && step.points === TO_MOVE_UP
+      ? newestStillNeeded(step, level)
+      : 0;
   const course =
     level && step
       ? step.step >= finalDegreeStep(level)
         ? "Complete"
-        : "Step " + step.step + " · " + step.points + "/" + TO_MOVE_UP
+        : newest && left > 0
+          ? label(newest) + " · " + left + " to go"
+          : "Step " + step.step + " · " + step.points + "/" + TO_MOVE_UP
       : "Free practice";
   const stopping = comparing || sound === "reply" || sound === "path";
   const comparisonLabel = stopping ? "Stop" : correct ? "Resolve" : "Compare";
@@ -276,15 +298,35 @@ export function DegreeQuiz() {
     : "";
   const news =
     quiz.reached === "complete" && level
-      ? scaleLabel(level) + " complete!"
+      ? scaleLabel(level) +
+        " complete!" +
+        (quiz.courseNext ? " Next: " + scaleLabel(quiz.courseNext) + "." : "")
       : typeof quiz.reached === "number"
         ? [
             "",
-            "low octave, a new key every question",
-            "high octave, a new key every question",
-            "keys and octaves change every question",
+            "New: low octave, a new key every question",
+            "New: high octave, a new key every question",
+            "New: keys and octaves change every question",
           ][quiz.reached]
-        : null;
+        : graded && quiz.introduced
+          ? "Next up: " + label(quiz.introduced)
+          : null;
+  const entered =
+    quiz.enteredLevel &&
+    "Level " +
+      degreeLevelNumber(quiz.enteredLevel).number +
+      " · " +
+      scaleLabel(quiz.enteredLevel);
+  const update = graded ? news : entered;
+  const hint =
+    typeof quiz.reached === "number" && graded
+      ? [
+          "",
+          "Low octave · New key each time",
+          "High octave · New key each time",
+          "New key and octave each time",
+        ][quiz.reached]
+      : update;
 
   return (
     <section className="degree-page" aria-labelledby="degrees-heading">
@@ -332,14 +374,10 @@ export function DegreeQuiz() {
           >
             {title}
           </h3>
-          <p>{detail}</p>
+          {error ? <p role="alert">{error}</p> : <p>{hint || detail}</p>}
           <p className="visually-hidden" role="status">
-            {status}
-            {news && graded && (
-              <span className="announcement">
-                {quiz.reached === "complete" ? news : "New: " + news}
-              </span>
-            )}
+            {status || (intro ? title : "")}
+            {update && <span className="announcement"> {update}</span>}
           </p>
         </div>
         <div className="degree-board">
@@ -428,7 +466,7 @@ export function DegreeQuiz() {
             {cue?.route && comparing
               ? (cue.route === asked ? "You heard: " : "You chose: ") +
                 label(cue.route)
-              : cue
+              : cue && sound === "single"
                 ? "Playing: " + bar
                 : ""}
           </span>
@@ -446,9 +484,9 @@ export function DegreeQuiz() {
             type="button"
             className={graded ? "" : "filled"}
             aria-keyshortcuts="A"
-            aria-disabled={locked}
+            aria-disabled={asking}
             onClick={() => {
-              if (!locked) ask(quiz, played);
+              if (!asking) ask(quiz, played);
             }}
           >
             <span aria-hidden="true">{played ? "↻" : "▶"}</span>{" "}
@@ -459,14 +497,7 @@ export function DegreeQuiz() {
                 : "Play question"}
           </button>
           {graded && (
-            <button
-              type="button"
-              className="filled"
-              onClick={() => {
-                if (!locked) next();
-              }}
-              aria-disabled={locked}
-            >
+            <button type="button" className="filled" onClick={next}>
               Next
             </button>
           )}

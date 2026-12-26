@@ -280,8 +280,20 @@ test("the last answer of a step keeps its keys until Next introduces La without 
   await press(page, "1");
   await expect(keys(page, "6")).toHaveCount(0);
   await expect(paths(page)).toHaveCount(3);
+  const draft = await openSettings(page);
+  await draft.getByRole("radio", { name: "Free", exact: true }).check();
+  await draft.getByRole("radio", { name: "Progressive" }).check();
+  await applySettings(page);
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Next up: La · 6" }),
+  ).toBeVisible();
   await button(page, "Next").click();
-  await expect(page.getByText("New: La · 6")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "New: La · 6" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "New: La" }),
+  ).toBeAttached();
   await expect(keys(page, "6")).toBeDisabled();
   await expect(keys(page, "6")).toHaveClass(/pressed/, { timeout: 8000 });
   await expect(keys(page, "1").last()).toHaveClass(/pressed/);
@@ -351,4 +363,76 @@ test("a hidden tab interrupts the question, leaving scoring locked until replay"
   await find.awaitDegrees(page);
   await press(page, "1");
   await expectTotals(page, "1 answered");
+});
+
+test("returning to the same Free scale preserves the heard question and graded replay lights its note", async ({
+  page,
+}) => {
+  await open(page);
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Free", exact: true }).check();
+  await applySettings(page);
+  await listen(page);
+  await openSettings(page);
+  await panel.getByRole("radio", { name: "Minor", exact: true }).check();
+  await panel.getByRole("radio", { name: "Major", exact: true }).check();
+  await applySettings(page);
+  await find.awaitDegrees(page);
+  await press(page, "1");
+  await button(page, "Replay").click();
+  await expect(keys(page, "1").first()).toHaveClass(/pressed/, {
+    timeout: 8000,
+  });
+  await button(page, "Next").click();
+  await expect(find.result(page)).toHaveCount(0);
+  await expectTotals(page, "1 answered");
+});
+
+test("a delayed sample cannot unlock a different practice mode", async ({
+  page,
+}) => {
+  await open(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*.mp3", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const sample = page.waitForRequest("**/*.mp3", { timeout: 6000 });
+  await button(page, "Play question").click();
+  try {
+    await sample;
+    const draft = await openSettings(page);
+    await draft.getByRole("radio", { name: "Free", exact: true }).check();
+    await applySettings(page);
+  } finally {
+    release();
+  }
+  await expect(button(page, "Note only")).toBeDisabled();
+  await keys(page, "3").click();
+  await expect(find.nowPlaying(page)).toHaveText("Playing: E4");
+  await expect(find.result(page)).toHaveCount(0);
+  await expectTotals(page, "0 answered");
+});
+
+test("a full point count still shows the remaining practice for the new degree", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "great-ear:degrees",
+      JSON.stringify({
+        version: 1,
+        settings: { scale: "major" },
+        progressive: true,
+        progress: { major: { step: 2, drill: 0, points: 12, newest: 0 } },
+      }),
+    ),
+  );
+  await open(page);
+  await expect(
+    page.getByRole("button", { name: /^Your course, La · 6 · \d+ to go/ }),
+  ).toBeVisible();
 });

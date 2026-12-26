@@ -1,5 +1,4 @@
 import { CourseNext } from "./course";
-import { degreeLevelNumber } from "../core/degreeProgress";
 import { useState } from "react";
 import {
   CADENCE_WHEN,
@@ -18,6 +17,7 @@ import {
 } from "../core/degreeQuiz";
 import {
   DEGREE_LEVELS,
+  degreeLevelNumber,
   degreePlaceOf,
   finalDegreePlace,
   finalDegreeStep,
@@ -134,6 +134,37 @@ function resume(quiz: DegreeQuizState) {
   const level = DEGREE_LEVELS.find((l) => l === last);
   return setDegreeProgressive(level ? changeScale(quiz, level) : quiz, true);
 }
+// A draft may have crossed scales or left the course and come back.
+// Apply only the final choices. In particular, keep the current question,
+// the pending level change and the introduction earned on the last answer.
+function applySettings(original: DegreeQuizState, draft: DegreeQuizState) {
+  const {
+    cadence,
+    resolution,
+    scale,
+    degrees,
+    keyRotation,
+    octaveRotation,
+    octave,
+  } = draft.settings;
+  let state = changeDegreeSettings(original, { cadence, resolution });
+  if (draft.progressive) return state.progressive ? state : resume(state);
+  state = changeScale(setDegreeProgressive(state, false), scale);
+  state = changeDegreeSettings(state, {
+    keyRotation,
+    octaveRotation,
+    ...(octave !== state.settings.octave && { octave }),
+  });
+  // Add before removing so a two-degree selection can be replaced.
+  for (const d of degrees) {
+    if (!state.settings.degrees.includes(d)) state = toggleDegree(state, d);
+  }
+  for (const d of state.settings.degrees) {
+    if (!degrees.includes(d)) state = toggleDegree(state, d);
+  }
+  return state;
+}
+
 export function DegreePanels({
   panel,
   quiz: original,
@@ -170,7 +201,7 @@ export function DegreePanels({
   );
   function apply() {
     if (panel !== "stats") {
-      onChange(quiz);
+      onChange(panel === "settings" ? applySettings(original, quiz) : quiz);
       onMode(labels);
     }
     onClose();
@@ -363,7 +394,8 @@ export function DegreePanels({
                       )
                     }
                   />
-                  Play the path to Do after a right answer
+                  Play the path to {labels === "numbers" ? "1" : "Do"} after a
+                  right answer
                 </label>
               </fieldset>
             </div>
