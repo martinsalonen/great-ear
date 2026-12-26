@@ -486,7 +486,8 @@ export function IntervalQuiz() {
       scored(progress.points, state.lastResult.correct) - progress.points;
     setEarned(quiz.progressive && !complete && delta ? delta : undefined);
     setQuiz(state);
-    if (question.direction === "harmonic") hear(question.interval, "split");
+    if (question.direction === "harmonic")
+      hear(question.interval, state.lastResult.correct ? "together" : "split");
     else if (state.lastResult.correct) play([question], "landing", true);
   }
 

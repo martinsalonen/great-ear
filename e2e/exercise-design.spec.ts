@@ -600,11 +600,11 @@ for (const size of [16, 24, 32]) {
       );
       await expect(bar.getByRole("button", { name: "Split" })).toHaveAttribute(
         "aria-pressed",
-        "true",
+        String(!correct),
       );
       await expect(
         bar.getByRole("button", { name: "Together" }),
-      ).toHaveAttribute("aria-pressed", "false");
+      ).toHaveAttribute("aria-pressed", String(correct));
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(360);
@@ -614,7 +614,9 @@ for (const size of [16, 24, 32]) {
       await expect(asked).toBeInViewport({ ratio: 1 });
       await expect(find.nowPlaying(page)).toHaveText("");
       await asked.tap();
-      await expect(find.nowPlaying(page)).toHaveText("Major 2nd · Together");
+      await expect(find.nowPlaying(page)).toHaveText(
+        correct ? "Playing: Major 2nd, the one asked" : "Major 2nd · Together",
+      );
       await next.tap();
       await expect(find.result(page)).toHaveCount(0);
       await expect(cards.first()).toBeEnabled();

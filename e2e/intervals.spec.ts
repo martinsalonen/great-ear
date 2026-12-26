@@ -2219,7 +2219,8 @@ test("plays harmonic intervals, both notes together", async ({ page }) => {
   await expect(
     page.getByText(`Tap an interval to hear it with ${root}.`),
   ).toBeVisible();
-  // Every card plays its own interval in the same rhythm as the answer.
+  // Split works on any card, regardless of which playback mode grading chose.
+  await find.actionBar(page).getByRole("button", { name: "Split" }).click();
   const other = answers.filter({ hasNotText: "✓" }).last();
   const label = await other.locator(".answer-label").innerText();
   await other.click();
@@ -2629,7 +2630,7 @@ test.describe("the keyboard (#22)", () => {
     expect(log.find((keys) => keys.length === 1)).toEqual([top]);
     expect(await litNames(page)).toEqual(down);
 
-    // Harmonic answer cards separate the two pitches before replaying the pair.
+    // In Split mode the card separates the two pitches before replaying the pair.
     await page.getByRole("button", { name: "Next" }).click();
     await openSettings(page);
     await page.getByRole("radio", { name: /^Harmonic/ }).check();
@@ -2638,6 +2639,8 @@ test.describe("the keyboard (#22)", () => {
     await answer.click();
     const together = keyNames(await resultNotes(page));
     await expect.poll(() => litNames(page)).toEqual(together);
+    await find.actionBar(page).getByRole("button", { name: "Split" }).click();
+    await expect(find.nowPlaying(page)).toContainText("· Together");
     await watchLit(page);
     await page
       .getByRole("group", { name: "Answers" })

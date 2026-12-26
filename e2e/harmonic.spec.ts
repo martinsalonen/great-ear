@@ -89,11 +89,18 @@ test("the unscored opening plays one example at a time and waits for Start", asy
   await expect(examples(page)).toHaveCount(0);
   await expect(find.keyboard(page)).toHaveCount(0);
   await expect(answers(page).first()).toBeEnabled();
-  await checkTriplet(page, () => answers(page).first().click());
+  await answers(page).first().click();
+  await expect(together(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toHaveText(
+    "Playing: Perfect 5th, the one asked",
+  );
+  await expect(find.litKeyNames(page)).toHaveText(["C", "G"]);
   await expect(find.rightResult(page)).toContainText("Perfect 5th (C3 + G3)");
   await expect(marked).toHaveAttribute("data-midi", "48");
-  await expect(split(page)).toHaveAttribute("aria-pressed", "true");
-  await checkTriplet(page, () => page.keyboard.press("8"), "Octave");
+  await page.keyboard.press("8");
+  await expect(find.nowPlaying(page)).toContainText("Octave (C3 + C4)");
+  await expect(find.litKeyNames(page)).toHaveText(["C", "C"]);
+  await checkTriplet(page, () => split(page).click(), "Octave");
   await next(page).click();
   await expect(answers(page).first()).toBeEnabled();
   await expect(examples(page)).toHaveCount(0);
@@ -195,7 +202,7 @@ test("Split and Together replay the last card and switch card playback without s
     0,
   );
   await checkTriplet(page, () => answers(page).first().click());
-  await together(page).click();
+  await expect(split(page)).toHaveAttribute("aria-pressed", "true");
   expect(await saved(page)).toBe(after);
   await next(page).click();
   await expect(answers(page).first()).toBeEnabled();
@@ -203,8 +210,9 @@ test("Split and Together replay the last card and switch card playback without s
   await expect(split(page)).toHaveCount(0);
   await expectTotals(page, "1 answered, 0 correct");
   await answers(page).first().click();
-  await expect(split(page)).toHaveAttribute("aria-pressed", "true");
-  await expect(find.nowPlaying(page)).toContainText("· Together");
+  await expect(find.rightResult(page)).toBeVisible();
+  await expect(together(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(find.nowPlaying(page)).toContainText("the one asked");
 });
 
 const almostDone = (step: number, drill = 3) => ({
