@@ -55,17 +55,19 @@ function nextUp(draft: QuizState) {
     progress.step + 1,
   );
   const adds = stepNewest(following, scale);
-  const level =
-    following.step >= finalStep(scale) ? nextLevel(scale, track) : null;
+  const end = following.step >= finalStep(scale);
+  const level = end ? nextLevel(scale, track) : null;
   const next = drillsFor(track, progress.step)[
     nextDrill(progress, scale, track)
   ];
   return {
     round: !complete && next ? (roundName(next) ?? null) : null,
-    step:
-      adds === null
-        ? null
-        : { number: progress.step + 1, adds: intervalLabel(adds) },
+    step: end
+      ? null
+      : {
+          number: following.step,
+          adds: adds === null ? null : intervalLabel(adds),
+        },
     level: level && {
       number: levelOf(level.scale, level.track)?.number ?? null,
       name: levelName(level),

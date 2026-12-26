@@ -360,6 +360,37 @@ for (const sound of ["melodic", "harmonic"] as const) {
   });
 }
 
+test("the course previews a review step even when it adds no new interval", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "great-ear:intervals",
+      JSON.stringify({
+        version: 2,
+        settings: { progressive: true },
+        progress: {
+          chromatic: { melodic: { step: 12, drill: 0, points: 0, newest: 0 } },
+          major: { melodic: { step: 5, drill: 5, points: 0, newest: 0 } },
+        },
+      }),
+    );
+  });
+  await page.goto("/intervals");
+  const panel = await openCourse(page);
+  await expect(
+    panel.getByRole("button", { name: "Major step 6, Review" }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText("Next: step 6 is a review", { exact: true }),
+  ).toBeVisible();
+  await panel.getByRole("button", { name: "Step up" }).click();
+  await expect(
+    panel.getByRole("heading", { name: "Review", exact: true }),
+  ).toBeVisible();
+  await expect(panel).toContainText("Level 2: Minor");
+});
+
 for (const digit of ["5", "8"]) {
   test(`keyboard focus follows Replay to Next and back after answering with ${digit}`, async ({
     page,
