@@ -55,7 +55,8 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
     await applySettings(page);
     return;
   }
-  await find.settingsSummary(page).click();
+  if (exercise === "chords") await openSettings(page);
+  else await find.settingsSummary(page).click();
   await page.getByRole("radio", { name: "Free" }).check();
   if (group === "Minor" || group === "Sevenths" || group === "Triads") {
     await page.getByRole("radio", { name: group, exact: true }).check();
@@ -73,7 +74,8 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
       if (!(await chip.isChecked())) await chip.check();
     }
   }
-  await find.settingsSummary(page).click();
+  if (exercise === "chords") await applySettings(page);
+  else await find.settingsSummary(page).click();
 }
 
 // A long word can spill out of the label even when the button and the
@@ -134,14 +136,20 @@ async function collisions(page: Page) {
 
     const problems: string[] = [];
     for (const button of group.querySelectorAll("button")) {
-      const label = button.querySelector<HTMLElement>(".answer-label")!;
+      const label = button.querySelector<HTMLElement>(
+        ".answer-label, .ch-quality",
+      )!;
       const box = button.getBoundingClientRect();
       const obstacles = {
         "play icon": button
           .querySelector(".play-icon")
           ?.getBoundingClientRect(),
-        mark: button.querySelector(".mark")?.getBoundingClientRect(),
-        shortcut: shortcutBox(label),
+        mark: button
+          .querySelector(".mark, .ch-status")
+          ?.getBoundingClientRect(),
+        shortcut:
+          button.querySelector("kbd")?.getBoundingClientRect() ??
+          shortcutBox(label),
       };
       const text = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
       const range = document.createRange();
@@ -212,7 +220,7 @@ for (const touch of [true, false]) {
             [320, 24],
           ];
           // Desktop Intervals shares the row with the piano from 900px.
-          if (exercise === "intervals" && !touch)
+          if ((exercise === "intervals" || exercise === "chords") && !touch)
             sizes.unshift([900, 24], [1280, 20]);
           for (const [width, standard] of sizes) {
             await page.setViewportSize({ width, height: 760 });
@@ -233,7 +241,7 @@ for (const touch of [true, false]) {
         await check("before");
         await find
           .actionBar(page)
-          .getByRole("button", { name: /^Play/ })
+          .getByRole("button", { name: /^(Play|Start quiz)/ })
           .click();
         if (exercise === "degrees") await find.awaitDegrees(page);
         await expect(answers.first()).toBeEnabled({ timeout: 15000 });

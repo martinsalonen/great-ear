@@ -1,0 +1,1020 @@
+/*
+ * Chords, on phones: title, wave, verdict, chord strip, piano, then the
+ * answers and the main button, which stay at the bottom of every view. On a
+ * wide screen the listening side sits to the right of the answers.
+ */
+.ch-study {
+  position: relative;
+  --rim: #6f9893;
+  --wash: #e8f3ec;
+  --wash-line: #a9cdbf;
+  --track: #dfe5da;
+  --ember: #cc5224;
+  --ok-fill: #daf5e6;
+  --ok-line: #087347;
+  --ok-text: #075333;
+  --miss-fill: #ffe9e2;
+  --miss-line: #b33921;
+  --miss-text: #882a18;
+  --miss-note: #b33921;
+  color: var(--on);
+}
+.ch-grid {
+  --piano: clamp(150px, 27.4svh, 260px);
+  --read: 55px;
+  --gap: 12px;
+  --option: 66px;
+  --option-gap: 12px;
+  --btn: 58px;
+  --foot: 26px;
+  display: grid;
+  grid-template-areas: "head" "wave" "message" "board" "actions";
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  min-height: calc(
+    100svh - var(--head) - var(--foot) - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
+  padding: 12px 2px 0;
+}
+.ch-grid[data-view="quiz"] {
+  grid-template-areas: "head" "wave" "message" "actions";
+  grid-template-rows: auto minmax(115px, 1fr) auto auto;
+}
+.ch-grid:is([data-count="3"], [data-count="4"]) {
+  --option: 52px;
+  --option-gap: 8px;
+}
+.ch-grid[data-count="5"] {
+  --option: 50px;
+  --option-gap: 8px;
+  --piano: clamp(144px, 23.5svh, 238px);
+}
+.ch-grid :is(button, h2, h3, p) {
+  margin: 0;
+  line-height: 1.15;
+}
+.ch-grid button {
+  touch-action: manipulation;
+  cursor: pointer;
+  letter-spacing: -0.02em;
+}
+.ch-grid button[aria-disabled="true"] {
+  cursor: default;
+}
+.ch-grid button:focus-visible {
+  outline-offset: 3px;
+}
+
+/* Title, step and points. */
+.ch-top {
+  grid-area: head;
+  display: grid;
+  grid-template-areas: "step points" "title title";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-self: start;
+}
+.ch-meta {
+  display: contents;
+}
+.ch-step {
+  grid-area: step;
+  align-self: center;
+  padding-top: 13px;
+  color: var(--primary);
+  font-size: min(0.75rem, 4vw);
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.ch-study .ch-grid .ch-progress {
+  grid-area: points;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 116px;
+  height: 44px;
+  min-height: 0;
+  padding: 6px 2px 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--on);
+  font-size: min(0.9rem, 4.4vw);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.ch-progress svg {
+  flex: none;
+  color: var(--primary);
+}
+.ch-progress i {
+  position: absolute;
+  inset: auto 0 3px;
+  height: 5px;
+  border-radius: 5px;
+  background: var(--track);
+  overflow: hidden;
+}
+.ch-progress b {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--primary);
+}
+main.page-chords .ch-top h2 {
+  grid-area: title;
+  margin-top: 4px;
+  color: var(--on);
+  font-size: min(9.75vw, 2.4rem);
+  font-weight: 620;
+  letter-spacing: -0.055em;
+  line-height: 1.08;
+  text-align: left;
+  text-wrap: balance;
+}
+
+/* A thin wave beside the piano; the whole space while listening. */
+.ch-wave {
+  grid-area: wave;
+  position: relative;
+  min-height: 0;
+  container: ch-wave / size;
+}
+.ch-wave .ribbons {
+  position: absolute;
+  inset: 0;
+}
+.ch-wave .listening-wave {
+  height: min(66%, 22cqw);
+}
+.ch-grid[data-view="quiz"] .listening-wave {
+  height: min(78%, 50cqw);
+}
+.ch-wave .listening-wave .coral {
+  stroke: var(--ember);
+}
+@container ch-wave (height < 24px) {
+  .ch-wave .ribbons {
+    display: none;
+  }
+}
+
+/* The verdict or example, with its points. */
+.ch-feedback {
+  grid-area: message;
+  padding-bottom: 12px;
+  text-align: left;
+}
+.ch-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ch-grid .ch-feedback h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 28px;
+  color: var(--on);
+  font-size: min(1.4rem, 5.9vw);
+  font-weight: 640;
+  letter-spacing: -0.045em;
+  text-align: left;
+}
+.ch-feedback p,
+.ch-hint p {
+  color: var(--on-var);
+  font-size: min(0.9rem, 3.75vw);
+  line-height: 1.3;
+  text-align: left;
+}
+.ch-feedback .ch-result + p {
+  margin-top: 5px;
+}
+.ch-grid[data-view="quiz"] .ch-feedback {
+  padding-bottom: 8px;
+}
+.ch-feedback p[role="alert"] {
+  color: var(--miss-note);
+  font-weight: 600;
+}
+.ch-study .ch-grid .ch-example-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.ch-example-action::after {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
+}
+.ch-status {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: white;
+  font-size: 19px;
+  font-weight: 760;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.ch-status.example {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.ch-status.example svg {
+  width: 100%;
+  height: 100%;
+}
+.ch-status.good {
+  background: #087347;
+}
+.ch-status.bad {
+  background: #b33921;
+}
+.ch-points {
+  flex: none;
+  color: var(--on-var);
+  font-size: min(0.9rem, 3.7vw);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ch-points[data-tone="right"] {
+  color: var(--ok-note, #087347);
+  font-weight: 600;
+}
+.ch-points[data-tone="miss"] {
+  color: var(--miss-note);
+  font-weight: 600;
+}
+
+/* The chord strip and the piano. */
+.ch-visual {
+  grid-area: board;
+  align-self: end;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--read) var(--piano);
+  gap: var(--gap);
+  padding-bottom: 6px;
+}
+.ch-score {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--wash-line);
+  border-radius: 15px;
+  background: var(--wash);
+  color: var(--on);
+}
+.ch-symbol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-inline: 4px;
+  font-size: min(1rem, 4.1vw);
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  text-align: center;
+  text-wrap: balance;
+}
+.ch-symbol strong {
+  font-weight: 620;
+}
+.ch-symbol small {
+  margin-top: 2px;
+  color: var(--on-var);
+  font-size: 0.75em;
+  letter-spacing: -0.01em;
+}
+.ch-pitch {
+  flex: 0 0 21%;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: min(1.12rem, 4.6vw);
+  line-height: 1.1;
+}
+.ch-pitch b {
+  padding: 0 9px;
+  border: 1.5px solid transparent;
+  border-radius: 7px;
+  font-weight: 640;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.ch-pitch small {
+  font-size: 0.72em;
+  font-weight: 640;
+  white-space: nowrap;
+}
+.ch-score[data-notes="4"] .ch-symbol {
+  padding-inline: 2px;
+  font-size: min(0.86rem, 3.45vw, 15px);
+}
+.ch-score[data-notes="4"] .ch-pitch {
+  flex-basis: 15.5%;
+  font-size: min(1.02rem, 4.1vw);
+}
+.ch-score[data-notes="4"] .ch-pitch b {
+  padding-inline: 4px;
+}
+.ch-pitch[data-highlight="change"] b {
+  border-color: #405d82;
+  background: #e2eaf6;
+  color: #405d82;
+}
+.ch-pitch[data-highlight="right"] b {
+  border-color: #087347;
+  background: #daf5e6;
+  color: #087347;
+}
+.ch-pitch[data-highlight="miss"] b {
+  border-color: #b33921;
+  background: #ffe9e2;
+  color: #b33921;
+}
+.ch-score .ch-pitch[data-ring="true"] b {
+  border-color: #a66204;
+  background: #ffdd89;
+  color: #4c3209;
+}
+
+/* The piano is the same instrument in light and dark. */
+.ch-board {
+  container: ch-board / size;
+  display: grid;
+  grid-template-rows: 17% 83%;
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  padding: 0 2px;
+  border: 2px solid #193733;
+  border-radius: 15px 15px 8px 8px;
+  background: #193733;
+  box-shadow: 0 6px 0 #b8c5ba;
+  overflow: hidden;
+}
+.ch-rail {
+  position: relative;
+  box-sizing: border-box;
+  border-bottom: 3px solid #a34a34;
+  color: #fce5b5;
+  font-size: clamp(9px, 1.3svh, 11px);
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.ch-rail > span {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #d5e4dc;
+  white-space: nowrap;
+}
+.ch-rail .ch-single {
+  color: #fce5b5;
+  font-size: clamp(14px, 7cqh, 17px);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.ch-distance {
+  position: absolute;
+  bottom: 0;
+  height: 20%;
+  box-sizing: border-box;
+  border: 2px solid #fce5b5;
+  border-bottom: none;
+}
+.ch-distance > span {
+  position: absolute;
+  bottom: calc(100% + 1px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.ch-board .keyboard {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Highlight both chord playback and individually played keys. */
+.ch-board .guided-keys g[data-midi]:is(.ringing, .pressed) > rect:first-child {
+  fill: #ffdd89;
+  stroke: #a66204;
+  stroke-width: 1.5;
+}
+.ch-board
+  .guided-keys
+  g[data-midi][role="button"]:focus-visible
+  > rect:first-child {
+  stroke: #007bcd;
+  stroke-width: 2;
+}
+/* Too small for a stamp on every one of several changed notes. */
+@container ch-board (height < 150px) {
+  .ch-board[data-dense="true"] :is(.stamp, .outcome) {
+    display: none;
+  }
+}
+
+/* Hint, answers and the main button. */
+.ch-actions {
+  grid-area: actions;
+  align-self: end;
+  min-width: 0;
+}
+.ch-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 0 7px;
+}
+.ch-study .ch-grid .ch-compare {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 0;
+  padding: 0 2px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--primary);
+  font-size: min(0.9rem, 3.75vw);
+  font-weight: 620;
+  line-height: 1.3;
+}
+.ch-compare::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px -7px;
+}
+.ch-compare svg {
+  width: 10px;
+  height: 10px;
+}
+.ch-study .ch-grid .ch-compare:is(:hover, [data-sound="true"]) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ch-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--option-gap);
+}
+.ch-study .ch-grid .ch-option {
+  position: relative;
+  flex: 0 0 calc((100% - var(--option-gap)) / 2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--option);
+  min-height: 0;
+  padding: 0 10px;
+  border: 2px solid var(--rim);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--on);
+  font-size: min(1.12rem, 4.7vw);
+  font-weight: 640;
+}
+.ch-study .ch-grid:not([data-count="2"]) .ch-option {
+  font-size: min(0.98rem, 4vw);
+}
+.ch-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.12;
+  text-align: center;
+  text-wrap: balance;
+}
+.ch-grid:not([data-count="2"]) .ch-label {
+  gap: 2px;
+}
+.ch-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--on-var);
+  font-size: min(0.8rem, 3.35vw, 14px);
+  font-weight: 480;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.ch-play {
+  display: grid;
+}
+.ch-play svg {
+  width: 10px;
+  height: 10px;
+}
+.ch-study .ch-grid .ch-option[data-grade="right"] {
+  border-color: var(--ok-line);
+  background: var(--ok-fill);
+  color: var(--ok-text);
+}
+.ch-study .ch-grid .ch-option[data-grade="miss"] {
+  border-color: var(--miss-line);
+  background: var(--miss-fill);
+  color: var(--miss-text);
+}
+.ch-study .ch-grid .ch-option:is([data-grade="right"], [data-grade="miss"]) {
+  padding: 0 8px 0 27px;
+}
+.ch-option:is([data-grade="right"], [data-grade="miss"]) .ch-sub {
+  color: inherit;
+  font-weight: 600;
+}
+.ch-option > .ch-status {
+  position: absolute;
+  left: 9px;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+}
+.ch-study .ch-grid .ch-option[data-sound="true"] {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.ch-study .ch-grid .ch-option[aria-disabled="true"] {
+  border-color: var(--outline-var);
+  background: transparent;
+  color: var(--on-var);
+}
+/* Five answers: only the graded ones keep their second line. */
+.ch-grid[data-count="5"] .ch-option[data-grade="none"] .ch-label {
+  flex-direction: row;
+  gap: 7px;
+}
+.ch-grid[data-count="5"]
+  .ch-option[data-grade="none"]
+  .ch-sub
+  > span:not(.ch-play) {
+  display: none;
+}
+.ch-grid[data-count="5"] .ch-sub:not(:has(.ch-play)) {
+  display: none;
+}
+.ch-controls {
+  padding-top: 10px;
+}
+.ch-study .ch-grid .ch-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  width: 100%;
+  height: var(--btn);
+  min-height: 44px;
+  border: none;
+  border-radius: 99px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: min(1.12rem, 4.7vw);
+  font-weight: 620;
+}
+.ch-main svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+}
+
+/* Short or narrow phones: everything through the main button in one view. */
+@media (max-width: 899px) and (height < 760px), (max-width: 365px) {
+  main.page-chords:has(.ch-study) {
+    --head: 49px;
+  }
+  .ch-study .ch-grid {
+    --read: 48px;
+    --gap: 8px;
+    --option: 54px;
+    --option-gap: 8px;
+    --btn: 48px;
+    --foot: 12px;
+    padding-top: 4px;
+  }
+  .ch-study .ch-grid:not([data-count="2"]) {
+    --option: 46px;
+    --option-gap: 6px;
+  }
+  .ch-study .ch-grid[data-count="5"] {
+    --piano: clamp(126px, 24svh, 208px);
+  }
+  .ch-step {
+    padding-top: 6px;
+  }
+  .ch-study .ch-grid .ch-progress {
+    height: 36px;
+    padding-top: 0;
+  }
+  main.page-chords .ch-top h2 {
+    margin-top: 2px;
+    font-size: min(1.85rem, 9vw);
+  }
+  .ch-feedback {
+    padding-bottom: 8px;
+  }
+  .ch-grid .ch-feedback h3 {
+    min-height: 24px;
+    font-size: min(1.25rem, 5.7vw);
+  }
+  .ch-feedback .ch-status {
+    width: 24px;
+    height: 24px;
+    font-size: 17px;
+  }
+  .ch-feedback .ch-result + p {
+    margin-top: 4px;
+  }
+  .ch-hint {
+    padding: 6px 0;
+  }
+  .ch-controls {
+    padding-top: 8px;
+  }
+  .ch-pitch b {
+    padding-inline: 5px;
+  }
+  .ch-score[data-notes="4"] .ch-pitch b {
+    padding-inline: 2px;
+  }
+  .ch-label {
+    gap: 2px;
+  }
+  /* Three or more answers: one line each, the grade as its icon. */
+  .ch-grid:not([data-count="2"]) .ch-option .ch-label {
+    flex-direction: row;
+    gap: 6px;
+  }
+  .ch-grid:not([data-count="2"]) .ch-option .ch-sub > span:not(.ch-play),
+  .ch-grid:not([data-count="2"]) .ch-sub:not(:has(.ch-play)) {
+    display: none;
+  }
+  .ch-study .ch-grid:not([data-count="2"]) .ch-option {
+    font-size: min(0.94rem, 3.9vw);
+  }
+  .ch-study
+    .ch-grid:not([data-count="2"])
+    .ch-option:is([data-grade="right"], [data-grade="miss"]) {
+    padding: 0 8px 0 28px;
+  }
+}
+@media (max-width: 365px) {
+  .ch-grid[data-count="5"] .ch-option .ch-sub {
+    display: none;
+  }
+  .ch-option > .ch-status {
+    left: 7px;
+    width: 17px;
+    height: 17px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 899px) and (max-height: 635px) {
+  .ch-study .ch-grid {
+    --piano: clamp(140px, 26svh, 165px);
+    --option: 48px;
+    --btn: 46px;
+  }
+  .ch-study .ch-grid:not([data-count="2"]) {
+    --option: 42px;
+  }
+  .ch-study .ch-grid[data-count="5"] {
+    --piano: 126px;
+    --read: 46px;
+  }
+  .ch-study .ch-grid .ch-progress {
+    height: 32px;
+  }
+  /* The title joins the points on one line. */
+  .ch-grid:not([data-count="2"]) .ch-top {
+    grid-template-areas: "title points";
+  }
+  .ch-grid:not([data-count="2"]) .ch-step {
+    display: none;
+  }
+  main.page-chords .ch-grid:not([data-count="2"]) .ch-top h2 {
+    align-self: center;
+    margin: 0;
+    font-size: 1.35rem;
+  }
+}
+
+@media (min-width: 900px) and (height >= 530px) {
+  main.page-chords:has(.ch-study) {
+    max-width: 67.5rem;
+    --head: 80px;
+  }
+  .ch-study .ch-grid {
+    --piano: clamp(190px, 29svh, 300px);
+    --read: 56px;
+    --option: 70px;
+    --option-gap: 12px;
+    --btn: 60px;
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+    grid-template-rows: minmax(min-content, 1fr) auto auto;
+    grid-template-areas: "head wave" "head message" "actions board";
+    column-gap: min(6vw, 72px);
+    min-height: min(800px, calc(100svh - var(--head) - 26px));
+    padding: min(5vh, 40px) 0 min(4.25vh, 34px);
+  }
+  .ch-study .ch-grid[data-view="quiz"] {
+    grid-template-areas: "head wave" "message wave" "actions wave";
+  }
+  .ch-study .ch-grid:not([data-count="2"]) {
+    --option: 58px;
+    --option-gap: 10px;
+  }
+  .ch-study .ch-grid[data-count="5"] {
+    --option: clamp(50px, 7.2svh, 58px);
+  }
+  .ch-top {
+    grid-template-areas: "step" "title" "points";
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    padding-top: 10px;
+  }
+  .ch-step {
+    padding-top: 0;
+  }
+  main.page-chords .ch-top h2 {
+    margin-top: 6px;
+    font-size: clamp(2.5rem, 4.15vw, 3.3rem);
+  }
+  .ch-study .ch-grid .ch-progress {
+    gap: 9px;
+    min-width: 0;
+    margin-top: 7px;
+    padding: 0 4px 0 0;
+    font-size: 0.9rem;
+  }
+  .ch-progress i {
+    position: static;
+    order: -1;
+    width: 160px;
+    height: 6px;
+    margin-right: 13px;
+  }
+  .ch-wave .listening-wave {
+    height: min(82%, 36cqw);
+  }
+  .ch-grid:not([data-view="quiz"]) .ch-feedback,
+  .ch-visual {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 500px;
+    justify-self: center;
+  }
+  .ch-grid .ch-feedback h3 {
+    font-size: 1.45rem;
+  }
+  .ch-hint {
+    padding: 0 0 10px;
+  }
+  .ch-grid[data-view="quiz"] .ch-feedback {
+    padding-bottom: 10px;
+  }
+  .ch-controls {
+    padding-top: 12px;
+  }
+  .ch-study .ch-grid .ch-option {
+    font-size: min(1.15rem, 19px);
+  }
+  .ch-study .ch-grid:not([data-count="2"]) .ch-option {
+    font-size: clamp(14px, 1.25vw, 17px);
+  }
+  .ch-study .ch-grid .ch-option:is([data-grade="right"], [data-grade="miss"]) {
+    padding: 0 12px 0 34px;
+  }
+  .ch-option > .ch-status {
+    left: clamp(9px, 1.3vw, 17px);
+    width: 22px;
+    height: 22px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .ch-study {
+    --rim: #7e9f99;
+    --wash: #183c36;
+    --wash-line: #3b6a60;
+    --track: #344c46;
+    --ember: var(--chords-ink);
+    --ok-fill: var(--ok-container);
+    --ok-line: #4fae80;
+    --ok-text: var(--on-ok-container);
+    --ok-note: #8fdcb2;
+    --miss-fill: var(--bad-container);
+    --miss-line: #e0806c;
+    --miss-text: var(--on-bad-container);
+    --miss-note: #ffb4ab;
+  }
+  .ch-board {
+    box-shadow: 0 6px 0 #0a1816;
+  }
+}
+@media (hover: hover) {
+  .ch-grid .ch-option:not([aria-disabled="true"]):hover {
+    filter: brightness(0.97);
+  }
+  .ch-grid .ch-main:not([aria-disabled="true"]):hover {
+    filter: brightness(0.91);
+  }
+}
+
+/* Settings, stats and course panels. */
+#sheet .ch-preferences {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 21px 24px;
+  color: var(--ink);
+}
+#sheet .ch-preferences fieldset {
+  margin: 0 0 19px;
+  border: none;
+  padding: 0;
+}
+#sheet .ch-preferences legend {
+  font-size: 1rem;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+#sheet .ch-preferences .segments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: var(--sand);
+  padding: 4px;
+  border-radius: 16px;
+}
+#sheet .ch-preferences .segments > label {
+  padding: 10px 6px;
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 14px;
+  text-align: center;
+  flex: 1 1 74px;
+  cursor: pointer;
+}
+#sheet .ch-preferences label:has(input:checked) {
+  color: var(--sea);
+  background: var(--paper);
+  box-shadow: 0 1px 4px #153d3520 inset;
+  outline: 1.5px solid var(--sea);
+}
+#sheet .ch-preferences .segmented-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--sub);
+}
+#sheet .ch-preferences .settings-row {
+  display: block;
+}
+#sheet .ch-preferences .settings-row label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}
+#sheet .ch-preferences .interval-chips {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+#sheet .ch-preferences .chip {
+  padding: 10px 12px;
+  background: var(--sand);
+}
+#sheet .ch-preferences .chips-label {
+  width: 100%;
+  text-align: left;
+  font-weight: 600;
+}
+#sheet .ch-preferences .course {
+  margin-top: 0;
+}
+#sheet .ch-preferences .step-line p {
+  text-align: center;
+}
+#sheet .ch-preferences h3 {
+  font-weight: 650;
+  margin-top: 24px;
+}
+#sheet .ch-preset {
+  display: grid;
+  gap: 8px;
+}
+#sheet .ch-preset button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--sand);
+  border-radius: 12px;
+  color: var(--ink);
+}
+#sheet .ch-preset small {
+  font-weight: 500;
+  color: var(--sub);
+}
+#sheet .ch-preferences table {
+  width: 100%;
+  font-size: 0.87rem;
+}
+
+#sheet .ch-preferences .course-next {
+  min-height: 3em;
+}
+@media (max-width: 899px) and (height <= 560px) {
+  .ch-study .ch-grid[data-count="5"] {
+    --option-gap: 4px;
+    --gap: 5px;
+    --foot: 6px;
+    --piano: 118px;
+    --read: 42px;
+    --btn: 44px;
+    padding-top: 0;
+  }
+  .ch-grid[data-count="5"] .ch-hint {
+    padding: 4px 0;
+  }
+  .ch-grid[data-count="5"] .ch-hint p {
+    font-size: 12px;
+  }
+  .ch-grid[data-count="5"] .ch-feedback {
+    padding-bottom: 4px;
+  }
+  .ch-grid[data-count="5"] .ch-controls {
+    padding-top: 5px;
+  }
+}
+
+.ch-study .ch-grid[data-starter="false"] .ch-option {
+  container-type: inline-size;
+}
+.ch-grid[data-starter="false"] .ch-label {
+  font-size: clamp(12px, 10.5cqw, 16px);
+  max-width: 100%;
+}
+.ch-grid[data-starter="false"] .ch-sub {
+  font-size: clamp(10px, 8cqw, 13px);
+}
+.ch-grid[data-starter="false"] .ch-quality {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+@container (width < 175px) {
+  .ch-grid[data-starter="false"] .ch-label .ch-sub > span:not(.ch-play) {
+    display: none;
+  }
+  .ch-grid[data-starter="false"] .ch-label .ch-sub:not(:has(.ch-play)) {
+    display: none;
+  }
+  .ch-grid[data-starter="false"] .ch-option .ch-label {
+    flex-direction: row;
+    gap: 4px;
+  }
+}
+@media (min-width: 900px) and (height >=530px) {
+  .ch-grid[data-starter="false"] .ch-option .ch-label {
+    font-size: clamp(13px, 10cqw, 17px);
+  }
+}

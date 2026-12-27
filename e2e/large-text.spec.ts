@@ -19,7 +19,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       });
     });
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals" || exercise === "degrees") {
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    ) {
       await chooseFree(page);
     } else {
       await find.settingsSummary(page).click();
@@ -32,7 +36,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
         : page.getByRole("group", { name: "Answers" }).getByRole("button")
     ).first();
     const bar = find.actionBar(page).getByRole("button");
-    await page.getByRole("button", { name: /^Play/ }).click();
+    await page
+      .getByRole("button", {
+        name: exercise === "chords" ? "Start quiz" : /^Play/,
+      })
+      .click();
 
     await expect(async () => {
       const next = page.getByRole("button", { name: /^Next/ });
@@ -102,45 +110,28 @@ test("intervals keeps room for long results at 360px with 20px text (#62)", asyn
   );
 });
 
-// Check the longest text directly, independent of the random question.
-for (const [exercise, feedback] of Object.entries({
-  degrees: [
-    "Not quite: it was ♭5 se (B𝄫 in E♭ major). You chose ♯4 fi. Path to do: se → fa → mi → re → do.",
-  ],
-  chords: [
-    "Not quite: it was Half-diminished 7th, Gø7 (F G B♭ D♭). You chose Diminished 7th.",
-    "Not quite: it was Diminished-major 7th, G♭°(maj7) (G♭ B𝄫 D𝄫 F). You chose Dominant 7th ♯5.",
-  ],
-})) {
-  test(`${exercise} keeps room for long results at 360px with 20px text (#62)`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 360, height: 760 });
-    await page.goto(`/${exercise}`);
-    await page.evaluate(
-      () => (document.documentElement.style.fontSize = "20px"),
-    );
-    if (exercise === "degrees") await chooseFree(page);
-    else {
-      await find.settingsSummary(page).click();
-      await page.getByText("Free", { exact: true }).click();
-      await find.settingsSummary(page).click();
-    }
-    await page.getByRole("button", { name: /^Play/ }).click();
-    await expect(page.getByRole("button", { name: /^Replay/ })).toBeVisible();
-    if (exercise === "degrees") await find.awaitDegrees(page);
-    const slot = find.resultSlot(page);
-    const before = (await slot.boundingBox())?.height;
-    await page.keyboard.press("1");
-    await expect(find.result(page)).toBeVisible();
-    for (const text of feedback) {
-      await find.result(page).evaluate((p, text) => {
-        p.textContent = text;
-      }, text);
-      expect((await slot.boundingBox())?.height, text).toEqual(before);
-    }
+// Chords tests the real long answers in chords.spec.ts. Here the result
+// slot itself displays the full scale-degree explanation.
+test("degrees keeps room for long results at 360px with 20px text (#62)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/degrees");
+  await page.evaluate(() => (document.documentElement.style.fontSize = "20px"));
+  await chooseFree(page);
+  await page.getByRole("button", { name: /^Play/ }).click();
+  await expect(page.getByRole("button", { name: /^Replay/ })).toBeVisible();
+  await find.awaitDegrees(page);
+  const slot = find.resultSlot(page);
+  const before = (await slot.boundingBox())!.height;
+  await page.keyboard.press("1");
+  await expect(find.result(page)).toBeVisible();
+  await find.result(page).evaluate((p) => {
+    p.textContent =
+      "Not quite: it was ♭5 se (B𝄫 in E♭ major). You chose ♯4 fi. Path to do: se → fa → mi → re → do.";
   });
-}
+  expect((await slot.boundingBox())!.height).toEqual(before);
+});
 
 for (const length of [3, 4, 5, 6]) {
   test(`progressions keeps the answers still when comparing ${length} chords (#62)`, async ({

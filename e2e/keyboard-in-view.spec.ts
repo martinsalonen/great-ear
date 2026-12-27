@@ -86,7 +86,11 @@ async function answerWrongly(
     .getByRole("button");
   // Every answer in the group, as chromatic practice offers them all.
   expect(await answers.count()).toBe(ANSWERS[exercise]);
-  await page.getByRole("button", { name: /^Play/ }).click();
+  await page
+    .getByRole("button", {
+      name: exercise === "chords" ? "Start quiz" : /^Play/,
+    })
+    .click();
   await expect(async () => {
     const next = page.getByRole("button", { name: /^Next/ });
     if (await next.isVisible()) await next.click();
@@ -133,7 +137,7 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
           ? find.resultSlot(page)
           : exercise === "intervals"
             ? page.locator(".verdict")
-            : find.result(page),
+            : find.resultSlot(page),
         ...(await page
           .getByRole("group", {
             name: exercise === "degrees" ? "Resolutions" : "Answers",
@@ -204,14 +208,18 @@ for (const exercise of ["intervals", "chords"] as const) {
     await page.evaluate(() => window.scrollTo(0, 0));
     const where = () =>
       page.evaluate(() =>
-        [".keyboard", ".action-bar button"].map((selector) =>
-          Math.round(
-            document.querySelector(selector)?.getBoundingClientRect().y ?? NaN,
-          ),
+        [".keyboard", ".action-bar button, .ch-controls button"].map(
+          (selector) =>
+            Math.round(
+              document.querySelector(selector)?.getBoundingClientRect().y ??
+                NaN,
+            ),
         ),
       );
     const before = await where();
-    const nowPlaying = page.getByText(/^Playing: /);
+    const nowPlaying = page
+      .getByRole("status")
+      .filter({ hasText: /^Playing: / });
     await page.getByRole("button", { name: "Compare" }).click();
     // The longest it says: your choice, with its notes.
     await expect(nowPlaying).toHaveText(/, your choice$/);
@@ -346,7 +354,11 @@ async function playQuestion(
     { key, save, text },
   );
   await page.goto(`/#/${exercise}`);
-  await page.getByRole("button", { name: /^Play/ }).click();
+  await page
+    .getByRole("button", {
+      name: exercise === "chords" ? "Start quiz" : /^Play/,
+    })
+    .click();
   if (exercise === "degrees") return find.awaitDegrees(page);
   await expect(
     page.getByRole("group", { name: "Answers" }).getByRole("button").first(),
@@ -402,7 +414,7 @@ for (const exercise of ["intervals", "degrees", "chords"] as const) {
         ] as const,
       );
       await answerWrongly(page, exercise, 20);
-      if (exercise === "intervals" || exercise === "degrees") {
+      {
         // The modal covers the controls while open. Dismissing it restores
         // the same answered question, ready for keyboard navigation.
         if (settings === "open") {
@@ -468,6 +480,10 @@ test("progressions: on a phone on its side, Play stays at the bottom of the scre
     await bar.evaluate((element) => getComputedStyle(element).position),
   ).toBe("sticky");
   await expect(
-    bar.getByRole("button", { name: /^Play/ }).first(),
+    bar
+      .getByRole("button", {
+        name: /^Play/,
+      })
+      .first(),
   ).toBeInViewport({ ratio: 1 });
 });

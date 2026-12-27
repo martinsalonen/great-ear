@@ -120,7 +120,7 @@ h3 {
 
 /* Keep the exercise palette and the reading width on inner pages. The
    footer sits outside main, so widen the whole start page together. */
-:root:has(.page-home, .page-intervals, .page-degrees) {
+:root:has(.page-home, .page-intervals, .page-degrees, .page-chords) {
   --bg: #fefbf3;
   --on: #133b38;
   --on-var: #445e59;
@@ -128,7 +128,7 @@ h3 {
   --container: #f4f2e9;
 }
 @media (prefers-color-scheme: dark) {
-  :root:has(.page-home, .page-intervals, .page-degrees) {
+  :root:has(.page-home, .page-intervals, .page-degrees, .page-chords) {
     --bg: #102320;
     --on: #eef7ef;
     --on-var: #b6ccc4;

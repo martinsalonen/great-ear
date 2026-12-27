@@ -1,0 +1,104 @@
+.printed-keys {
+  --print: #272722;
+}
+.printed-keys [data-degree="1"] {
+  --paper: #93b3c9;
+}
+.printed-keys [data-degree="b2"] {
+  --paper: #e3daca;
+}
+.printed-keys [data-degree="2"] {
+  --paper: #e8d59e;
+}
+.printed-keys [data-degree="b3"] {
+  --paper: #bdc1d0;
+}
+.printed-keys [data-degree="3"] {
+  --paper: #bca5bf;
+}
+.printed-keys [data-degree="4"] {
+  --paper: #a0c8b8;
+}
+.printed-keys [data-degree="#4"],
+.printed-keys [data-degree="b5"] {
+  --paper: #c9a9a2;
+}
+.printed-keys [data-degree="5"] {
+  --paper: #d69c73;
+}
+.printed-keys [data-degree="#5"],
+.printed-keys [data-degree="b6"] {
+  --paper: #c5d8d6;
+}
+.printed-keys [data-degree="bb7"],
+.printed-keys [data-degree="6"] {
+  --paper: #b5ba85;
+}
+.printed-keys [data-degree="b7"] {
+  --paper: #c9c4b6;
+}
+.printed-keys [data-degree="7"] {
+  --paper: #e5bbb3;
+}
+/* Only eligible notes get paper. Other degrees stay readable as landmarks. */
+.printed-keys [data-midi] stop {
+  stop-color: var(--paper);
+}
+.printed-keys :is(.ringing, .target, .mistake, .pressed, .lit) > .degree-wash {
+  display: none;
+}
+.printed-keys .degree-paper {
+  filter: drop-shadow(0 0.15px 0.24px rgb(48 37 10 / 12%));
+}
+.printed-keys .key-guide.target {
+  --print: #065433;
+  --paper: #e2efd2;
+}
+.printed-keys .key-guide.mistake {
+  --print: #922217;
+  --paper: #ffe6cd;
+}
+.printed-keys .key-guide:not([data-degree]) {
+  --ink: #576865;
+}
+.printed-keys .key-guide.on-black:not([data-degree]) {
+  --ink: #c1d1cd;
+}
+.printed-keys .key-guide:not([data-degree]) path {
+  display: none;
+}
+.printed-keys .key-guide text:not(.outcome) {
+  font-family: inherit;
+  font-size: 7px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.printed-keys .key-guide text.syllable {
+  font-size: 8.5px;
+  letter-spacing: -0.02em;
+}
+.printed-keys .key-guide.on-black text:not(.outcome) {
+  font-size: 6.4px;
+}
+.printed-keys .key-guide.on-black text.syllable {
+  font-size: 6.7px;
+}
+@container (height < 180px) {
+  .printed-keys .key-guide text:not(.outcome) {
+    font-size: 8px;
+  }
+  .printed-keys .key-guide text.syllable {
+    font-size: 9.5px;
+  }
+  .printed-keys .key-guide.on-black text:not(.outcome) {
+    font-size: 7.6px;
+  }
+  .printed-keys .key-guide.on-black text.syllable {
+    font-size: 7.4px;
+  }
+}
+.printed-keys .key-guide[data-degree] text:not(.outcome) {
+  font-weight: 700;
+  fill: var(--print);
+  translate: 0 -1.05px;
+}

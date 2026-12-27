@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import { watchSamples, expectSilence } from "./watchSamples";
 import {
   applySettings,
   openSettings,
@@ -91,28 +92,6 @@ test("answers on either Do, remembers the selected key, plays the question at it
   await expect(keys(page, "3")).toHaveClass(/pressed/);
   await expectTotals(page, "1 answered, 1 correct");
 });
-
-// Count actual sample starts after the question, even if a second tap
-// interrupts playback before the first piano highlight is drawn.
-async function watchSamples(page: Page) {
-  const count = await page.evaluateHandle(() => {
-    const source = AudioBufferSourceNode.prototype;
-    const start = source.start;
-    let starts = 0;
-    source.start = function (...args) {
-      starts++;
-      start.apply(this, args);
-    };
-    return () => starts;
-  });
-  return () => count.evaluate((read) => read());
-}
-
-async function expectSilence(page: Page, starts: () => Promise<number>) {
-  // Include the double-tap window and the piano's scheduling delay.
-  await page.waitForTimeout(500);
-  expect(await starts()).toBe(0);
-}
 
 test("a wrong piano answer stays silent until Compare plays both paths", async ({
   page,

@@ -63,6 +63,30 @@ describe("answering", () => {
     expect(chordTotals(once.tally)).toEqual({ answered: 1, correct: 1 });
   });
 
+  it("fits an added Major option below C6 before grading, preserving the question", () => {
+    const quiz = startChordQuiz(() => 0, {
+      ...DEFAULT_CHORD_SETTINGS,
+      chosen: ["m", "dim"],
+      octave: 4,
+      inversions: [2],
+    });
+    const state: ChordQuizState = {
+      ...quiz,
+      question: {
+        ...quiz.question,
+        root: "A",
+        quality: "m",
+        inversion: 2,
+        shift: 0,
+      },
+    };
+    const expanded = toggleChord(state, "M");
+    expect(expanded.question).toEqual({ ...state.question, shift: -1 });
+    expect(toggleChord(answerRight(state), "M").question).toEqual(
+      state.question,
+    );
+  });
+
   it("keeps the root for as long as set", () => {
     let state = changeChordSettings(startChordQuiz(seeded()), {
       rootRotation: 5,
@@ -266,6 +290,25 @@ describe("a completed level in a save (#162's review)", () => {
     expect(restored?.courseNext).toBe("sevenths");
     const next = nextChordQuestion(restored!, seeded());
     expect(currentChordLevel(next)).toBe("sevenths");
+  });
+
+  it("advances after leaving a completed level for Free and resuming", () => {
+    const completed = fromSavedChords(
+      {
+        version: 1,
+        progressive: true,
+        settings: { group: "triads" },
+        progress: { triads: { step: 4 } },
+      },
+      seeded(),
+    )!;
+    expect(completed.courseNext).toBe("sevenths");
+    const free = setChordProgressive(completed, false);
+    expect(free.courseNext).toBeNull();
+    const resumed = setChordProgressive(free, true, seeded());
+    expect(
+      currentChordLevel(nextChordQuestion(answerRight(resumed), seeded())),
+    ).toBe("sevenths");
   });
 
   it("stays put when the last level is complete", () => {

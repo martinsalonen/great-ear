@@ -15,7 +15,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
         document.documentElement.style.fontSize = "20px";
       });
     }
-    if (exercise === "intervals" || exercise === "degrees") {
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    ) {
       await chooseFree(page);
     } else {
       await find.settingsSummary(page).click();
@@ -26,7 +30,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     const status = slot.locator("p[role=status]");
     await expect(status).toBeEmpty();
     const original = await status.elementHandle();
-    await page.getByRole("button", { name: /^Play/ }).click();
+    await page
+      .getByRole("button", {
+        name: exercise === "chords" ? "Start quiz" : /^Play/,
+      })
+      .click();
     const first = (
       exercise === "degrees"
         ? find.degreeKeys(page)

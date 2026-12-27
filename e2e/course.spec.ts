@@ -214,10 +214,16 @@ const places: [
 for (const [exercise, where, settings, progress, lines] of places) {
   test(`${exercise} says what's next at ${where}`, async ({ page }) => {
     await openAt(page, exercise, settings, progress);
-    if (exercise !== "degrees") await expect(find.stepLine(page)).toBeVisible();
-    if (exercise === "intervals" || exercise === "degrees")
+    if (exercise !== "degrees" && exercise !== "chords")
+      await expect(find.stepLine(page)).toBeVisible();
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    )
       await openCourse(page);
-    if (exercise === "degrees") await expect(find.stepLine(page)).toBeVisible();
+    if (exercise === "degrees" || exercise === "chords")
+      await expect(find.stepLine(page)).toBeVisible();
     await expect(find.courseNext(page)).toHaveText(lines);
   });
 }
@@ -234,7 +240,11 @@ for (const [exercise, preference] of [
     const stored = (name: string) =>
       page.evaluate((key) => localStorage.getItem(key), `great-ear:${name}`);
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals" || exercise === "degrees") {
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    ) {
       const dialog = settingsPanel(page);
       await expect(
         page.getByRole("button", { name: "Settings", exact: true }),
@@ -289,6 +299,25 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await page.goto(`/#/${exercise}`);
     const step = find.stepLine(page);
+    if (exercise === "chords") {
+      const course = await openCourse(page);
+      await course.getByRole("button", { name: "Step up" }).click();
+      const place = await step.innerText();
+      await closePanel(page);
+      await chooseFree(page);
+      await openCourse(page);
+      await expect(step).toHaveCount(0);
+      await course
+        .getByRole("button", { name: "Resume course" })
+        .press("Enter");
+      await expect(step).toHaveText(place);
+      await expect(page.getByRole("group", { name: "Course" })).toBeFocused();
+      await closePanel(page);
+      await expect(
+        page.getByRole("button", { name: /^Your course, Step/ }),
+      ).toBeFocused();
+      return;
+    }
     if (exercise === "degrees") {
       const panel = await openCourse(page);
       await panel.getByRole("button", { name: "Step up" }).click();
@@ -362,7 +391,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals" || exercise === "degrees")
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    )
       await openCourse(page);
     await expect(find.courseNext(page)).toHaveCount(2);
     const overflow = () =>
@@ -370,14 +403,22 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
         () => document.documentElement.scrollWidth - window.innerWidth,
       );
     expect(await overflow()).toBeLessThanOrEqual(0);
-    if (exercise === "intervals" || exercise === "degrees") {
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    ) {
       const overflow = await coursePanel(page).evaluate(
         (panel) => panel.scrollWidth - panel.clientWidth,
       );
       expect(overflow).toBeLessThanOrEqual(0);
       await closePanel(page);
     }
-    await expect(page.getByRole("button", { name: /^Play/ })).toBeInViewport({
+    await expect(
+      page.getByRole("button", {
+        name: exercise === "chords" ? "Start quiz" : /^Play/,
+      }),
+    ).toBeInViewport({
       ratio: 1,
     });
   });
@@ -434,13 +475,25 @@ for (const [exercise, settings, progress, text] of news) {
     let before = 0;
     await expect(async () => {
       await openAt(page, exercise, settings, progress(11));
-      if (exercise === "intervals" || exercise === "degrees")
+      if (
+        exercise === "intervals" ||
+        exercise === "degrees" ||
+        exercise === "chords"
+      )
         await openCourse(page);
       await expect(find.courseNext(page)).toHaveCount(2);
-      if (exercise === "intervals" || exercise === "degrees")
+      if (
+        exercise === "intervals" ||
+        exercise === "degrees" ||
+        exercise === "chords"
+      )
         await closePanel(page);
       before = await answersTop(page);
-      await page.getByRole("button", { name: /^Play/ }).click();
+      await page
+        .getByRole("button", {
+          name: exercise === "chords" ? "Start quiz" : /^Play/,
+        })
+        .click();
       if (exercise === "degrees") {
         await find.awaitDegrees(page);
         await page.keyboard.press("1");
@@ -559,9 +612,11 @@ for (const [width, size] of [
     await open(0);
     const before = await answersTop(page);
     await open(11);
+    await openCourse(page);
     await expect(find.stepLine(page)).toContainText(
       "Dominant 7th: 0 of 5 · Minor 7th: 0 of 5",
     );
+    await closePanel(page);
     expect(await answersTop(page)).toBeCloseTo(before, 0);
   });
 }
@@ -585,7 +640,7 @@ test("progressions introduces chords without moving the answers", async ({
 });
 
 for (const [exercise, text] of [
-  ["chords", /^Listen to the chord and name/],
+  ["chords", /Hear an example/],
   ["progressions", /^Listen to the progression and name/],
 ] as const) {
   test(`${exercise} shows what to do until a question is heard`, async ({
@@ -593,16 +648,27 @@ for (const [exercise, text] of [
   }) => {
     await page.setViewportSize({ width: 360, height: 760 });
     await page.goto(`/#/${exercise}`);
-    await find.settingsSummary(page).click();
-    await page.getByText("Free", { exact: true }).click();
-    await find.settingsSummary(page).click();
-    const todo = page.getByText(text);
+    if (exercise === "chords") await chooseFree(page);
+    else {
+      await find.settingsSummary(page).click();
+      await page.getByText("Free", { exact: true }).click();
+      await find.settingsSummary(page).click();
+    }
+    const todo =
+      exercise === "chords"
+        ? page.getByRole("button", { name: text })
+        : page.getByText(text);
     const answers = page
       .getByRole("group", { name: "Answers" })
       .getByRole("button");
     await expect(todo).toBeVisible();
     const before = await answersTop(page);
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page
+      .getByRole("button", {
+        name: exercise === "chords" ? "Start quiz" : "Play",
+        exact: true,
+      })
+      .click();
     await expect(answers.first()).toBeEnabled();
     await expect(todo).toHaveCount(0);
     expect(await answersTop(page)).toBeCloseTo(before, 0);
@@ -629,7 +695,11 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals" || exercise === "degrees")
+    if (
+      exercise === "intervals" ||
+      exercise === "degrees" ||
+      exercise === "chords"
+    )
       await openCourse(page);
     const up = page.getByRole("button", { name: "Step up" });
     await expect(find.courseNext(page)).toHaveCount(2);
