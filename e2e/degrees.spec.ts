@@ -59,7 +59,15 @@ test("explore without scoring, then wait for the full question and its replay", 
   await find.awaitDegrees(page);
   await press(page, "1");
   await expect(find.rightResult(page)).toContainText("Already home");
+  await expect(button(page, "Note only")).toHaveCount(0);
   await expectTotals(page, "1 answered, 1 correct");
+  await button(page, "Next").click();
+  await expect(button(page, "Note only")).toBeDisabled();
+  await find.awaitDegrees(page);
+  await expect(button(page, "Note only")).toBeEnabled();
+  await page.keyboard.press("n");
+  await expect(keys(page, "3")).toBeDisabled();
+  await find.awaitDegrees(page);
 });
 
 test("answers on either Do, remembers the selected key, plays the question at its original pitch", async ({
@@ -116,6 +124,8 @@ test("a wrong piano answer stays silent until Compare plays both paths", async (
   await expect(find.wrongResult(page)).toContainText("You chose So · 5");
   await expect(keys(page, "5")).toHaveClass(/mistake/);
   await expect(keys(page, "1").first()).toHaveClass(/target/);
+  await expect(button(page, "Note only")).toHaveCount(0);
+  await page.keyboard.press("n");
   await expectSilence(page, starts);
   await expect(find.nowPlaying(page)).toHaveText("");
   await button(page, "Compare").click();
@@ -246,7 +256,10 @@ test("chromatic resolution buttons and piano stay put on a small phone", async (
   await expect(button(page, "Next")).toBeInViewport({ ratio: 1 });
   expect(await boxes()).toEqual(initial);
   const wrong = paths(page).last();
-  await button(page, "Note only").click();
+  await expect(button(page, "Note only")).toHaveCount(0);
+  await expect(find.actionBar(page).getByRole("button")).toHaveCount(2);
+  await keys(page, "1").first().click();
+  await expect(find.nowPlaying(page)).toContainText("Playing:");
   const fill = () =>
     wrong.evaluate((el) => getComputedStyle(el).backgroundColor);
   const marked = await fill();
@@ -603,4 +616,30 @@ test("a full point count still shows the remaining practice for the new degree",
   await expect(
     page.getByRole("button", { name: /^Your course, La · 6 · \d+ to go/ }),
   ).toBeVisible();
+});
+
+test("keyboard focus follows Note only to Next and back", async ({ page }) => {
+  await open(page);
+  await listen(page);
+  const replay = button(page, "Replay");
+  const note = button(page, "Note only");
+  const next = button(page, "Next");
+  const before = await replay.boundingBox();
+  await replay.focus();
+  await page.keyboard.press("Tab");
+  await expect(note).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(note).toBeDisabled();
+  await find.awaitDegrees(page);
+  await press(page, "5");
+  await expect(next).toBeFocused();
+  await expect(next).not.toHaveAttribute("aria-keyshortcuts", "N");
+  expect(await replay.boundingBox()).toEqual(before);
+  await page.keyboard.press("Enter");
+  await expect(note).toBeFocused();
+  await expect(note).toBeDisabled();
+  await expect(note).toHaveAttribute("aria-keyshortcuts", "N");
+  await find.awaitDegrees(page);
+  await expect(note).toBeFocused();
+  await expect(note).toBeEnabled();
 });

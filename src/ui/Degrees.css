@@ -292,9 +292,11 @@ main .degree-name h2 .exercise-icon {
   content: "▶ ";
   font-size: 0.72em;
 }
+/* Replay keeps its place when Next replaces Note only. */
 .degree-actions {
   grid-area: controls;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 8px;
 }
@@ -303,7 +305,6 @@ main .degree-name h2 .exercise-icon {
   box-sizing: border-box;
 }
 .degree-actions .filled {
-  flex: 1;
   letter-spacing: -0.02em;
 }
 .degree-actions .filled span {
@@ -579,28 +580,9 @@ main .degree-name h2 .exercise-icon {
   display: none;
 }
 .degree-stage .degree-actions button.filled {
-  flex: 1;
   background: var(--primary);
   color: var(--on-primary);
   font-size: min(1rem, 4.2vw);
-}
-.degree-stage .degree-actions button:first-child {
-  width: 37%;
-  font-size: min(0.94rem, 4vw);
-}
-.degree-stage .degree-actions[data-graded="true"] button:first-child {
-  width: 32%;
-}
-.degree-actions[data-graded="true"] button:nth-child(2) {
-  flex: 1;
-}
-/* Keep Replay under the same tap even after Next appears. */
-.degree-stage .degree-actions[data-graded="true"] button.filled {
-  flex: 0 0 25%;
-  font-size: min(1rem, 4vw);
-}
-.degree-stage .degree-actions button:first-child span {
-  margin-right: 3px;
 }
 .degree-stage .degree-actions button.filled:hover {
   filter: brightness(0.94);

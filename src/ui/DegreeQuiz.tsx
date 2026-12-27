@@ -71,7 +71,6 @@ export function DegreeQuiz() {
   const [score, setScore] = useState({ right: 0, total: 0 });
   const [played, setPlayed] = useState(false);
   const tabbed = useRef(false);
-  const introTap = useRef<{ time: number; x: number; y: number } | null>(null);
   const lastAnswer = useRef<{ control: string; time: number } | null>(null);
   const { sound, heard, loading, cue, play, error, stop } = useDegreePlayback();
   const { question, settings, lastResult } = quiz;
@@ -87,8 +86,7 @@ export function DegreeQuiz() {
   const correct = lastResult?.correct;
   const asked = place.degree;
   const degrees = selection?.degrees ?? settings.degrees;
-  const asking =
-    sound === "question" || sound === "review" || (sound === "note" && !graded);
+  const asking = sound === "question" || sound === "review" || sound === "note";
   const locked = asking || sound === "intro";
   const answering = heard && !graded && !locked;
   const low = pianoTonic(question, graded, intro ?? undefined);
@@ -110,12 +108,8 @@ export function DegreeQuiz() {
     });
   }
   function playNote() {
-    if (!heard || locked) return;
-    const events = questionEvents(question, false);
-    play("note", {
-      events,
-      shown: graded ? [{ midi: events[0]!.midi, start: 0 }] : [],
-    });
+    if (!answering) return;
+    play("note", { events: questionEvents(question, false), shown: [] });
   }
   function single(midi: number) {
     play("single", {
@@ -180,10 +174,7 @@ export function DegreeQuiz() {
     }
     setQuiz(state);
   }
-  function next(event?: React.MouseEvent<HTMLButtonElement>) {
-    introTap.current = event?.detail
-      ? { time: event.timeStamp, x: event.clientX, y: event.clientY }
-      : null;
+  function next() {
     const state = nextDegreeQuestion(quiz);
     change(state);
     const added = state.introduced;
@@ -458,32 +449,13 @@ export function DegreeQuiz() {
                 : ""}
           </span>
         </div>
-        <div className="degree-actions" data-graded={graded}>
-          <button
-            type="button"
-            onClick={playNote}
-            aria-disabled={!heard || locked}
-            aria-keyshortcuts="N"
-          >
-            <span aria-hidden="true">♫ </span> Note only
-          </button>
+        <div className="degree-actions">
           <button
             type="button"
             className={graded ? "" : "filled"}
             aria-keyshortcuts="A"
             aria-disabled={asking}
-            onClick={(event) => {
-              // Play replaces Next under the finger when a new degree is
-              // introduced. Ignore a second tap there, but allow keyboard play.
-              const from = introTap.current;
-              if (
-                intro &&
-                from &&
-                event.detail &&
-                event.timeStamp - from.time < 500 &&
-                Math.hypot(event.clientX - from.x, event.clientY - from.y) < 24
-              )
-                return;
+            onClick={() => {
               if (!asking) ask(quiz, played);
             }}
           >
@@ -494,11 +466,16 @@ export function DegreeQuiz() {
                 ? "Replay"
                 : "Play question"}
           </button>
-          {graded && (
-            <button type="button" className="filled" onClick={next}>
-              <span aria-hidden="true">→</span> Next
-            </button>
-          )}
+          <button
+            type="button"
+            className={graded ? "filled" : ""}
+            onClick={graded ? next : playNote}
+            aria-disabled={!graded && !answering}
+            aria-keyshortcuts={graded ? undefined : "N"}
+          >
+            <span aria-hidden="true">{graded ? "→" : "♫"}</span>{" "}
+            {graded ? "Next" : "Note only"}
+          </button>
         </div>
       </div>
       {panel && (
