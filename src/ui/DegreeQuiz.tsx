@@ -72,7 +72,7 @@ export function DegreeQuiz() {
   const [played, setPlayed] = useState(false);
   const tabbed = useRef(false);
   const introTap = useRef<{ time: number; x: number; y: number } | null>(null);
-  const lastAnswer = useRef(-Infinity);
+  const lastAnswer = useRef<{ control: string; time: number } | null>(null);
   const { sound, heard, loading, cue, play, error, stop } = useDegreePlayback();
   const { question, settings, lastResult } = quiz;
   const { tonic, place } = question;
@@ -97,7 +97,6 @@ export function DegreeQuiz() {
   const label = (d: Degree) => describeDegree(d, mode);
   const home = mode === "numbers" ? "1" : "Do";
   const comparing = sound === "comparison";
-  const playingFeedback = comparing || sound === "reply" || sound === "path";
   function ask(state: DegreeQuizState, replay: boolean) {
     setIntro(null);
     setPlayed(true);
@@ -131,9 +130,9 @@ export function DegreeQuiz() {
     const plan = comparisonPlayback(question, d);
     play("comparison", plan, (i) => (i < plan.chosenSteps ? d : asked));
   }
-  function answer(d: Degree, upper = false, time = 0) {
+  function answer(d: Degree, control: string, time: number, upper = false) {
     if (!answering) return;
-    lastAnswer.current = time;
+    lastAnswer.current = { control, time };
     setSelection({ degrees, upper });
     setQuiz(answerDegree(quiz, d));
     setScore((s) => ({
@@ -146,21 +145,28 @@ export function DegreeQuiz() {
         rightAnswerPlayback(tonic, place, settings.resolution, settings.scale),
         () => d,
       );
-    else compare(d);
+  }
+  // Ignore a second tap on the same answer control. A different control
+  // (even the other Do key) should play immediately after grading.
+  function repeatTap(control: string, time: number) {
+    const last = lastAnswer.current;
+    return last?.control === control && time - last.time <= 350;
+  }
+  function pick(d: Degree, source: "tile" | "shortcut", time: number) {
+    const control = `${source}-${d}`;
+    if (!graded) answer(d, control, time);
+    else if (!repeatTap(control, time)) path(d);
   }
   function tap(midi: number, time: number) {
     if (locked) return;
     const offset = midi - low;
+    const control = `piano-${offset}`;
     if (answering) {
       const d = degreeAt(offset, degrees);
-      if (d !== undefined) answer(d, offset === 12, time);
-    } else if (
-      !graded ||
-      !playingFeedback ||
-      degreeAt(offset, degrees) !== lastResult?.chosen ||
-      time - lastAnswer.current > 350
-    )
+      if (d !== undefined) answer(d, control, time, offset === 12);
+    } else if (!graded || !repeatTap(control, time)) {
       single(midi);
+    }
   }
   function change(state: DegreeQuizState) {
     if (question !== state.question) {
@@ -212,10 +218,7 @@ export function DegreeQuiz() {
     switch (key.kind) {
       case "degree": {
         const d = askedDegree(key.degree, degrees);
-        if (d !== null) {
-          if (graded) path(d);
-          else answer(d);
-        }
+        if (d !== null) pick(d, "shortcut", event.timeStamp);
         break;
       }
       case "play":
@@ -400,20 +403,13 @@ export function DegreeQuiz() {
           </p>
         </div>
         <div className="degree-board">
-          <div className="piano-rail">{bar}</div>
+          <div className="piano-rail">
+            {cue ? <span className="degree-pitch">{bar}</span> : bar}
+          </div>
           <div className="degree-keys">
             <Keyboard
               low={low}
-              lit={
-                cue && sound === "single"
-                  ? [
-                      {
-                        midi: cue.midi,
-                        label: displayNote(note(cue.midi)).replace(/\d+$/, ""),
-                      },
-                    ]
-                  : []
-              }
+              lit={[]}
               marked={[]}
               playable={{
                 pressed: cue?.midi ?? null,
@@ -451,16 +447,7 @@ export function DegreeQuiz() {
             result={lastResult && { asked, chosen: lastResult.chosen }}
             disabled={locked || (!graded && !answering)}
             sounding={cue?.route}
-            onPick={(d) => {
-              const time = performance.now();
-              if (!graded) answer(d, false, time);
-              else if (
-                !playingFeedback ||
-                d !== lastResult?.chosen ||
-                time - lastAnswer.current > 350
-              )
-                path(d);
-            }}
+            onPick={(d) => pick(d, "tile", performance.now())}
           />
           <span className="visually-hidden now-playing" role="status">
             {cue?.route && comparing

@@ -84,20 +84,47 @@ test("answers on either Do, remembers the selected key, plays the question at it
   await expectTotals(page, "1 answered, 1 correct");
 });
 
-test("a mistake compares the chosen and correct paths automatically, then offers replay", async ({
+// Count actual sample starts after the question, even if a second tap
+// interrupts playback before the first piano highlight is drawn.
+async function watchSamples(page: Page) {
+  const count = await page.evaluateHandle(() => {
+    const source = AudioBufferSourceNode.prototype;
+    const start = source.start;
+    let starts = 0;
+    source.start = function (...args) {
+      starts++;
+      start.apply(this, args);
+    };
+    return () => starts;
+  });
+  return () => count.evaluate((read) => read());
+}
+
+async function expectSilence(page: Page, starts: () => Promise<number>) {
+  // Include the double-tap window and the piano's scheduling delay.
+  await page.waitForTimeout(500);
+  expect(await starts()).toBe(0);
+}
+
+test("a wrong piano answer stays silent until Compare plays both paths", async ({
   page,
 }) => {
   await open(page);
   await listen(page);
+  const starts = await watchSamples(page);
   await keys(page, "5").dblclick();
   await expect(find.wrongResult(page)).toContainText("You chose So · 5");
   await expect(keys(page, "5")).toHaveClass(/mistake/);
   await expect(keys(page, "1").first()).toHaveClass(/target/);
+  await expectSilence(page, starts);
+  await expect(find.nowPlaying(page)).toHaveText("");
+  await button(page, "Compare").click();
   await expect(find.nowPlaying(page)).toHaveText("You chose: So · 5");
+  expect(await starts()).toBeGreaterThan(0);
   await expect(paths(page).last()).toHaveClass(/sounding/);
   await expect(find.nowPlaying(page)).toHaveText("You heard: Do · 1");
   await expect(button(page, "Compare")).toBeVisible();
-  await button(page, "Compare").click();
+  await page.keyboard.press("c");
   await expect(find.nowPlaying(page)).toHaveText("You chose: So · 5");
   await expect(button(page, "Stop")).toHaveCount(0);
   await expect(button(page, "Compare")).toBeVisible();
@@ -134,9 +161,11 @@ test("paper labels stay on the answer keys as tiles switch from answers to resol
   const before = await positions();
   await listen(page);
   await expect(tiles.last()).toBeEnabled();
+  const starts = await watchSamples(page);
   await tiles.last().dblclick();
   await expect(find.wrongResult(page)).toContainText("You chose So");
-  await expect(find.nowPlaying(page)).toContainText("You chose: So");
+  await expectSilence(page, starts);
+  await expect(find.nowPlaying(page)).toHaveText("");
   await expect(piano(page).locator(".target .degree-paper")).toHaveCount(1);
   await expect(piano(page).locator(".mistake .degree-paper")).toHaveCount(1);
   await expect(paths(page).locator(".play-icon")).toHaveCount(3);
@@ -335,8 +364,19 @@ test("Minor keeps altered spellings and letter shortcuts", async ({ page }) => {
   await button(page, "Practise this round").click();
   await expect(keys(page, "b3")).toHaveAccessibleDescription("Me ♭3");
   await listen(page);
-  await press(page, "e");
+  const starts = await watchSamples(page);
+  await page.keyboard.press("e");
+  await page.keyboard.down("e");
   await expect(find.wrongResult(page)).toContainText("Me · ♭3");
+  // A held key can repeat after the double-tap guard expires.
+  await page.waitForTimeout(600);
+  await page.keyboard.down("e");
+  await page.keyboard.up("e");
+  await expectSilence(page, starts);
+  // A deliberate press after release still plays the resolution.
+  await page.keyboard.press("e");
+  await expect(paths(page).nth(1)).toHaveClass(/sounding/);
+  expect(await starts()).toBeGreaterThan(0);
   await expect(paths(page).nth(1).locator(".answer-label")).toHaveText("Me♭3");
   await page.reload();
   await expect(keys(page, "b3")).toHaveCount(1);

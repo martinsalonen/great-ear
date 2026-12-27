@@ -148,6 +148,19 @@ main .degree-name h2 .exercise-icon {
   box-shadow: 0 5px 0 #b8c5ba;
   overflow: hidden;
 }
+/* Let the rail name the pitch without crowding the printed key or grade. */
+.degree-pitch {
+  font-size: clamp(14px, 7cqh, 17px);
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+/* Keys outside the scale have no guide to carry the playing highlight. */
+.degree-board .guided-keys [data-midi].pressed:not(.ringing) rect:first-child {
+  fill: #ffdd89;
+  stroke: #a66204;
+  stroke-width: 1.5;
+}
 .degree-keys {
   height: 83%;
   padding: 0 2px 2px;

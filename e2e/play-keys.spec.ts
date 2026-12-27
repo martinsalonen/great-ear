@@ -105,13 +105,22 @@ for (const exercise of ["intervals", "degrees"] as const) {
     expect(name).toMatch(/^[A-G][♭♯]?\d$/);
     await key.click();
     await expect(find.nowPlaying(page)).toHaveText(`Playing: ${name}`);
-    // Lit with its name, outlined and pressed in: not colour alone.
+    // The pitch appears on the key or in the rail above the degree labels.
     await expect(key).toHaveClass(/\bpressed\b/);
-    await expect(find.litKeyNames(page)).toHaveText([name.slice(0, -1)]);
+    if (exercise === "degrees") {
+      const pitch = page.locator(".piano-rail .degree-pitch");
+      await expect(pitch).toBeVisible();
+      await expect(pitch).toHaveText(name);
+      await expect(key.locator("text")).toHaveCount(0);
+    } else {
+      await expect(find.litKeyNames(page)).toHaveText([name.slice(0, -1)]);
+    }
 
     // When it ends, the keys shown before, and nothing else changed.
     await expect(find.nowPlaying(page)).toHaveText("");
     await expect(key).not.toHaveClass(/\bpressed\b/);
+    if (exercise === "degrees")
+      await expect(page.locator(".piano-rail")).toHaveText("Single notes");
     await expect(find.litKeyNames(page)).toHaveText(before);
     await expect(find.keyboard(page).locator(".mark")).toHaveCount(marks);
     await expect(find.wrongResult(page)).toBeVisible();
