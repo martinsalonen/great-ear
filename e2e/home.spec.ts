@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import * as find from "./find";
+
 import { closePanel, openSettings } from "./interval-panels";
 
 test("lists the exercises and opens the interval quiz", async ({ page }) => {
@@ -122,6 +122,19 @@ for (const colorScheme of ["light", "dark"] as const) {
       colours.add(ink);
       await link.click();
       await page.mouse.move(0, 0);
+      if (new URL(page.url()).pathname === "/progressions") {
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Chord progressions" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("group", { name: "Answers" }).getByRole("button"),
+        ).toHaveCount(3);
+        await expect(
+          page.getByRole("button", { name: "Play example" }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
       if (new URL(page.url()).pathname === "/chords") {
         // Chords opens with the listening wave and a question as its heading.
         await expect(
@@ -153,21 +166,13 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(
           page.locator("details", { hasText: "How to play" }),
         ).toHaveCSS("background-color", tint);
-      } else if (
-        ["/intervals", "/degrees"].includes(new URL(page.url()).pathname)
-      ) {
+      } else {
         const panel = await openSettings(page);
         const selected = panel.locator("label").filter({
           has: page.getByRole("radio", { name: "Progressive", checked: true }),
         });
         await expect(selected).toHaveCSS("background-color", tint);
         await closePanel(page);
-      } else {
-        await find.settingsSummary(page).click();
-        const selected = page.locator("label").filter({
-          has: page.getByRole("radio", { name: "Progressive", checked: true }),
-        });
-        await expect(selected).toHaveCSS("background-color", tint);
       }
       await page.getByRole("link", { name: "← All exercises" }).click();
     }

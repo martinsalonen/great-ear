@@ -36,22 +36,12 @@ for (const { route, newer } of exercises) {
       save,
     ] as const);
     await page.goto(`/#/${route}`);
-    if (route === "intervals" || route === "degrees" || route === "chords")
-      await expectTotals(page, none);
-    else await expect(totals).toHaveText(none);
-
-    // Free practice starts with a question, not with new sounds to learn.
-    if (route === "intervals" || route === "degrees" || route === "chords") {
-      await chooseFree(page);
-    } else {
-      if ((await find.settingsPanel(page).getAttribute("open")) === null) {
-        await find.settingsSummary(page).click();
-      }
-      await page.getByText("Free", { exact: true }).click();
-    }
+    await expectTotals(page, none);
+    await chooseFree(page);
     await page
       .getByRole("button", {
-        name: route === "chords" ? "Start quiz" : /^Play( question)?$/,
+        name:
+          route === "chords" ? "Start quiz" : /^Play( question| progression)?$/,
       })
       .click();
     const answer = (
@@ -60,30 +50,23 @@ for (const { route, newer } of exercises) {
         : page.getByRole("group", { name: "Answers" }).getByRole("button")
     ).first();
     await expect(answer).toBeEnabled();
-    if (route === "intervals" || route === "degrees" || route === "chords") {
-      await answer.click();
-      await expectTotals(page, /^1 answered,/);
-    } else {
-      await expect(async () => {
-        // A progression takes an answer for each of its chords.
-        if (await answer.isEnabled()) await answer.click();
-        await expect(totals).not.toHaveText(none, { timeout: 200 });
-      }).toPass();
-    }
+    await answer.click();
+    if (route === "progressions") await answer.click();
+    await expectTotals(
+      page,
+      route === "progressions" ? /^2 chords named/ : /^1 answered,/,
+    );
     expect(await stored()).toBe(save);
 
     // The next visit finds it too.
     await page.reload();
-    if (route === "intervals" || route === "degrees" || route === "chords")
-      await expectTotals(page, none);
-    else await expect(totals).toHaveText(none);
+    await expectTotals(page, none);
     expect(await stored()).toBe(save);
 
     // Without such a save, it's saved as usual.
     await page.evaluate((name) => localStorage.removeItem(name), key);
     await page.reload();
-    if (route === "intervals" || route === "degrees" || route === "chords")
-      await openStats(page);
+    await openStats(page);
     await expect(totals).toBeVisible();
     await expect.poll(stored).toContain(`"version":${newer - 1}`);
   });

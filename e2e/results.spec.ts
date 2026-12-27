@@ -15,17 +15,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
         document.documentElement.style.fontSize = "20px";
       });
     }
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    ) {
-      await chooseFree(page);
-    } else {
-      await find.settingsSummary(page).click();
-      await page.getByText("Free", { exact: true }).click();
-      await find.settingsSummary(page).click();
-    }
+    await chooseFree(page);
     const slot = find.resultSlot(page);
     const status = slot.locator("p[role=status]");
     await expect(status).toBeEmpty();
@@ -42,6 +32,10 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     ).first();
     for (let i = 0; i < 2; i++) {
       if (exercise === "degrees") await find.awaitDegrees(page);
+      if (exercise === "progressions")
+        await expect(
+          page.getByRole("button", { name: "Replay", exact: true }),
+        ).toBeVisible();
       await expect(first).toBeEnabled();
       await page.keyboard.press(exercise === "intervals" ? "5" : "1");
       if (exercise === "progressions") await page.keyboard.press("1");

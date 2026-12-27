@@ -1,0 +1,268 @@
+/*
+ * The chord cards' artwork (ProgressionCard.tsx). Every size is in cqw, a
+ * hundredth of the card's width, so a card looks the same at any size. The
+ * colours are the card's own, as printed, in light and dark mode alike.
+ */
+.progression-card {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  pointer-events: none;
+  user-select: none;
+  /* With forced colours, a solid seal would hide the numeral on it. */
+  forced-color-adjust: none;
+}
+
+.progression-card *,
+.progression-card-face::before {
+  box-sizing: border-box;
+}
+
+.progression-card-face {
+  --ivory: #fff7e2;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10cqw;
+  color: var(--ivory);
+  background: var(--ink);
+  box-shadow:
+    0 1px 0 2px #fefbf3,
+    0 3px 1px 2px #cfc7ae,
+    0 8px 13px #38352729;
+  font-style: normal;
+  text-align: left;
+  text-transform: none;
+  white-space: nowrap;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The thin line inside the edge. */
+.progression-card-face::before {
+  content: "";
+  position: absolute;
+  inset: 4.7cqw;
+  border: 1px solid currentColor;
+  border-radius: 6cqw;
+  opacity: 0.5;
+}
+
+.progression-card-face[data-face="light"] {
+  color: var(--ink);
+  background: var(--tint);
+  box-shadow:
+    0 0 0 1.65px var(--ink),
+    0 3px 0 1px var(--ink),
+    0 7px 10px #27261913;
+}
+
+.progression-card-face[data-ink="ocean"] {
+  --ink: #21496d;
+  --tint: #f1f5fb;
+}
+.progression-card-face[data-ink="iris"] {
+  --ink: #695096;
+  --tint: #f6f1fb;
+}
+.progression-card-face[data-ink="rose"] {
+  --ink: #a1365c;
+  --tint: #fdf0f3;
+}
+.progression-card-face[data-ink="fern"] {
+  --ink: #077460;
+  --tint: #eff9f2;
+}
+.progression-card-face[data-ink="ember"] {
+  --ink: #bb4720;
+  --tint: #fff4e8;
+}
+.progression-card-face[data-ink="honey"] {
+  --ink: #91610c;
+  --tint: #fff7df;
+}
+.progression-card-face[data-ink="slate"] {
+  --ink: #414455;
+  --tint: #f5f4f7;
+}
+
+/* The chord's name and the small suit, in opposite corners. */
+.progression-card-name {
+  position: absolute;
+  top: 9cqw;
+  left: 11cqw;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: max(13px, 19cqw);
+  font-weight: 680;
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+}
+
+.progression-card-suit {
+  position: absolute;
+  right: 11cqw;
+  bottom: 9cqw;
+  width: 16cqw;
+  height: 16cqw;
+  fill: currentColor;
+}
+
+[data-face="light"] > .progression-card-name {
+  left: 10cqw;
+}
+
+[data-face="light"] > .progression-card-suit {
+  right: 10cqw;
+  bottom: 8cqw;
+  width: 15cqw;
+  height: 15cqw;
+}
+
+/* The seal: the suit three times, one inside the other. */
+.progression-card-seal {
+  position: absolute;
+  width: 87%;
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+}
+
+[data-ink="ember"] > .progression-card-seal {
+  width: 84%;
+}
+[data-ink="iris"] > .progression-card-seal,
+[data-ink="rose"] > .progression-card-seal {
+  width: 89%;
+}
+[data-ink="slate"] > .progression-card-seal {
+  width: 91%;
+}
+
+.progression-card-seal path:nth-child(1) {
+  fill: currentColor;
+  fill-opacity: 0.08;
+  stroke-width: 1.6;
+}
+.progression-card-seal path:nth-child(2) {
+  stroke-width: 1;
+  opacity: 0.73;
+}
+.progression-card-seal path:nth-child(3) {
+  stroke-width: 1.7;
+}
+
+[data-quality="minor"] > .progression-card-seal path:nth-child(3) {
+  fill: currentColor;
+}
+
+[data-quality="diminished"] > .progression-card-seal path:nth-child(1) {
+  fill-opacity: 0.09;
+  stroke-width: 1.75;
+}
+[data-quality="diminished"] > .progression-card-seal path:nth-child(2) {
+  stroke-width: 6.5;
+  opacity: 1;
+}
+[data-quality="diminished"] > .progression-card-seal path:nth-child(3) {
+  stroke-width: 1.4;
+}
+
+.progression-card-numeral {
+  position: relative;
+  font:
+    600 32cqw/1 Georgia,
+    "Times New Roman",
+    serif;
+  letter-spacing: -0.05em;
+  text-indent: -0.05em;
+}
+
+/* On a minor chord's solid seal. */
+[data-quality="minor"] > .progression-card-numeral {
+  color: var(--ink);
+}
+[data-face="light"][data-quality="minor"] > .progression-card-numeral {
+  color: var(--ivory);
+}
+
+/* The star's and triangle's middles are below the card's. */
+[data-ink="ember"] > .progression-card-numeral {
+  transform: translateY(2.5cqw);
+}
+[data-ink="ember"][data-quality="minor"] > .progression-card-numeral {
+  transform: translateY(0.5cqw);
+}
+[data-ink="rose"] > .progression-card-numeral {
+  transform: translateY(6cqw);
+}
+[data-quality="diminished"] > .progression-card-numeral {
+  letter-spacing: -0.08em;
+  text-indent: -0.08em;
+}
+
+/* The longest numerals, small enough to stay inside their seals. */
+[data-numeral="III"] > .progression-card-numeral {
+  font-size: 23cqw;
+  transform: translateY(9cqw);
+}
+[data-numeral="VI"] > .progression-card-numeral {
+  font-size: 30cqw;
+}
+[data-numeral="VII"] > .progression-card-numeral {
+  font-size: 26cqw;
+}
+
+.progression-card-flat {
+  width: 0.32em;
+  height: 0.8em;
+  margin-right: 0.07em;
+  vertical-align: -0.04em;
+  fill: currentColor;
+}
+
+/*
+ * The back, for a chord not named yet. The page can set both colours, for
+ * the place the next chord goes.
+ */
+.progression-card-face[data-face="back"] {
+  --paper: var(--progression-card-back, #f3efdf);
+  border: 1px solid #819989;
+  color: var(--progression-card-back-ink, #587069);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 4px, #66796b23 4px 5px),
+    repeating-linear-gradient(-45deg, transparent 0 4px, #66796b23 4px 5px),
+    var(--paper);
+}
+
+.progression-card-face[data-face="back"]::before {
+  border-width: 3px;
+  border-style: double;
+  opacity: 0.8;
+}
+
+.progression-card-unknown {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 53cqw;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font:
+    italic 600 30cqw Georgia,
+    "Times New Roman",
+    serif;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 3px var(--paper),
+    0 0 0 4px #778b7f;
+}
