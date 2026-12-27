@@ -139,6 +139,7 @@ main .degree-name h2 .exercise-icon {
   line-height: 1.3;
 }
 .degree-board {
+  --print: #272722;
   grid-area: board;
   container-type: size;
   background: #193733;
@@ -163,33 +164,41 @@ main .degree-name h2 .exercise-icon {
   cursor: default;
 }
 .degree-stage [data-degree="1"] {
-  --print: #134d6e;
-  --paper: #c3ddea;
+  --paper: #93b3c9;
 }
-.degree-stage :is([data-degree="2"], [data-degree="b2"]) {
-  --print: #533b83;
-  --paper: #e2d4eb;
+.degree-stage [data-degree="b2"] {
+  --paper: #e3daca;
 }
-.degree-stage :is([data-degree="3"], [data-degree="b3"]) {
-  --print: #633877;
-  --paper: #e0d1ee;
+.degree-stage [data-degree="2"] {
+  --paper: #e8d59e;
 }
-.degree-stage [data-degree="4"],
-.degree-stage [data-degree="#4"] {
-  --print: #12505b;
-  --paper: #c5dfe2;
+.degree-stage [data-degree="b3"] {
+  --paper: #bdc1d0;
 }
-.degree-stage :is([data-degree="5"], [data-degree="b5"]) {
-  --print: #803a09;
-  --paper: #f6d5aa;
+.degree-stage [data-degree="3"] {
+  --paper: #bca5bf;
 }
-.degree-stage :is([data-degree="6"], [data-degree="b6"]) {
-  --print: #654b09;
-  --paper: #ede1ad;
+.degree-stage [data-degree="4"] {
+  --paper: #a0c8b8;
 }
-.degree-stage :is([data-degree="7"], [data-degree="b7"]) {
-  --print: #38366f;
-  --paper: #d0d5ed;
+.degree-stage [data-degree="#4"],
+.degree-stage [data-degree="b5"] {
+  --paper: #c9a9a2;
+}
+.degree-stage [data-degree="5"] {
+  --paper: #d69c73;
+}
+.degree-stage [data-degree="b6"] {
+  --paper: #c5d8d6;
+}
+.degree-stage [data-degree="6"] {
+  --paper: #b5ba85;
+}
+.degree-stage [data-degree="b7"] {
+  --paper: #c9c4b6;
+}
+.degree-stage [data-degree="7"] {
+  --paper: #e5bbb3;
 }
 /* Only eligible notes get paper. Other degrees stay readable as landmarks. */
 .degree-board [data-midi] stop {
