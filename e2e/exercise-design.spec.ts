@@ -106,13 +106,13 @@ for (const size of [24, 32]) {
         page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect.soft(await overflow(), path).toBe(0);
       const panel =
-        path === "intervals" || path === "degrees"
+        path === "intervals" || path === "degrees" || path === "chords"
           ? await openSettings(page)
           : page.locator("details");
-      if (path !== "intervals" && path !== "degrees")
+      if (path !== "intervals" && path !== "degrees" && path !== "chords")
         await page.locator("summary").click();
       expect.soft(await overflow(), path + " settings").toBe(0);
-      if (path === "intervals" || path === "degrees") {
+      if (path === "intervals" || path === "degrees" || path === "chords") {
         expect
           .soft(
             await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -122,7 +122,7 @@ for (const size of [24, 32]) {
       }
       const crowded = await panel
         .locator(
-          path === "intervals" || path === "degrees"
+          path === "intervals" || path === "degrees" || path === "chords"
             ? "label, button"
             : "label",
         )
@@ -132,7 +132,7 @@ for (const size of [24, 32]) {
             .map((l) => l.textContent),
         );
       expect.soft(crowded, path).toEqual([]);
-      if (path === "degrees") await closePanel(page);
+      if (path === "degrees" || path === "chords") await closePanel(page);
       if (path === "intervals") {
         await closePanel(page);
         const bar = find.actionBar(page);
@@ -170,9 +170,11 @@ async function tapDegree(page: Page, correct: boolean) {
   );
 }
 async function playOpeningQuestion(page: Page, path: string) {
-  const play = find.actionBar(page).getByRole("button", { name: /^Play/ });
+  const play = find
+    .actionBar(page)
+    .getByRole("button", { name: /^(Play|Start quiz)/ });
   await play.tap();
-  if (path === "chords" || path === "progressions") {
+  if (path === "progressions") {
     // The first Play introduces the new chords.
     const intro = find.nowPlaying(page).and(page.getByRole("status"));
     await expect(intro).not.toHaveText("");
@@ -262,7 +264,7 @@ for (const [path, correct] of [
 // One wrong answer per exercise. Reuse it across sizes so that the
 // comparison rows and the listening tools are identical in each layout.
 for (const path of exercises) {
-  test(`${path} keeps feedback clear and Next away from Replay after a mistake`, async ({
+  test(`${path} keeps feedback clear and playback available after a mistake`, async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -305,8 +307,10 @@ for (const path of exercises) {
           ? page.locator(".practice-display")
           : find.resultSlot(page);
       const start = size === 32 && !sequence ? answers : prompt;
+      // Chords keeps all controls in view even with large text. Compare
+      // sits above the answers, so keep the full viewport for this check.
       const y =
-        size === 16
+        size === 16 || path === "chords"
           ? 0
           : await start.evaluate((el) =>
               Math.floor(el.getBoundingClientRect().top + scrollY),
@@ -325,7 +329,9 @@ for (const path of exercises) {
     if (path === "degrees") await tapDegree(page, false);
     else await last.tap();
     await expect(
-      find.resultSlot(page).locator(".wrong,.degree-wrong"),
+      path === "chords"
+        ? find.wrongResult(page)
+        : find.resultSlot(page).locator(".wrong,.degree-wrong"),
     ).toBeVisible();
     for (const { width, height, size, y, button } of before) {
       await test.step(`${width}×${height} with ${size}px text`, async () => {
@@ -348,6 +354,19 @@ for (const path of exercises) {
             const row = (await list.boundingBox())!;
             expect(row.y + row.height).toBeLessThanOrEqual(top);
           }
+        }
+        if (path === "chords") {
+          await expect(replay).toHaveCount(0);
+          await expect(
+            page.getByRole("button", { name: "Compare", exact: true }),
+          ).toBeInViewport({ ratio: 1 });
+          expect((await next.boundingBox())!.y).toBeCloseTo(button.y, 0);
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth,
+            ),
+          ).toBe(0);
+          return;
         }
         expect(await next.evaluate(coversCenter, button)).toBe(false);
         const listening =
@@ -423,6 +442,22 @@ for (const path of ["intervals", "chords", "degrees"]) {
         correct ? find.rightResult(page) : find.wrongResult(page),
       ).toBeVisible();
       const next = bar.getByRole("button", { name: /^Next/ });
+      if (path === "chords") {
+        // Full-width Next intentionally replaces Replay. The answer itself
+        // must never become Next on a second tap.
+        await expect(replay).toHaveCount(0);
+        expect(await next.evaluate(coversCenter, box)).toBe(false);
+        // The chord design uses the entire row for Next. A fast follow-up
+        // tap aimed at Replay must not dismiss the feedback.
+        await page.touchscreen.tap(
+          old.x + old.width / 2,
+          old.y + old.height / 2,
+        );
+        await expect(next).toBeVisible();
+        expect((await answer.boundingBox())!.y).toBeCloseTo(box.y, 0);
+        expect(await page.evaluate(() => scrollY)).toBe(y);
+        return;
+      }
       expect(await next.evaluate(coversCenter, old)).toBe(false);
       expect(await page.evaluate(() => scrollY)).toBe(y);
       if (path === "intervals") {

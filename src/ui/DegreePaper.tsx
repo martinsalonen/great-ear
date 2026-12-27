@@ -1,4 +1,5 @@
 import { useId } from "react";
+import "./DegreePaper.css";
 
 // The label sits just above the front of the key. Its top edge is also
 // where the tint reaches full strength, in all three label modes.

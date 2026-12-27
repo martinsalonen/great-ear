@@ -393,7 +393,7 @@ export function DegreeQuiz() {
             {update && <span className="announcement"> {update}</span>}
           </p>
         </div>
-        <div className="degree-board">
+        <div className="degree-board printed-keys">
           <div className="piano-rail">
             {cue ? <span className="degree-pitch">{bar}</span> : bar}
           </div>

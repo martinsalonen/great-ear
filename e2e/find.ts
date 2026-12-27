@@ -101,7 +101,7 @@ export function nowPlaying(page: Page): Locator {
  * class (decided on #194).
  */
 export function actionBar(page: Page): Locator {
-  return page.locator(".action-bar, .degree-actions");
+  return page.locator(".action-bar, .degree-actions, .ch-controls");
 }
 
 /**
@@ -110,7 +110,7 @@ export function actionBar(page: Page): Locator {
  * itself; it has no name a person sees, so it's found by its class.
  */
 export function resultSlot(page: Page): Locator {
-  return page.locator(".result-slot, .degree-message");
+  return page.locator(".result-slot, .degree-message, .ch-feedback");
 }
 
 /**

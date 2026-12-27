@@ -30,6 +30,7 @@ import {
   chordQuestion,
   fitInversions,
   otherRoot,
+  placement,
   type ChordGroup,
   type ChordOctave,
   type ChordQuality,
@@ -213,16 +214,7 @@ export function startChordQuiz(
     enteredLevel: null,
     history: course.history,
   };
-  if (!course.progressive) return blank;
-  const started = setChordProgressive(blank, true, random);
-  // A level completed before a reload moves on at the next Next, as it
-  // would have without one (#162's review): answers can't complete it
-  // again, so without this the course would be stuck there.
-  const level = currentChordLevel(started);
-  const done =
-    level !== null &&
-    levelProgress(started.progress, level).step >= finalChordStep(level);
-  return done ? { ...started, courseNext: nextChordLevel(level) } : started;
+  return setChordProgressive(blank, course.progressive, random);
 }
 
 /** A first visit: the course, at Triads' first step. */
@@ -349,7 +341,8 @@ function followCourse(
     question.sound === settings.sound &&
     settings.inversions.includes(question.inversion) &&
     (rules.octave === null || question.octave === rules.octave);
-  if (state.lastResult || fits) return followed;
+  if (state.lastResult) return followed;
+  if (fits) return fitQuestion(followed);
   return {
     ...followed,
     question: ask(followed, question.root, settings.octave, random),
@@ -367,6 +360,22 @@ function moveOn(state: ChordQuizState, level: ChordLevel): ChordQuizState {
     enteredLevel: level,
     introduced: introducedAt(level, at.step),
   });
+}
+
+// A newly available choice can extend above the highest sampled key.
+// Keep the question in its original register whenever it still fits.
+function fitQuestion(state: ChordQuizState): ChordQuizState {
+  const { question } = state;
+  if (question.shift === -1) return state;
+  const shift = placement(
+    question.root,
+    question.octave,
+    question.inversion,
+    state.settings.chosen,
+  );
+  return shift === question.shift
+    ? state
+    : { ...state, question: { ...question, shift } };
 }
 
 /** What leaving the course clears; its progress stays. */
@@ -397,7 +406,13 @@ export function setChordProgressive(
     enteredLevel: null,
   };
   if (!on) return cleared;
-  if (isChordLevel(state.settings.group)) return followCourse(cleared, random);
+  // Resuming and restoring a save both need to schedule the next level.
+  // A completed step won't report completion again on a later answer.
+  const group = state.settings.group;
+  const level = isChordLevel(group) ? group : "triads";
+  if (levelProgress(state.progress, level).step >= finalChordStep(level))
+    cleared.courseNext = nextChordLevel(level);
+  if (group === level) return followCourse(cleared, random);
   // A group outside the course: Triads, with a new question.
   const placed = followCourse(
     {
@@ -509,7 +524,8 @@ export function toggleChord(
     ...leftCourse(state),
     settings: { ...state.settings, chosen: next },
   };
-  if (next.includes(state.question.quality) || state.lastResult) return changed;
+  if (state.lastResult) return changed;
+  if (next.includes(state.question.quality)) return fitQuestion(changed);
   return {
     ...changed,
     question: ask(changed, state.question.root, state.settings.octave, random),

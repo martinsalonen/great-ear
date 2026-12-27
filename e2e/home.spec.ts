@@ -90,7 +90,7 @@ test("the six links keep reading and tab order in one and two columns", async ({
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`each exercise keeps its start-page icon and colours in ${colorScheme} mode`, async ({
+  test(`exercise cards and practice headers in ${colorScheme} mode`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -122,6 +122,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       colours.add(ink);
       await link.click();
       await page.mouse.move(0, 0);
+      if (new URL(page.url()).pathname === "/chords") {
+        // Chords opens with the listening wave and a question as its heading.
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Major or minor?" }),
+        ).toBeVisible();
+        await expect(page.locator(".ch-wave .ribbons")).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Start quiz" }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
       const icon = page.getByRole("heading", { level: 2 }).locator("svg");
       await expect(icon).toBeVisible();
       await expect(icon).toHaveAttribute("aria-hidden", "true");
@@ -184,7 +196,7 @@ for (const [width, size] of [
         .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
     for (const [path, title] of [
       ["/intervals", "Intervals"],
-      ["/chords", "Chords"],
+      ["/chords", "Major or minor?"],
       ["/progressions", "Chord progressions"],
       ["/degrees", "Scale degrees"],
       ["/melodies", "Melodies"],
