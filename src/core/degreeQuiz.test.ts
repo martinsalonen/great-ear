@@ -568,6 +568,19 @@ describe("a completed level in a save", () => {
     expect(currentLevel(next)).toBe("minor");
   });
 
+  it("advances after leaving a completed level for Free practice and resuming", () => {
+    const complete = answerRight({
+      ...startDegreeCourse(seeded()),
+      progress: { major: { step: 5, drill: 3, points: 11, newest: 5 } },
+    });
+    const free = setDegreeProgressive(complete, false, seeded());
+    expect(free.courseNext).toBeNull();
+    const resumed = setDegreeProgressive(free, true, seeded());
+    const next = nextDegreeQuestion(resumed, seeded());
+    expect(currentLevel(next)).toBe("minor");
+    expect(next.introduced).toBe("b3");
+  });
+
   it("stays put when the last level is complete", () => {
     const restored = fromSavedDegrees({
       version: 1,

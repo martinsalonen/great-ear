@@ -141,7 +141,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(
           page.locator("details", { hasText: "How to play" }),
         ).toHaveCSS("background-color", tint);
-      } else if (new URL(page.url()).pathname === "/intervals") {
+      } else if (
+        ["/intervals", "/degrees"].includes(new URL(page.url()).pathname)
+      ) {
         const panel = await openSettings(page);
         const selected = panel.locator("label").filter({
           has: page.getByRole("radio", { name: "Progressive", checked: true }),
@@ -174,7 +176,11 @@ for (const [width, size] of [
     await page.setViewportSize({ width, height: 800 });
     const answersTop = () =>
       page
-        .getByRole("group", { name: "Answers" })
+        .getByRole("group", {
+          name:
+            new URL(page.url()).pathname === "/degrees" ? "Piano" : "Answers",
+          exact: true,
+        })
         .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
     for (const [path, title] of [
       ["/intervals", "Intervals"],

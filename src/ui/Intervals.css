@@ -77,11 +77,11 @@
 }
 /* Practice layout. The study space reserves room for the piano before any
    answer, so all of the listening controls stay still through a round. */
-body:has(.page-intervals) {
+body:has(:is(.page-intervals, .page-degrees)) {
   padding-top: env(safe-area-inset-top);
   max-width: 70rem;
 }
-main.page-intervals {
+main:is(.page-intervals, .page-degrees) {
   --head: 60px;
   --credit: 26px;
   --keyrow: 66px;
@@ -93,15 +93,15 @@ main.page-intervals {
   max-width: 35rem;
   margin: auto;
 }
-.page-intervals + footer {
+:is(.page-intervals, .page-degrees) + footer {
   max-width: 40rem;
   margin-inline: auto;
 }
-.page-intervals + footer .site-nav {
+:is(.page-intervals, .page-degrees) + footer .site-nav {
   justify-content: center;
   gap: 1rem;
 }
-main.page-intervals .app-title {
+main:is(.page-intervals, .page-degrees) .app-title {
   height: var(--head);
   margin: 0;
   border-image: linear-gradient(var(--outline-var) 0 0) 0 0 1 / 0 0 1px / 0
@@ -110,10 +110,10 @@ main.page-intervals .app-title {
   gap: 0.45rem;
   flex-wrap: nowrap;
 }
-.page-intervals .brand-back {
+:is(.page-intervals, .page-degrees) .brand-back {
   text-decoration: none;
 }
-main.page-intervals h1 {
+main:is(.page-intervals, .page-degrees) h1 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -122,14 +122,14 @@ main.page-intervals h1 {
   letter-spacing: -0.05em;
   font-size: min(1.35rem, 6.6vw);
 }
-.page-intervals h1 svg {
+:is(.page-intervals, .page-degrees) h1 svg {
   color: var(--chords-ink);
   width: 28px;
 }
-.page-intervals .app-links {
+:is(.page-intervals, .page-degrees) .app-links {
   display: none;
 }
-.page-intervals .quiz-page {
+:is(.page-intervals, .page-degrees) .quiz-page {
   position: relative;
 }
 .page-intervals .interval-stage {
@@ -948,7 +948,7 @@ main.page-intervals .step-caption h2 {
   }
 }
 
-.page-intervals .practice-gear {
+:is(.page-intervals, .page-degrees) .practice-gear {
   position: absolute;
   top: calc(-1 * var(--head));
   right: -8px;
@@ -1402,14 +1402,14 @@ main.page-intervals .step-caption h2 {
   color: #087347;
 }
 
-main.page-intervals .practice-gear.stats-icon {
+main:is(.page-intervals, .page-degrees) .practice-gear.stats-icon {
   right: 40px;
 }
-main.page-intervals .practice-gear.stats-icon svg {
+main:is(.page-intervals, .page-degrees) .practice-gear.stats-icon svg {
   width: 21px;
   height: 21px;
 }
-main.page-intervals .practice-gear:hover {
+main:is(.page-intervals, .page-degrees) .practice-gear:hover {
   background: #d5ede7;
   color: #074845;
 }

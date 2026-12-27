@@ -1,3 +1,4 @@
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 /*
@@ -100,7 +101,7 @@ export function nowPlaying(page: Page): Locator {
  * class (decided on #194).
  */
 export function actionBar(page: Page): Locator {
-  return page.locator(".action-bar");
+  return page.locator(".action-bar, .degree-actions");
 }
 
 /**
@@ -109,7 +110,7 @@ export function actionBar(page: Page): Locator {
  * itself; it has no name a person sees, so it's found by its class.
  */
 export function resultSlot(page: Page): Locator {
-  return page.locator(".result-slot");
+  return page.locator(".result-slot, .degree-message");
 }
 
 /**
@@ -126,4 +127,27 @@ export function keyboard(page: Page): Locator {
 /** The names on the keyboard's lit keys. */
 export function litKeyNames(page: Page): Locator {
   return keyboard(page).locator(".lit text");
+}
+
+// On Scale degrees the piano itself is the answer surface. Its two Dos
+// count as one degree, and some drills use only a subset of its keys.
+export function degreeKeys(page: Page) {
+  return keyboard(page).locator("[role=button][data-degree]");
+}
+export async function awaitDegrees(page: Page) {
+  await expect(
+    page.getByText("Which note did you hear?", { exact: true }),
+  ).toBeVisible({ timeout: 12000 });
+}
+export async function wrongDegree(page: Page) {
+  await page.getByRole("button", { name: "Play question" }).click();
+  await awaitDegrees(page);
+  await page.keyboard.press("1");
+  await expect(result(page)).toBeVisible();
+  if (await rightResult(page).isVisible()) {
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await awaitDegrees(page);
+    await page.keyboard.press("1");
+  }
+  await expect(wrongResult(page)).toBeVisible();
 }

@@ -1,0 +1,717 @@
+.page-degrees .degree-page {
+  position: relative;
+}
+.degree-stage {
+  display: grid;
+  grid-template-areas: "top" "wave" "message" "board" "feedback" "controls";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    auto minmax(0, 1fr) auto clamp(158px, 29svh, 260px)
+    minmax(138px, auto) auto;
+  box-sizing: border-box;
+  min-height: calc(
+    100svh - var(--head) - 16px - env(safe-area-inset-top) -
+      env(safe-area-inset-bottom)
+  );
+  padding-top: 8px;
+}
+.degree-stage[data-many="true"] {
+  grid-template-rows:
+    auto minmax(0, 1fr) auto clamp(152px, 28svh, 254px)
+    minmax(198px, auto) auto;
+}
+.degree-stage :is(h2, h3, p) {
+  margin: 0;
+  text-align: left;
+}
+.degree-stage button {
+  border-radius: 100px;
+  min-height: 44px;
+  padding-inline: 12px;
+  touch-action: manipulation;
+}
+.degree-stage button[aria-disabled="true"] {
+  cursor: default;
+}
+.degree-stage button[aria-disabled="true"]:not(.answer) {
+  opacity: 0.54;
+}
+.degree-top {
+  grid-area: top;
+}
+.degree-name,
+.degree-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.degree-actions button:not(.filled) {
+  background: var(--surface);
+  border: 1px solid var(--outline-var);
+  color: var(--primary);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.degree-meta {
+  color: var(--primary);
+  font-weight: 680;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.73rem;
+}
+.degree-meta button {
+  background: transparent;
+  min-height: 38px;
+  font-size: 0.87rem;
+  padding: 0 6px;
+}
+main .degree-name h2 {
+  color: var(--on);
+  letter-spacing: -0.06em;
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+  font-size: min(6.7vw, 2.25rem);
+  font-weight: 660;
+  line-height: 1.04;
+}
+main .degree-name h2 .exercise-icon {
+  width: 1.1em;
+  padding: 0.08em;
+  flex: none;
+}
+.degree-wave {
+  grid-area: wave;
+  --primary: var(--wave-ink);
+  position: relative;
+  container-type: size;
+}
+.degree-wave .ribbons {
+  position: absolute;
+  inset: 0;
+}
+.degree-wave .listening-wave {
+  height: 80%;
+  max-height: 208px;
+}
+@container (height < 48px) {
+  .degree-wave .ribbons {
+    display: none;
+  }
+}
+.degree-message {
+  grid-area: message;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 6px;
+  padding: 10px 0;
+  align-content: center;
+  min-height: 74px;
+}
+.degree-message h3 {
+  font-size: min(1.45rem, 6.1vw);
+  font-weight: 660;
+  letter-spacing: -0.045em;
+  line-height: 1.28;
+}
+.degree-message[data-result] h3:before {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: 3px;
+  content: "✓";
+  color: white;
+  background: #087347;
+  border-radius: 50%;
+  width: 1.45rem;
+  height: 1.45rem;
+  font-size: 1rem;
+  margin-right: 8px;
+}
+.degree-message[data-result="wrong"] h3:before {
+  content: "×";
+  background: #ad321f;
+}
+.degree-stage p {
+  color: var(--on-var);
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+.degree-board {
+  --print: #272722;
+  grid-area: board;
+  container-type: size;
+  background: #193733;
+  border: 2px solid #193733;
+  border-radius: 15px 15px 8px 8px;
+  box-shadow: 0 5px 0 #b8c5ba;
+  overflow: hidden;
+}
+/* Let the rail name the pitch without crowding the printed key or grade. */
+.degree-pitch {
+  font-size: clamp(14px, 7cqh, 17px);
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+/* Keys outside the scale have no guide to carry the playing highlight. */
+.degree-board .guided-keys [data-midi].pressed:not(.ringing) rect:first-child {
+  fill: #ffdd89;
+  stroke: #a66204;
+  stroke-width: 1.5;
+}
+.degree-keys {
+  height: 83%;
+  padding: 0 2px 2px;
+  box-sizing: border-box;
+}
+.degree-keys .keyboard {
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  overflow: visible;
+  display: block;
+}
+.degree-keys g[aria-disabled="true"] {
+  cursor: default;
+}
+.degree-stage [data-degree="1"] {
+  --paper: #93b3c9;
+}
+.degree-stage [data-degree="b2"] {
+  --paper: #e3daca;
+}
+.degree-stage [data-degree="2"] {
+  --paper: #e8d59e;
+}
+.degree-stage [data-degree="b3"] {
+  --paper: #bdc1d0;
+}
+.degree-stage [data-degree="3"] {
+  --paper: #bca5bf;
+}
+.degree-stage [data-degree="4"] {
+  --paper: #a0c8b8;
+}
+.degree-stage [data-degree="#4"],
+.degree-stage [data-degree="b5"] {
+  --paper: #c9a9a2;
+}
+.degree-stage [data-degree="5"] {
+  --paper: #d69c73;
+}
+.degree-stage [data-degree="b6"] {
+  --paper: #c5d8d6;
+}
+.degree-stage [data-degree="6"] {
+  --paper: #b5ba85;
+}
+.degree-stage [data-degree="b7"] {
+  --paper: #c9c4b6;
+}
+.degree-stage [data-degree="7"] {
+  --paper: #e5bbb3;
+}
+/* Only eligible notes get paper. Other degrees stay readable as landmarks. */
+.degree-board [data-midi] stop {
+  stop-color: var(--paper);
+}
+.degree-board :is(.ringing, .target, .mistake, .pressed, .lit) > .degree-wash {
+  display: none;
+}
+.degree-stage[data-dense="true"] .degree-wash {
+  opacity: 0.68;
+}
+.degree-board .degree-paper {
+  filter: drop-shadow(0 0.15px 0.24px rgb(48 37 10 / 12%));
+}
+.degree-board .key-guide.target {
+  --print: #065433;
+  --paper: #e2efd2;
+}
+.degree-board .key-guide.mistake {
+  --print: #922217;
+  --paper: #ffe6cd;
+}
+.degree-board .key-guide:not([data-degree]) {
+  --ink: #576865;
+}
+.degree-board .key-guide.on-black:not([data-degree]) {
+  --ink: #c1d1cd;
+}
+.degree-board .key-guide:not([data-degree]) path {
+  display: none;
+}
+.degree-board .key-guide text:not(.outcome) {
+  font-family: inherit;
+  font-size: 7px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.degree-board .key-guide text.syllable {
+  font-size: 8.5px;
+  letter-spacing: -0.02em;
+}
+.degree-board .key-guide.on-black text:not(.outcome) {
+  font-size: 6.4px;
+}
+.degree-board .key-guide.on-black text.syllable {
+  font-size: 6.7px;
+}
+@container (height < 180px) {
+  .degree-board .key-guide text:not(.outcome) {
+    font-size: 8px;
+  }
+  .degree-board .key-guide text.syllable {
+    font-size: 9.5px;
+  }
+  .degree-board .key-guide.on-black text:not(.outcome) {
+    font-size: 7.6px;
+  }
+  .degree-board .key-guide.on-black text.syllable {
+    font-size: 7.4px;
+  }
+}
+.degree-board .key-guide[data-degree] text:not(.outcome) {
+  font-weight: 700;
+  fill: var(--print);
+  translate: 0 -1.05px;
+}
+.degree-feedback {
+  grid-area: feedback;
+  padding: 16px 0 10px;
+  min-height: 149px;
+  box-sizing: border-box;
+}
+.degree-compare button {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.degree-compare button::before {
+  content: "▶ ";
+  font-size: 0.72em;
+}
+/* Replay keeps its place when Next replaces Note only. */
+.degree-actions {
+  grid-area: controls;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+.degree-actions button {
+  height: clamp(48px, 7svh, 62px);
+  box-sizing: border-box;
+}
+.degree-actions .filled {
+  letter-spacing: -0.02em;
+}
+.degree-actions .filled span {
+  margin-right: 5px;
+  font-size: 0.86em;
+}
+.degree-actions button {
+  padding-inline: 6px;
+  min-width: 0;
+  font-size: min(1rem, 4vw);
+}
+@media (height<730px), (width<365px) {
+  main.page-degrees:has(.degree-page) {
+    --head: 48px;
+  }
+  .degree-stage {
+    padding-top: 2px;
+  }
+  .degree-meta button {
+    min-height: 31px;
+  }
+  .degree-actions button:not(.filled) {
+    padding-inline: 9px;
+    font-size: 0.8rem;
+  }
+  .degree-message {
+    padding: 5px 0;
+    min-height: 3.25rem;
+  }
+
+  .degree-stage p {
+    font-size: 0.8rem;
+  }
+  .degree-feedback {
+    padding: 12px 0 6px;
+  }
+  .degree-stage,
+  .degree-stage[data-many="true"] {
+    grid-template-rows:
+      auto minmax(0, 1fr) auto clamp(144px, 26svh, 188px)
+      minmax(123px, auto) auto;
+  }
+  .degree-stage[data-many="true"] {
+    grid-template-rows:
+      auto minmax(0, 1fr) auto clamp(144px, 26svh, 188px)
+      minmax(169px, auto) auto;
+  }
+}
+@media (min-width: 900px) and (height>=536px) {
+  main.page-degrees:has(.degree-page) {
+    max-width: 70rem;
+    --head: 72px;
+  }
+  .degree-stage,
+  .degree-stage[data-many="true"] {
+    grid-template-areas: "top wave" "message board" "controls feedback";
+    grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+    grid-template-rows: minmax(auto, 1fr) clamp(170px, 38svh, 328px) auto;
+    column-gap: min(6vw, 72px);
+    padding-block: min(3svh, 26px);
+    align-content: space-evenly;
+    min-height: min(850px, calc(100svh - var(--head) - 24px));
+  }
+  .degree-message {
+    align-content: center;
+  }
+  main .degree-name h2 {
+    font-size: clamp(2rem, 3.2vw, 2.6rem);
+  }
+  .degree-name {
+    flex-wrap: wrap;
+    row-gap: 16px;
+  }
+  .degree-actions {
+    align-self: end;
+    margin-bottom: 12px;
+  }
+  .degree-feedback {
+    padding-top: 22px;
+  }
+  .degree-wave .listening-wave {
+    width: 100%;
+  }
+}
+#sheet .degree-options .settings-row {
+  display: block;
+}
+#sheet .degree-options fieldset {
+  display: block;
+  margin: 18px 0 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+#sheet .degree-options legend {
+  font-weight: 650;
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+#sheet .degree-options .key-picker label {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+#sheet .degree-options select {
+  max-width: 60%;
+  min-width: 0;
+}
+#sheet .degree-options .key-picker label.check {
+  justify-content: flex-start;
+}
+#sheet .degree-options .degree-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 5px;
+}
+#sheet .degree-picker button {
+  background: var(--sand);
+}
+#sheet .degree-picker button[aria-pressed="true"] {
+  color: white;
+  background: var(--sea);
+}
+#sheet .degree-options .group {
+  margin-top: 16px;
+}
+#sheet .degree-options .viewstep {
+  margin-top: 18px;
+}
+
+.degree-stage .degree-actions button:not(.filled) {
+  font-size: min(0.9rem, 3.8vw);
+  padding-inline: 4px;
+}
+@media (width<900px) and (height<590px) {
+  .degree-stage:not([data-many="true"]) {
+    grid-template-rows: auto minmax(0, 1fr) auto 31svh minmax(123px, auto) auto;
+  }
+}
+@media (height<480px) and (width>=600px) {
+  .degree-stage[data-many="true"] {
+    grid-template-rows: auto 0 auto 138px auto auto;
+  }
+}
+.degree-message .visually-hidden,
+.degree-feedback .visually-hidden {
+  position: absolute;
+  height: 1px;
+  width: 1px;
+  padding: 0;
+  min-height: 0;
+}
+.degree-stage .degree-message p {
+  font-size: min(0.94rem, 4vw);
+}
+.degree-stage[data-many="true"] .degree-feedback {
+  min-height: 199px;
+}
+@media (min-width: 900px) and (height>=536px) {
+  .degree-stage .degree-message {
+    min-height: 0;
+  }
+  .degree-stage .degree-feedback,
+  .degree-stage[data-many="true"] .degree-feedback {
+    min-height: 166px;
+  }
+}
+#sheet .degree-options .course-next {
+  display: block;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.28;
+  margin-top: 12px;
+}
+/* Leave the same room for the controls while listening and grading, even
+   with a large default font or a long scale name. */
+@media (width<900px) {
+  main.page-degrees .brand-back h1 {
+    white-space: nowrap;
+    font-size: min(1.35rem, 5.5vw);
+  }
+  .degree-stage .degree-meta {
+    font-size: min(0.75rem, 3.35vw);
+  }
+  .degree-stage .degree-meta button {
+    font-size: min(0.9rem, 3.85vw);
+    flex: none;
+  }
+  .degree-message[data-result] h3:before {
+    width: 1em;
+    height: 1em;
+    font-size: 0.95em;
+    vertical-align: 1px;
+  }
+
+  .degree-stage .degree-actions button {
+    white-space: nowrap;
+  }
+}
+@media (width<900px) and ((height<730px) or (width<365px)) {
+  .degree-stage .degree-message {
+    min-height: 60px;
+  }
+  .degree-stage .degree-feedback {
+    min-height: 123px;
+  }
+  .degree-stage[data-many="true"] .degree-feedback {
+    min-height: 169px;
+  }
+}
+
+/* Intervals-style answers share the grading and listening state with the keys. */
+.degree-stage .degree-compare button {
+  min-height: 42px;
+  font-size: min(0.875rem, 3.8vw);
+  white-space: nowrap;
+  min-width: min(28vw, 106px);
+}
+.degree-stage .degree-feedback {
+  padding-top: 16px;
+  padding-bottom: 12px;
+  min-height: 0;
+}
+.degree-stage .answer-block .practice-choices {
+  padding: 0;
+  margin: 0;
+  display: block;
+  min-height: auto;
+  container-type: inline-size;
+}
+.degree-stage .answer-block .practice-choices .ear-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  --gap: 8px;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+}
+.degree-stage .answer-block .practice-choices .ear-grid button.answer {
+  flex: 0 0 calc((100% + var(--gap)) / var(--columns) - var(--gap));
+  padding: 0;
+  min-height: 0;
+  height: clamp(50px, 7svh, 64px);
+  border-radius: 16px;
+  box-sizing: border-box;
+}
+.degree-stage
+  .ear-grid
+  button.answer[aria-disabled="true"]:not(.right, .picked) {
+  background: transparent;
+  color: var(--on-var);
+  border-color: var(--outline-var);
+}
+.degree-stage .answer-block .practice-choices .ear-grid .answer .answer-label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  line-height: 1.12;
+  gap: 0.35em;
+  font-weight: 650;
+  font-size: clamp(16px, 4.35vw, 18px);
+}
+.degree-stage .ear-grid .answer .degree-figure {
+  font-size: 0.84em;
+  opacity: 0.76;
+  font-weight: 550;
+}
+.degree-stage .ear-grid .answer .answer-label::after {
+  display: none;
+}
+.degree-stage .degree-actions button.filled {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: min(1rem, 4.2vw);
+}
+.degree-stage .degree-actions button.filled:hover {
+  filter: brightness(0.94);
+}
+.degree-stage .degree-actions button:focus-visible {
+  outline-offset: 3px;
+}
+@container (width < 420px) {
+  .degree-stage .answer-block .practice-choices .ear-grid {
+    --gap: 6px;
+  }
+  .degree-stage
+    .answer-block
+    .practice-choices
+    .ear-grid:has(> :nth-child(4))
+    .answer
+    .answer-label {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    font-size: 15px;
+  }
+}
+@media (width<900px) {
+  .degree-page .degree-stage {
+    grid-template-rows:
+      auto minmax(0, 1fr) auto clamp(150px, 28svh, 248px)
+      auto auto;
+  }
+  .degree-page .degree-stage .degree-feedback {
+    min-height: 0;
+  }
+  .degree-stage[data-dense="true"] {
+    grid-template-rows:
+      auto minmax(0, 1fr) auto clamp(137px, 23svh, 224px)
+      auto auto;
+  }
+}
+@media (height<735px) and (width<900px) {
+  .degree-page .degree-stage .degree-feedback {
+    padding-block: 16px 9px;
+  }
+  .degree-stage .degree-compare button {
+    min-height: 38px;
+    padding-inline: 8px;
+  }
+  .degree-stage .answer-block .practice-choices .ear-grid button.answer {
+    height: 44px;
+    border-radius: 13px;
+  }
+}
+@media (height<620px) and (width<900px) {
+  .degree-stage[data-dense="true"] {
+    grid-template-rows:
+      auto minmax(0, 1fr) auto clamp(122px, calc(100svh - 428px), 144px)
+      auto auto;
+  }
+  .degree-stage[data-dense="true"] .degree-message {
+    min-height: 47px;
+  }
+  .degree-stage[data-dense="true"] .degree-feedback {
+    padding-block: 14px 7px;
+  }
+}
+@media (min-width: 900px) and (height>=536px) {
+  .degree-page .degree-stage .degree-feedback {
+    padding: 20px 0 12px;
+    min-height: 0;
+  }
+  .degree-stage[data-many="true"] {
+    grid-template-rows: minmax(auto, 1fr) clamp(160px, 35svh, 300px) auto;
+  }
+  .degree-stage[data-many="true"]
+    .answer-block
+    .practice-choices
+    .ear-grid
+    button.answer {
+    height: clamp(44px, 6.6svh, 58px);
+  }
+}
+/* Keep the play icon and the grade clear of the label in narrow grids. */
+.degree-stage .answer-block .practice-choices .ear-grid {
+  --mark-left: clamp(7px, 3cqw, 14px);
+  --play-right: var(--mark-left);
+  --mark-size: 15px;
+  --play-width: 9px;
+}
+.degree-stage .answer-block .practice-choices .ear-grid button.answer::before {
+  content: none;
+}
+.degree-stage
+  .answer-block
+  .practice-choices
+  .ear-grid
+  button.answer.listen-choice
+  .mark {
+  left: var(--mark-left);
+  width: var(--mark-size);
+  height: var(--mark-size);
+}
+.degree-stage
+  .answer-block
+  .practice-choices
+  .ear-grid
+  button.answer.listen-choice
+  .play-icon {
+  right: var(--play-right);
+  width: var(--play-width);
+  height: 10px;
+}
+@container (width < 420px) {
+  .degree-stage .answer-block .practice-choices .ear-grid:has(> :nth-child(4)) {
+    --mark-left: 5px;
+    --mark-size: 13px;
+    --play-right: 7px;
+    --play-width: 7px;
+  }
+}
+@container (width < 330px) {
+  .degree-stage .answer-block .practice-choices .ear-grid {
+    --mark-left: 6px;
+    --mark-size: 12px;
+    --play-right: 7px;
+    --play-width: 7px;
+  }
+  .degree-stage .answer-block .practice-choices .ear-grid:has(> :nth-child(4)) {
+    --mark-left: 4px;
+    --mark-size: 11px;
+    --play-right: 5px;
+    --play-width: 6px;
+  }
+}

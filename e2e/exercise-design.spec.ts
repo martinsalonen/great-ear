@@ -106,12 +106,13 @@ for (const size of [24, 32]) {
         page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect.soft(await overflow(), path).toBe(0);
       const panel =
-        path === "intervals"
+        path === "intervals" || path === "degrees"
           ? await openSettings(page)
           : page.locator("details");
-      if (path !== "intervals") await page.locator("summary").click();
+      if (path !== "intervals" && path !== "degrees")
+        await page.locator("summary").click();
       expect.soft(await overflow(), path + " settings").toBe(0);
-      if (path === "intervals") {
+      if (path === "intervals" || path === "degrees") {
         expect
           .soft(
             await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -120,13 +121,18 @@ for (const size of [24, 32]) {
           .toBe(0);
       }
       const crowded = await panel
-        .locator(path === "intervals" ? "label, button" : "label")
+        .locator(
+          path === "intervals" || path === "degrees"
+            ? "label, button"
+            : "label",
+        )
         .evaluateAll((labels) =>
           labels
             .filter((l) => l.scrollWidth > l.clientWidth + 1)
             .map((l) => l.textContent),
         );
       expect.soft(crowded, path).toEqual([]);
+      if (path === "degrees") await closePanel(page);
       if (path === "intervals") {
         await closePanel(page);
         const bar = find.actionBar(page);
@@ -152,6 +158,17 @@ for (const size of [24, 32]) {
   });
 }
 
+async function tapDegree(page: Page, correct: boolean) {
+  const rect = (await find
+    .keyboard(page)
+    .locator('[data-midi][data-degree="' + (correct ? 1 : 5) + '"]')
+    .first()
+    .boundingBox())!;
+  await page.touchscreen.tap(
+    rect.x + rect.width / 2,
+    rect.y + rect.height * 0.8,
+  );
+}
 async function playOpeningQuestion(page: Page, path: string) {
   const play = find.actionBar(page).getByRole("button", { name: /^Play/ });
   await play.tap();
@@ -161,6 +178,10 @@ async function playOpeningQuestion(page: Page, path: string) {
     await expect(intro).not.toHaveText("");
     await expect(intro).toHaveText("", { timeout: 15000 });
     await play.tap();
+  }
+  if (path === "degrees") {
+    await find.awaitDegrees(page);
+    return find.keyboard(page);
   }
   const answers = page.getByRole("group", { name: "Answers" });
   await expect(answers.getByRole("button").last()).toBeEnabled({
@@ -211,7 +232,8 @@ for (const [path, correct] of [
       await expect(replay).toBeInViewport({ ratio: 1 });
       const old = (await replay.boundingBox())!;
       const y = await page.evaluate(() => scrollY);
-      await (correct ? answers.first() : answers.last()).tap();
+      if (path === "degrees") await tapDegree(page, false);
+      else await (correct ? answers.first() : answers.last()).tap();
       const feedback = correct
         ? find.rightResult(page)
         : find.wrongResult(page);
@@ -300,8 +322,11 @@ for (const path of exercises) {
       });
     }
 
-    await last.tap();
-    await expect(find.resultSlot(page).locator(".wrong")).toBeVisible();
+    if (path === "degrees") await tapDegree(page, false);
+    else await last.tap();
+    await expect(
+      find.resultSlot(page).locator(".wrong,.degree-wrong"),
+    ).toBeVisible();
     for (const { width, height, size, y, button } of before) {
       await test.step(`${width}×${height} with ${size}px text`, async () => {
         await page.setViewportSize({ width, height });
@@ -373,14 +398,27 @@ for (const path of ["intervals", "chords", "degrees"]) {
       const answers = (await playOpeningQuestion(page, path)).getByRole(
         "button",
       );
-      const answer = correct ? answers.first() : answers.last();
+      const answer =
+        path === "degrees"
+          ? find
+              .keyboard(page)
+              .locator('[data-midi][data-degree="' + (correct ? 1 : 5) + '"]')
+              .first()
+          : correct
+            ? answers.first()
+            : answers.last();
       const replay = bar.getByRole("button", { name: /^Replay/ });
       await expect(replay).toBeInViewport({ ratio: 1 });
       const old = (await replay.boundingBox())!;
       const box = (await answer.boundingBox())!;
       await expect(answer).toBeInViewport({ ratio: 1 });
       const y = await page.evaluate(() => scrollY);
-      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      if (path === "degrees") await tapDegree(page, correct);
+      else
+        await page.touchscreen.tap(
+          box.x + box.width / 2,
+          box.y + box.height / 2,
+        );
       await expect(
         correct ? find.rightResult(page) : find.wrongResult(page),
       ).toBeVisible();

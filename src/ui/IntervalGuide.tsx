@@ -2,7 +2,7 @@ import { intervalLabel, type IntervalQuestion } from "../core/intervals";
 import { questionEvents } from "../core/schedule";
 import { intervalNote, type LabelMode } from "./intervalLabels";
 
-export function Gear() {
+function Gear() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -164,5 +164,44 @@ export function Verdict({
         ) : null}
       </div>
     </div>
+  );
+}
+
+export function PracticeTools({
+  open,
+}: {
+  open: (panel: "stats" | "settings") => void;
+}) {
+  return (
+    <>
+      {" "}
+      <button
+        className="practice-gear"
+        type="button"
+        aria-label="Settings"
+        onClick={() => open("settings")}
+        aria-haspopup="dialog"
+      >
+        <Gear />
+      </button>
+      <button
+        type="button"
+        className="practice-gear stats-icon"
+        aria-label="Your stats"
+        aria-haspopup="dialog"
+        onClick={() => open("stats")}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M4 20V12m8 8V4m8 16V9" />
+        </svg>
+      </button>
+    </>
   );
 }

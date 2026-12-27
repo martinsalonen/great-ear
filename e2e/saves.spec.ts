@@ -36,11 +36,12 @@ for (const { route, newer } of exercises) {
       save,
     ] as const);
     await page.goto(`/#/${route}`);
-    if (route === "intervals") await expectTotals(page, none);
+    if (route === "intervals" || route === "degrees")
+      await expectTotals(page, none);
     else await expect(totals).toHaveText(none);
 
     // Free practice starts with a question, not with new sounds to learn.
-    if (route === "intervals") {
+    if (route === "intervals" || route === "degrees") {
       await chooseFree(page);
     } else {
       if ((await find.settingsPanel(page).getAttribute("open")) === null) {
@@ -49,12 +50,13 @@ for (const { route, newer } of exercises) {
       await page.getByText("Free", { exact: true }).click();
     }
     await page.getByRole("button", { name: /^Play( question)?$/ }).click();
-    const answer = page
-      .getByRole("group", { name: "Answers" })
-      .getByRole("button")
-      .first();
+    const answer = (
+      route === "degrees"
+        ? find.degreeKeys(page)
+        : page.getByRole("group", { name: "Answers" }).getByRole("button")
+    ).first();
     await expect(answer).toBeEnabled();
-    if (route === "intervals") {
+    if (route === "intervals" || route === "degrees") {
       await answer.click();
       await expectTotals(page, /^1 answered,/);
     } else {
@@ -68,14 +70,15 @@ for (const { route, newer } of exercises) {
 
     // The next visit finds it too.
     await page.reload();
-    if (route === "intervals") await expectTotals(page, none);
+    if (route === "intervals" || route === "degrees")
+      await expectTotals(page, none);
     else await expect(totals).toHaveText(none);
     expect(await stored()).toBe(save);
 
     // Without such a save, it's saved as usual.
     await page.evaluate((name) => localStorage.removeItem(name), key);
     await page.reload();
-    if (route === "intervals") await openStats(page);
+    if (route === "intervals" || route === "degrees") await openStats(page);
     await expect(totals).toBeVisible();
     await expect.poll(stored).toContain(`"version":${newer - 1}`);
   });

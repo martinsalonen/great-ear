@@ -36,6 +36,8 @@ export function AnswerTile<T extends string | number>({
   shortcut,
   symbol,
   showPlayIcon = true,
+  keepFocus = false,
+  playDescription = "Play again",
   disabled,
   sounding,
   example,
@@ -47,6 +49,8 @@ export function AnswerTile<T extends string | number>({
   shortcut: string;
   symbol?: string;
   showPlayIcon?: boolean;
+  keepFocus?: boolean;
+  playDescription?: string;
   disabled: boolean;
   sounding?: boolean;
   example?: boolean;
@@ -68,19 +72,23 @@ export function AnswerTile<T extends string | number>({
     <button
       type="button"
       className={className}
-      disabled={disabled}
-      onClick={() => onPick(value)}
+      disabled={disabled && !keepFocus}
+      aria-disabled={keepFocus ? disabled : undefined}
+      tabIndex={keepFocus && disabled ? -1 : undefined}
+      onClick={() => {
+        if (!disabled) onPick(value);
+      }}
       aria-pressed={example ?? picked}
       aria-keyshortcuts={shortcut}
       aria-description={
         listen
           ? right
             ? picked
-              ? "Play again. Correct, your answer."
-              : "Play again. Correct answer."
+              ? `${playDescription}. Correct, your answer.`
+              : `${playDescription}. Correct answer.`
             : picked
-              ? "Play again. Your answer, incorrect."
-              : "Play again"
+              ? `${playDescription}. Your answer, incorrect.`
+              : playDescription
           : undefined
       }
       data-symbol={symbol}

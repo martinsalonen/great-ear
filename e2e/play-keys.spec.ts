@@ -43,6 +43,7 @@ async function answerWrongly(page: Page, exercise: Exercise): Promise<void> {
     { key, save },
   );
   await page.goto(`/#/${exercise}`);
+  if (exercise === "degrees") return find.wrongDegree(page);
   const answers = page
     .getByRole("group", { name: "Answers" })
     .getByRole("button");
@@ -81,14 +82,18 @@ for (const exercise of ["intervals", "degrees"] as const) {
   }) => {
     await answerWrongly(page, exercise);
     if (exercise === "degrees") {
-      // A degree's path, so a key stays lit to come back to.
       await page
-        .getByRole("group", { name: "Answers" })
+        .getByRole("group", { name: "Resolutions" })
         .getByRole("button")
         .nth(4)
         .click();
-      await expect(find.nowPlaying(page)).toHaveText("", { timeout: 10_000 });
-      await expect(find.litKeyNames(page)).toHaveCount(1);
+      await expect(
+        find.keyboard(page).locator(".ringing").first(),
+      ).toBeVisible();
+      await expect(find.nowPlaying(page)).toHaveText("", { timeout: 10000 });
+      await expect(
+        find.keyboard(page).locator("[data-midi].target, [data-midi].mistake"),
+      ).toHaveCount(2);
     }
     const before = await find.litKeyNames(page).allTextContents();
     const marks = await find.keyboard(page).locator(".mark").count();
@@ -100,13 +105,22 @@ for (const exercise of ["intervals", "degrees"] as const) {
     expect(name).toMatch(/^[A-G][♭♯]?\d$/);
     await key.click();
     await expect(find.nowPlaying(page)).toHaveText(`Playing: ${name}`);
-    // Lit with its name, outlined and pressed in: not colour alone.
+    // The pitch appears on the key or in the rail above the degree labels.
     await expect(key).toHaveClass(/\bpressed\b/);
-    await expect(find.litKeyNames(page)).toHaveText([name.slice(0, -1)]);
+    if (exercise === "degrees") {
+      const pitch = page.locator(".piano-rail .degree-pitch");
+      await expect(pitch).toBeVisible();
+      await expect(pitch).toHaveText(name);
+      await expect(key.locator("text")).toHaveCount(0);
+    } else {
+      await expect(find.litKeyNames(page)).toHaveText([name.slice(0, -1)]);
+    }
 
     // When it ends, the keys shown before, and nothing else changed.
     await expect(find.nowPlaying(page)).toHaveText("");
     await expect(key).not.toHaveClass(/\bpressed\b/);
+    if (exercise === "degrees")
+      await expect(page.locator(".piano-rail")).toHaveText("Single notes");
     await expect(find.litKeyNames(page)).toHaveText(before);
     await expect(find.keyboard(page).locator(".mark")).toHaveCount(marks);
     await expect(find.wrongResult(page)).toBeVisible();

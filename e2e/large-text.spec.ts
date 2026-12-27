@@ -19,17 +19,18 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       });
     });
     await page.goto(`/#/${exercise}`);
-    if (exercise === "intervals") {
+    if (exercise === "intervals" || exercise === "degrees") {
       await chooseFree(page);
     } else {
       await find.settingsSummary(page).click();
       await page.getByText("Free", { exact: true }).click();
       await find.settingsSummary(page).click();
     }
-    const answer = page
-      .getByRole("group", { name: "Answers" })
-      .getByRole("button")
-      .first();
+    const answer = (
+      exercise === "degrees"
+        ? find.degreeKeys(page)
+        : page.getByRole("group", { name: "Answers" }).getByRole("button")
+    ).first();
     const bar = find.actionBar(page).getByRole("button");
     await page.getByRole("button", { name: /^Play/ }).click();
 
@@ -119,11 +120,15 @@ for (const [exercise, feedback] of Object.entries({
     await page.evaluate(
       () => (document.documentElement.style.fontSize = "20px"),
     );
-    await find.settingsSummary(page).click();
-    await page.getByText("Free", { exact: true }).click();
-    await find.settingsSummary(page).click();
+    if (exercise === "degrees") await chooseFree(page);
+    else {
+      await find.settingsSummary(page).click();
+      await page.getByText("Free", { exact: true }).click();
+      await find.settingsSummary(page).click();
+    }
     await page.getByRole("button", { name: /^Play/ }).click();
     await expect(page.getByRole("button", { name: /^Replay/ })).toBeVisible();
+    if (exercise === "degrees") await find.awaitDegrees(page);
     const slot = find.resultSlot(page);
     const before = (await slot.boundingBox())?.height;
     await page.keyboard.press("1");

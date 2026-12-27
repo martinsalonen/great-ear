@@ -1,616 +1,645 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { Note } from "tonal";
+import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
+import {
+  applySettings,
+  openSettings,
+  openCourse,
+  openStats,
+  expectTotals,
+  closePanel,
+} from "./interval-panels";
 
-/**
- * The scale-degree exercise (#153). Each test gives the page the same
- * "random" numbers on every load, from a fixed seed, so a reload asks the
- * same question in the same key.
- */
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    let seed = 153;
-    Math.random = () => {
-      seed = (seed * 1664525 + 1013904223) % 2 ** 32;
-      return seed / 2 ** 32;
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const piano = (page: Page) => page.getByRole("group", { name: "Piano" });
+const keys = (page: Page, d: string) =>
+  piano(page).locator('[data-midi][data-degree="' + d + '"]');
+const paths = (page: Page) =>
+  page.getByRole("group", { name: "Resolutions" }).getByRole("button");
+const saved = (page: Page) =>
+  page.evaluate(() => localStorage.getItem("great-ear:degrees"));
+const press = async (page: Page, key: string) => {
+  await page.keyboard.press(key);
+  await expect(find.result(page)).toBeVisible();
+};
+async function open(page: Page, random = 0.001) {
+  await page.addInitScript((n) => {
+    Math.random = () => n;
+  }, random);
+  await page.goto("/degrees");
+}
+async function listen(page: Page) {
+  await button(page, "Play question").click();
+  await find.awaitDegrees(page);
+}
+
+test("explore without scoring, then wait for the full question and its replay", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(button(page, "Note only")).toBeDisabled();
+  await keys(page, "3").click();
+  await expect(find.nowPlaying(page)).toHaveText("Playing: E4");
+  await expectTotals(page, "0 answered");
+  await button(page, "Play question").click();
+  await expect(keys(page, "3")).toBeDisabled();
+  await expect(piano(page).locator(".ringing,.pressed,.target")).toHaveCount(0);
+  await page.keyboard.press("3");
+  await find.awaitDegrees(page);
+  await expect(find.result(page)).toHaveCount(0);
+  await expect(keys(page, "3")).toBeEnabled();
+  await expect(
+    piano(page).locator("[data-midi]:not([data-degree])").first(),
+  ).toBeDisabled();
+  await button(page, "Note only").click();
+  await expect(keys(page, "3")).toBeDisabled();
+  await find.awaitDegrees(page);
+  await button(page, "Replay").click();
+  await expect(keys(page, "1").first()).toBeDisabled();
+  await find.awaitDegrees(page);
+  await press(page, "1");
+  await expect(find.rightResult(page)).toContainText("Already home");
+  await expect(button(page, "Note only")).toHaveCount(0);
+  await expectTotals(page, "1 answered, 1 correct");
+  await button(page, "Next").click();
+  await expect(button(page, "Note only")).toBeDisabled();
+  await find.awaitDegrees(page);
+  await expect(button(page, "Note only")).toBeEnabled();
+  await page.keyboard.press("n");
+  await expect(keys(page, "3")).toBeDisabled();
+  await find.awaitDegrees(page);
+});
+
+test("answers on either Do, remembers the selected key, plays the question at its original pitch", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(keys(page, "1")).toHaveCount(2);
+  await expect(piano(page).locator('.key-guide[data-degree="1"]')).toHaveText([
+    "Do1",
+    "Do1",
+  ]);
+  await listen(page);
+  await keys(page, "1").last().click();
+  await expect(find.rightResult(page)).toContainText("Correct: Do · 1 (C4");
+  await expect(keys(page, "1").last()).toHaveClass(/target/);
+  await expect(keys(page, "1").first()).toHaveClass(/pressed/);
+  await expect(button(page, "Compare")).toHaveCount(0);
+  await expect(button(page, "Resolve")).toHaveCount(0);
+  await expect(paths(page).locator(".play-icon")).toHaveCount(3);
+  await paths(page).nth(1).click();
+  await expect(keys(page, "3")).toHaveClass(/pressed/);
+  await expectTotals(page, "1 answered, 1 correct");
+});
+
+// Count actual sample starts after the question, even if a second tap
+// interrupts playback before the first piano highlight is drawn.
+async function watchSamples(page: Page) {
+  const count = await page.evaluateHandle(() => {
+    const source = AudioBufferSourceNode.prototype;
+    const start = source.start;
+    let starts = 0;
+    source.start = function (...args) {
+      starts++;
+      start.apply(this, args);
     };
+    return () => starts;
   });
-});
-
-const answers = (page: Page) =>
-  page.getByRole("group", { name: "Answers" }).getByRole("button");
-
-/**
- * The degree asked, learnt by answering once and reading the feedback,
- * then loading afresh: with the fixed seed and nothing saved, the same
- * question comes back, unanswered. Returns its label, such as "5 so".
- */
-async function learnAsked(page: Page): Promise<string> {
-  await page.goto("/#/degrees");
-  await page.getByRole("button", { name: "Play question" }).click();
-  await answers(page).first().click();
-  const text = await find.result(page).textContent();
-  const asked = /^(?:Correct: |Not quite: it was )(\d \w+) \(/.exec(
-    text ?? "",
-  )?.[1];
-  expect(asked).toBeTruthy();
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  return asked ?? "";
+  return () => count.evaluate((read) => read());
 }
 
-test("asks a degree after the chords, then shows its path to do", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  const asked = await learnAsked(page);
-
-  // A first session asks do, mi and so, once the question has been heard.
-  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so"]);
-  for (const answer of await answers(page).all()) {
-    await expect(answer).toBeDisabled();
-  }
-  await page.getByRole("button", { name: "Play question" }).click();
-  await expect(answers(page).first()).toBeEnabled();
-
-  // The note alone can be heard again, without the chords, and lights
-  // nothing.
-  await page.getByRole("button", { name: "Hear the note" }).click();
-
-  // Nothing on the keyboard before an answer: there's no keyboard (#29).
-  const keyboard = find.keyboard(page);
-  await expect(keyboard).toHaveCount(0);
-
-  await answers(page).getByText(asked, { exact: true }).click();
-  // The result says the path to do in words, announced once with it.
-  const path = {
-    do: "Already home.",
-    mi: "Path to do: mi → re → do.",
-    so: "Path to do: so → la → ti → do.",
-  }[asked.split(" ")[1] ?? "do"];
-  await expect(find.rightResult(page)).toHaveText(
-    new RegExp(`^Correct: ${asked} \\(.+ in .+ major\\)\\. `),
-  );
-  await expect(find.rightResult(page)).toContainText(path ?? "");
-
-  // The keys light up step by step with their names, ending on do, and
-  // every do gets a dot, and nothing else. The keyboard shows only the
-  // notes this question can play (#29): two dos, the one the path ends on
-  // among them.
-  await expect(keyboard.locator(".lit text")).toHaveText("do");
-  await expect(keyboard.locator(".lit .mark")).toHaveCount(1);
-  // The key's tonic, as printed ("E♭"), in Tonal's spelling ("Eb").
-  const key = /\(.+ in (\S+) major\)/.exec(
-    (await find.rightResult(page).textContent()) ?? "",
-  )?.[1];
-  const tonic = Note.chroma((key ?? "").replace("♭", "b").replace("♯", "#"));
-  expect(tonic).toBeDefined();
-  const keys = await keyboard.locator("[data-midi]").evaluateAll((all) =>
-    all.map((g) => ({
-      midi: Number((g as SVGGElement).dataset.midi),
-      marked: g.querySelector(".mark") !== null,
-    })),
-  );
-  const dos = keys.filter(({ midi }) => midi % 12 === tonic).map((k) => k.midi);
-  expect(dos).toHaveLength(2);
-  expect(keys.filter((k) => k.marked).map((k) => k.midi)).toEqual(dos);
-
-  // The right answer plays the path again.
-  await answers(page).getByText(asked, { exact: true }).click();
-  await expect(keyboard.locator(".lit text")).toHaveText(
-    asked.split(" ")[1] ?? "",
-  );
-  await expect(keyboard.locator(".lit text")).toHaveText("do");
-
-  await expect(page.getByTestId("totals")).toHaveText(
-    "1 answered, 1 correct (100%)",
-  );
-  expect(errors).toEqual([]);
-});
-
-test("compares a wrong answer with the right one", async ({ page }) => {
-  const asked = await learnAsked(page);
-  await page.getByRole("button", { name: "Play question" }).click();
-  const wrong = asked === "1 do" ? "3 mi" : "1 do";
-  await answers(page).getByText(wrong, { exact: true }).click();
-  await expect(find.wrongResult(page)).toContainText(
-    `Not quite: it was ${asked}`,
-  );
-  // A wrong answer plays nothing by itself: the keyboard stays dark.
-  await page.waitForTimeout(800);
-  await expect(find.keyboard(page).locator(".lit")).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Compare" }).click();
-  // Your choice's path, then the path of the note heard, each lit by name.
-  const playing = find.nowPlaying(page);
-  await expect(playing).toHaveText(`You chose: ${wrong}`, {
-    timeout: 8000,
-  });
-  await expect(find.litKeyNames(page)).toHaveText(wrong.split(" ")[1] ?? "");
-  // The answer whose path is playing is outlined. Only the outline shows it, so
-  // the answer is found by its class.
-  await expect(page.locator(".answer.sounding")).toHaveText(
-    new RegExp(`^${wrong}`),
-  );
-  await expect(playing).toHaveText(`You heard: ${asked}`, {
-    timeout: 8000,
-  });
-  await expect(find.litKeyNames(page)).toHaveText(asked.split(" ")[1] ?? "");
-  await expect(page.locator(".answer.sounding")).toHaveText(
-    new RegExp(`^${asked}`),
-  );
-  // And none once it's over.
-  await expect(page.locator(".answer.sounding")).toHaveCount(0, {
-    timeout: 8000,
-  });
-});
-
-test("keeps settings and stats in their own save", async ({ page }) => {
-  await page.goto("/#/degrees");
-  const settings = find.settingsPanel(page);
-  if ((await settings.getAttribute("open")) === null) {
-    await find.settingsSummary(page).click();
-  }
-  await page.getByRole("checkbox", { name: "7 ti" }).check();
-  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "7 ti"]);
-
-  // At least two stay on.
-  await page.getByRole("checkbox", { name: "7 ti" }).uncheck();
-  await page.getByRole("checkbox", { name: "5 so" }).uncheck();
-  await expect(page.getByRole("checkbox", { name: "1 do" })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "3 mi" })).toBeDisabled();
-
-  await page.getByRole("button", { name: "Play question" }).click();
-  await answers(page).first().click();
-  await expect(page.getByTestId("totals")).toContainText("1 answered");
-
-  await page.reload();
-  await expect(answers(page)).toHaveText(["1 do", "3 mi"]);
-  await expect(page.getByTestId("totals")).toContainText("1 answered");
-  // The interval exercise's save is untouched.
-  expect(
-    await page.evaluate(() => localStorage.getItem("great-ear:intervals")),
-  ).toBeNull();
-});
-
-for (const width of [360, 320]) {
-  test(`fits a ${width} px screen, and the keyboard never moves the page`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto("/#/degrees");
-    const keyboard = find.keyboard(page);
-
-    await page.getByRole("button", { name: "Play question" }).click();
-    await answers(page).first().click();
-    // Shown once answered (#29), and the same size as its keys light.
-    const before = await keyboard.boundingBox();
-    // Its path to do.
-    await answers(page).first().click();
-    await expect(find.keyboard(page).locator(".lit")).toHaveCount(1);
-    const after = await keyboard.boundingBox();
-    expect(after).toEqual(before);
-
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
+async function expectSilence(page: Page, starts: () => Promise<number>) {
+  // Include the double-tap window and the piano's scheduling delay.
+  await page.waitForTimeout(500);
+  expect(await starts()).toBe(0);
 }
 
-async function openSettings(page: Page) {
-  const settings = find.settingsPanel(page);
-  if ((await settings.getAttribute("open")) === null) {
-    await find.settingsSummary(page).click();
-  }
-}
-
-test("asks a minor key's degrees, answered with the letter keys (#155)", async ({
+test("a wrong piano answer stays silent until Compare plays both paths", async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/#/degrees");
-  await openSettings(page);
-  await page.getByRole("radio", { name: "Minor" }).check();
-  await expect(answers(page)).toHaveText(["1 do", "♭3 me", "5 so"]);
-  await expect(page.getByText("The chords set home;")).toBeVisible();
-
-  await page.getByRole("button", { name: "Play question" }).click();
-  await expect(answers(page).first()).toBeEnabled();
-  // E, under 3, answers ♭3, as it does a minor 3rd on the interval page.
-  await page.locator("body").press("e");
-  const result = find.result(page);
-  await expect(result).toContainText("♭3 me");
-  await expect(result).toContainText(" minor).");
-  await expect(page.getByTestId("totals")).toContainText("1 answered");
-
-  // Saved with the group.
-  await page.reload();
-  await expect(answers(page)).toHaveText(["1 do", "♭3 me", "5 so"]);
-  expect(errors).toEqual([]);
+  await open(page);
+  await listen(page);
+  const starts = await watchSamples(page);
+  await keys(page, "5").dblclick();
+  await expect(find.wrongResult(page)).toContainText("You chose So · 5");
+  await expect(keys(page, "5")).toHaveClass(/mistake/);
+  await expect(keys(page, "1").first()).toHaveClass(/target/);
+  await expect(button(page, "Note only")).toHaveCount(0);
+  await page.keyboard.press("n");
+  await expectSilence(page, starts);
+  await expect(find.nowPlaying(page)).toHaveText("");
+  await button(page, "Compare").click();
+  await expect(find.nowPlaying(page)).toHaveText("You chose: So · 5");
+  expect(await starts()).toBeGreaterThan(0);
+  await expect(paths(page).last()).toHaveClass(/sounding/);
+  await expect(find.nowPlaying(page)).toHaveText("You heard: Do · 1");
+  await expect(button(page, "Compare")).toBeVisible();
+  await page.keyboard.press("c");
+  await expect(find.nowPlaying(page)).toHaveText("You chose: So · 5");
+  await expect(button(page, "Stop")).toHaveCount(0);
+  await expect(button(page, "Compare")).toBeVisible();
+  // A new playback takes over immediately from comparison.
+  await paths(page).nth(1).click();
+  await expect(keys(page, "3")).toHaveClass(/pressed/);
+  await expect(keys(page, "1").first()).toHaveClass(/pressed/);
+  await expectTotals(page, "1 answered, 0 correct");
 });
 
-test("asks Chromatic's degrees from the More menu, on a phone", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/#/degrees");
-  await openSettings(page);
-  await page
-    .getByRole("combobox", { name: "More scales" })
-    .selectOption("chromatic");
-  const chips = page
-    .getByRole("group", { name: "Practise" })
-    .getByRole("checkbox");
-  await expect(chips).toHaveCount(12);
-  for (const chip of await chips.all()) await chip.check();
-  await expect(answers(page)).toHaveCount(12);
-  await expect(answers(page).nth(6)).toHaveText("♭5 se");
-
-  await page.getByRole("button", { name: "Play question" }).click();
-  await answers(page).first().click();
-  await expect(find.result(page)).toContainText(" chromatic).");
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("a first visit opens the course at Major's first step (#156)", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/#/degrees");
-  await expect(find.settingsPanel(page)).not.toHaveAttribute("open");
-  await expect(find.levelLine(page)).toHaveText("Level 1 of 3 · Major");
-  const step = find.stepLine(page);
-  await expect(step).toHaveText("Step 1 of 5 · 0/12 points");
-  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so"]);
-  await openSettings(page);
-  await expect(page.getByRole("radio", { name: "Progressive" })).toBeChecked();
-
-  // › goes a drill at a time; the second is the low octave.
-  await page.getByRole("button", { name: "Step up" }).click();
-  await expect(step).toHaveText("Step 1 of 5 · low octave · 0/12 points");
-  await page.getByRole("button", { name: "Step down" }).click();
-  await expect(step).toHaveText("Step 1 of 5 · 0/12 points");
-  await expect(page.getByRole("button", { name: "Step down" })).toBeDisabled();
-
-  // Four drills on, step 2 brings in la.
-  for (let i = 0; i < 4; i++) {
-    await page.getByRole("button", { name: "Step up" }).click();
-  }
-  await expect(step).toHaveText("Step 2 of 5 · 0/12 points");
-  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
-  expect(errors).toEqual([]);
-});
-
-test("choosing degrees by hand leaves the course, keeping its place", async ({
-  page,
-}) => {
-  await page.goto("/#/degrees");
-  await page.getByRole("button", { name: "Step up" }).click();
-  await openSettings(page);
-  await page.getByRole("checkbox", { name: "7 ti" }).check();
-  await expect(page.getByRole("radio", { name: "Free" })).toBeChecked();
-  await expect(find.levelLine(page)).toHaveCount(0);
-  await page.getByRole("radio", { name: "Progressive" }).check();
-  await expect(find.stepLine(page)).toHaveText(
-    "Step 1 of 5 · low octave · 0/12 points",
-  );
-});
-
-test("free practice keeps the octave chosen", async ({ page }) => {
-  await page.goto("/#/degrees");
-  await openSettings(page);
-  await page.getByRole("radio", { name: "Free" }).check();
-  await page
-    .getByRole("combobox", { name: "Note in the" })
-    .selectOption("high");
-  await expect(find.settingsSummary(page)).toContainText("high octave");
-  // Saved with the other settings.
-  await page.reload();
-  await expect(find.settingsSummary(page)).toContainText("high octave");
-});
-
-test("fits the course on a 360 px screen", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto("/#/degrees");
-  for (let i = 0; i < 6; i++) {
-    await page.getByRole("button", { name: "Step up" }).click();
-  }
-  await expect(find.stepLine(page)).toHaveText(
-    "Step 2 of 5 · high octave · 0/12 points",
-  );
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-});
-
-/**
- * Records, in the page, which keys light up after the next click: the lit
- * keys' names each time they change, with nothing lit left out. Returns a
- * function that reads the list so far. A key lit too briefly for the test to
- * see from outside is still recorded (#169). The list starts at the click,
- * before the page handles it, so a key lit by what was playing before
- * doesn't count, but one lit after the click does.
- */
-async function recordLitAfterClick(
-  page: Page,
-): Promise<() => Promise<string[]>> {
-  await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as unknown as { litKeys: string[] }).litKeys = seen;
-    document.addEventListener("click", () => (seen.length = 0), {
-      capture: true,
-      once: true,
-    });
-    new MutationObserver(() => {
-      const names = [...document.querySelectorAll(".keyboard .lit text")]
-        .map((name) => name.textContent)
-        .join(" ");
-      if (names && names !== seen.at(-1)) seen.push(names);
-    }).observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      characterData: true,
-    });
-  });
-  return () =>
-    page.evaluate(() => (window as unknown as { litKeys: string[] }).litKeys);
-}
-
-test("introduces a new degree at Next, with its path home (#156)", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  // A course one right answer from step 2: Major step 1's last drill.
-  const save = JSON.stringify({
-    version: 1,
-    settings: {
-      scale: "major",
-      degrees: [1, 3, 5],
-      keyRotation: 1,
-      cadence: "every",
-      resolution: true,
-      octave: "middle",
-      octaveRotation: 1,
-    },
-    tally: {},
-    progressive: true,
-    progress: { major: { step: 1, drill: 3, points: 11, newest: 0 } },
-    history: {},
-  });
-  const fresh = async () => {
-    await page.evaluate((data) => {
-      localStorage.clear();
-      localStorage.setItem("great-ear:degrees", data);
-    }, save);
-    await page.reload();
-  };
-  await page.goto("/#/degrees");
-  await fresh();
-
-  // Learn the degree asked, then load afresh: the seed asks it again.
-  await page.getByRole("button", { name: "Play question" }).click();
-  await answers(page).first().click();
-  const text = await find.result(page).textContent();
-  const asked = /^(?:Correct: |Not quite: it was )(\d \w+) \(/.exec(
-    text ?? "",
-  )?.[1];
-  expect(asked).toBeTruthy();
-  await fresh();
-  await page.getByRole("button", { name: "Play question" }).click();
-  await answers(page)
-    .getByText(asked ?? "", { exact: true })
-    .click();
-  await expect(find.stepLine(page)).toHaveText("Step 2 of 5 · 0/12 points");
-  await expect(page.getByText("New: 6 la")).toBeVisible();
-
-  // Next introduces la: the chords, then la and its path home, lit. Ti is
-  // lit for only an eighth note, so the page records the keys as they
-  // light rather than the test trying to catch each one (#169).
-  // The answer's path is still playing. On a slow device one of its keys
-  // could light after Next had cleared the keyboard, and stay lit through
-  // the chords (#169). With the CPU slowed down 16 times, this caught that
-  // in about 4 runs of 10; latestCues' unit tests check it every time.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 16 });
-  const litKeys = await recordLitAfterClick(page);
-  await page.getByRole("button", { name: "Next question" }).click();
-  await expect.poll(litKeys, { timeout: 10000 }).toEqual(["la", "ti", "do"]);
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-  await expect(find.litKeyNames(page)).toHaveText("do");
-  // Its keyboard is a picture: there's nothing to play before an answer
-  // (#31).
-  await expect(find.keyboard(page)).toBeVisible();
-  await expect(page.getByRole("group", { name: "Piano" })).toHaveCount(0);
-  await expect(find.keyboard(page).locator('[role="button"]')).toHaveCount(0);
-  // It isn't the question: the answers wait for Play question.
-  await expect(answers(page)).toHaveText(["1 do", "3 mi", "5 so", "6 la"]);
-  await expect(answers(page).first()).toBeDisabled();
-  await page.getByRole("button", { name: "Play question" }).click();
-  await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
-  // The question has no keyboard until it's answered (#29).
-  await expect(find.keyboard(page)).toHaveCount(0);
-  expect(errors).toEqual([]);
-});
-
-/** How many answers each row has, top to bottom: [4, 3] for seven. */
-async function answerRows(page: Page): Promise<number[]> {
-  const rows = new Map<number, number>();
-  for (const answer of await answers(page).all()) {
-    const y = Math.round((await answer.boundingBox())?.y ?? 0);
-    rows.set(y, (rows.get(y) ?? 0) + 1);
-  }
-  return [...rows.entries()].sort(([a], [b]) => a - b).map(([, n]) => n);
-}
-
-test("lays the answers out as tiles, at most four in a row (#172)", async ({
+test("paper labels stay on the answer keys as tiles switch from answers to resolutions", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/degrees");
-  // The rows are measured once the build files have loaded, which the
-  // build label at the bottom shows, so the layout is final. (That nothing
-  // moves when they load is home.spec.ts's test, #8.)
+  await open(page, 0.098);
+  const papers = piano(page).locator(".degree-paper");
+  const tiles = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const positions = () =>
+    papers.evaluateAll((nodes) =>
+      nodes.map((el) => el.getAttribute("transform")),
+    );
+  await expect(tiles).toHaveCount(3);
+  await expect(tiles.first()).toBeDisabled();
+  await expect(papers).toHaveCount(4);
   await expect(
-    page.getByRole("contentinfo").getByText("Development build"),
-  ).toBeVisible();
-  expect(await answerRows(page)).toEqual([3]);
-
-  // Five are three and two, not four and one stretched across the page.
-  await openSettings(page);
-  await page.getByRole("checkbox", { name: "2 re" }).check();
-  await page.getByRole("checkbox", { name: "6 la" }).check();
-  await expect(answers(page)).toHaveCount(5);
-  expect(await answerRows(page)).toEqual([3, 2]);
-
-  await page.getByRole("checkbox", { name: "4 fa" }).check();
-  await page.getByRole("checkbox", { name: "7 ti" }).check();
-  await expect(answers(page)).toHaveCount(7);
-  expect(await answerRows(page)).toEqual([4, 3]);
-
-  // The number sits over the syllable; the tile still reads "7 ti". Only
-  // their layout is checked, so the two lines are found by their classes.
-  const number = await page
-    .locator(".tiles .degree-number")
-    .last()
-    .boundingBox();
-  const syllable = await page
-    .locator(".tiles .degree-syllable")
-    .last()
-    .boundingBox();
-  expect(syllable?.y).toBeGreaterThan(number?.y ?? 0);
-  await expect(answers(page).last()).toHaveText("7 ti");
+    piano(page).locator(".key-guide.on-black .degree-paper"),
+  ).toHaveCount(3);
+  await expect(piano(page).locator(".key-guide:not([data-degree])")).toHaveText(
+    ["Re2", "Fa4", "La6", "Ti7"],
+  );
+  await expect(piano(page).locator(".degree-wash")).toHaveCount(4);
+  const before = await positions();
+  await listen(page);
+  await expect(tiles.last()).toBeEnabled();
+  const starts = await watchSamples(page);
+  await tiles.last().dblclick();
+  await expect(find.wrongResult(page)).toContainText("You chose So");
+  await expectSilence(page, starts);
+  await expect(find.nowPlaying(page)).toHaveText("");
+  await expect(piano(page).locator(".target .degree-paper")).toHaveCount(1);
+  await expect(piano(page).locator(".mistake .degree-paper")).toHaveCount(1);
+  await expect(paths(page).locator(".play-icon")).toHaveCount(3);
+  expect(await positions()).toEqual(before);
+  await paths(page).nth(1).click();
+  await expect(paths(page).nth(1)).toHaveClass(/sounding/);
+  await keys(page, "1").first().click();
+  await expect(find.nowPlaying(page)).toContainText("Playing:");
+  await expectTotals(page, "1 answered, 0 correct");
 });
 
-test("keeps the buttons and the answers in place through a question, on a phone (#172)", async ({
+test("a correct double tap counts once and Replay keeps the grade and focus", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 700 });
-  const asked = await learnAsked(page);
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
-  // The page at rest, at its top, once the build files have loaded (the
-  // build label at the bottom shows it), so the layout is final. learnAsked's clicks and reload can
-  // leave the page scrolled: the bar is then where it rests above the
-  // stats, not at the bottom of the screen.
-  await expect(
-    page.getByRole("contentinfo").getByText("Development build"),
-  ).toBeVisible();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  /** Where something is on the page, however far the page is scrolled. */
-  const onPage = async (locator: Locator) => {
-    const box = await locator.boundingBox();
-    const scrolled = await page.evaluate(() => window.scrollY);
-    return box && { ...box, y: Math.round(box.y + scrolled) };
-  };
-  /**
-   * Where something is on the screen with the page at its top: for the
-   * bar and its buttons, which stay at the bottom of the screen.
-   */
-  const onScreen = async (locator: Locator) => {
-    await page.evaluate(() => window.scrollTo(0, 0));
-    return locator.boundingBox();
-  };
-
-  // Every button is there from the start; the one for after an answer waits.
-  await expect(button("Hear the note")).toBeEnabled();
-  await expect(button("Compare")).toBeDisabled();
-  await expect(button("Next question")).toHaveCount(0);
-
-  // The bar is at the bottom of the screen, though the page goes on under it.
-  await expect(button("Play question")).toBeInViewport({ ratio: 1 });
-  const bar = await find.actionBar(page).boundingBox();
-  expect(Math.round((bar?.y ?? 0) + (bar?.height ?? 0))).toBe(700);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollHeight),
-  ).toBeGreaterThan(700);
-
-  await expect(
-    find.resultSlot(page).getByText(/^The chords set up a home note/),
-  ).toBeVisible();
-
-  await button("Play question").click();
-  await expect(answers(page).first()).toBeEnabled();
-  // Once the question is heard, what to do is gone, but its room is kept.
-  await expect(
-    find.resultSlot(page).getByText(/^The chords set up a home note/),
-  ).toHaveCount(0);
-  const group = page.getByRole("group", { name: "Answers" });
-  const keyboard = find.keyboard(page);
-  const before = {
-    answers: await onPage(group),
-    bar: await onScreen(find.actionBar(page)),
-    compare: await onScreen(button("Compare")),
-  };
-  expect(before.answers).not.toBeNull();
-  expect(before.bar).not.toBeNull();
-  expect(before.compare).not.toBeNull();
-  // No keyboard before an answer (#29).
-  await expect(keyboard).toHaveCount(0);
-
-  // A wrong answer: the result takes the place kept for it, and neither
-  // the answers nor the buttons move. The keyboard joins the bar, above
-  // its buttons, in view (#29).
-  const wrong = asked === "1 do" ? "3 mi" : "1 do";
-  await answers(page).getByText(wrong, { exact: true }).click();
-  await expect(find.wrongResult(find.resultSlot(page))).toBeVisible();
-  expect(await onPage(group)).toEqual(before.answers);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(keyboard).toBeInViewport({ ratio: 1 });
-  // The bar, taller now, is still at the bottom of the screen, its
-  // buttons where they were.
-  const barAfter = await onScreen(find.actionBar(page));
-  expect(Math.round((barAfter?.y ?? 0) + (barAfter?.height ?? 0))).toBe(700);
-  expect(await onScreen(button("Compare"))).toEqual(before.compare);
-  await expect(button("Compare")).toBeEnabled();
-
-  // The question can still be replayed, beside Next question.
-  const replay = await button("Replay question").boundingBox();
-  const next = await button("Next question").boundingBox();
-  expect(replay?.y).toBe(next?.y);
-  expect(next?.x).toBeGreaterThan(replay?.x ?? 0);
-
-  // At Next the instruction stays away, and the later button waits again.
-  await button("Next question").click();
-  await expect(find.result(page)).toHaveCount(0);
-  await expect(
-    find.resultSlot(page).getByText(/^The chords set up a home note/),
-  ).toHaveCount(0);
-  expect(await onPage(group)).toEqual(before.answers);
-  await expect(button("Compare")).toBeDisabled();
-  await expect(button("Next question")).toHaveCount(0);
-});
-
-test("offers Compare only after a wrong answer (#172)", async ({ page }) => {
-  const asked = await learnAsked(page);
-  await page.getByRole("button", { name: "Play question" }).click();
-  await answers(page).getByText(asked, { exact: true }).click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await listen(page);
+  const doTile = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button")
+    .first();
+  await doTile.dblclick();
   await expect(find.rightResult(page)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Compare" })).toBeDisabled();
+  await expectTotals(page, "1 answered, 1 correct");
+  const correct = paths(page).first();
+  const mi = paths(page).nth(1);
+  await mi.focus();
+  const colour = () =>
+    correct.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const before = await colour();
+  await page.keyboard.press("a");
+  await expect(mi).toBeDisabled();
+  expect.soft(await colour()).toEqual(before);
+  await expect.soft(mi).toBeFocused({ timeout: 500 });
+  await mi.dispatchEvent("click");
+  await expect(mi).toBeDisabled();
+  await expect(mi).toBeEnabled({ timeout: 12000 });
+  await expect(mi).toBeFocused();
+  await expect(mi).toHaveAccessibleDescription(/resolving to Do/);
+  await expectTotals(page, "1 answered, 1 correct");
 });
 
-test("keeps Play on screen on a computer with the settings open (#174)", async ({
+test("chromatic resolution buttons and piano stay put on a small phone", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto("/#/degrees");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "great-ear:degrees",
+      JSON.stringify({
+        version: 1,
+        progressive: false,
+        settings: {
+          scale: "chromatic",
+          degrees: [1, "b2", 2, "b3", 3, 4, "b5", 5, "b6", 6, "b7", 7],
+        },
+      }),
+    ),
+  );
+  await open(page);
+  const boxes = () =>
+    Promise.all(
+      [piano(page), page.locator(".ear-grid"), find.actionBar(page)].map((l) =>
+        l.boundingBox(),
+      ),
+    );
+  const initial = await boxes();
+  await listen(page);
+  expect(await boxes()).toEqual(initial);
+  await page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button")
+    .last()
+    .click();
+  await expect(find.wrongResult(page)).toBeVisible();
+  await expect(paths(page)).toHaveCount(12);
+  await expect(button(page, "Next")).toBeInViewport({ ratio: 1 });
+  expect(await boxes()).toEqual(initial);
+  const wrong = paths(page).last();
+  await expect(button(page, "Note only")).toHaveCount(0);
+  await expect(find.actionBar(page).getByRole("button")).toHaveCount(2);
+  await keys(page, "1").first().click();
+  await expect(find.nowPlaying(page)).toContainText("Playing:");
+  const fill = () =>
+    wrong.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const marked = await fill();
+  await button(page, "Replay").click();
+  await expect(wrong).toBeDisabled();
+  expect(await fill()).toEqual(marked);
+  expect(await boxes()).toEqual(initial);
+});
+
+test("low So keeps the same focused key as its octave changes and resolves to the upper Do", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let i = 0;
+    Math.random = () => (i++ === 0 ? 0.001 : 0.91);
+  });
+  await page.goto("/degrees");
+  await listen(page);
+  const so = keys(page, "5");
+  await so.focus();
+  await page.keyboard.press("Enter");
+  await expect(so).toBeFocused();
+  await expect(find.rightResult(page)).toContainText(
+    "Path to Do: So · 5 → La · 6 → Ti · 7 → Do · 1",
+  );
+  await expect(keys(page, "1").last()).toHaveClass(/pressed/);
+  await expectTotals(page, "1 answered");
+});
+
+test("label changes preserve the question, focus and score and are shared with Intervals", async ({
+  page,
+}) => {
+  await open(page);
+  await listen(page);
+  const before = await saved(page);
+  for (const [name, text] of [
+    ["Numbers", "3"],
+    ["Solfège", "Mi"],
+    ["Both", "Mi3"],
+  ] as const) {
+    const dialog = await openSettings(page);
+    await dialog.getByRole("radio", { name, exact: true }).check();
+    await applySettings(page);
+    await expect(button(page, "Settings")).toBeFocused();
+    await expect(keys(page, "3")).toBeEnabled();
+    await expect(piano(page).locator('.key-guide[data-degree="3"]')).toHaveText(
+      text,
+    );
+    expect(await saved(page)).toBe(before);
+  }
+  await press(page, "3");
+  const after = await saved(page);
   await openSettings(page);
-  await expect(find.settingsPanel(page)).toHaveAttribute("open", "");
-  // The page is far taller than the screen, and the bar stays at its
-  // bottom.
-  expect(
-    await page.evaluate(() => document.documentElement.scrollHeight),
-  ).toBeGreaterThan(720);
+  await page.getByRole("radio", { name: "Numbers" }).check();
+  await applySettings(page);
+  await expect(paths(page).locator(".answer-label")).toHaveText([
+    "1",
+    "3",
+    "5",
+  ]);
+  await expect(find.wrongResult(page)).toContainText("You chose 3");
+  expect(await saved(page)).toBe(after);
+  await page.goto("/intervals");
   await expect(
-    find.actionBar(page).getByRole("button", { name: /^Play/ }),
-  ).toBeInViewport({ ratio: 1 });
+    (await openSettings(page)).getByRole("radio", { name: "Numbers" }),
+  ).toBeChecked();
+});
+
+test("preserves old saves, custom degrees, octave choice and stats independently", async ({
+  page,
+}) => {
+  await open(page);
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Free" }).check();
+  const choices = panel.getByRole("group", { name: "Practise" });
+  await choices.getByRole("button", { name: /Ti/ }).click();
+  await expect(choices.locator("[aria-pressed=true]")).toHaveCount(4);
+  await choices.getByRole("button", { name: /Ti/ }).click();
+  await choices.getByRole("button", { name: /So/ }).click();
+  await expect(choices.locator("button:disabled")).toHaveCount(2);
+  await panel
+    .getByRole("combobox", { name: "Note in the" })
+    .selectOption("high");
+  await applySettings(page);
+  await page.reload();
+  await expect(find.degreeKeys(page)).toHaveCount(3);
+  await expect(keys(page, "1").first()).toHaveAccessibleName("C5");
+  await listen(page);
+  await press(page, "1");
+  await page.reload();
+  await expectTotals(page, "1 answered");
+  expect(
+    await page.evaluate(() => localStorage.getItem("great-ear:intervals")),
+  ).toBeNull();
+  await openSettings(page);
+  await expect(
+    panel.getByRole("combobox", { name: "Note in the" }),
+  ).toHaveValue("high");
+  await closePanel(page);
+  await openStats(page);
+  await button(page, "Reset stats").click();
+  await button(page, "Cancel").click();
+  await expect(page.getByTestId("totals")).toContainText("1 answered");
+  await button(page, "Reset stats").click();
+  await button(page, "Reset").click();
+  await closePanel(page);
+  await page.reload();
+  await expectTotals(page, "0 answered");
+});
+
+test("Minor keeps altered spellings and letter shortcuts", async ({ page }) => {
+  await open(page);
+  const course = await openCourse(page);
+  await course.getByRole("radio", { name: "Minor" }).check();
+  await button(page, "Practise this round").click();
+  await expect(keys(page, "b3")).toHaveAccessibleDescription("Me ♭3");
+  await listen(page);
+  const starts = await watchSamples(page);
+  await page.keyboard.press("e");
+  await page.keyboard.down("e");
+  await expect(find.wrongResult(page)).toContainText("Me · ♭3");
+  // A held key can repeat after the double-tap guard expires.
+  await page.waitForTimeout(600);
+  await page.keyboard.down("e");
+  await page.keyboard.up("e");
+  await expectSilence(page, starts);
+  // A deliberate press after release still plays the resolution.
+  await page.keyboard.press("e");
+  await expect(paths(page).nth(1)).toHaveClass(/sounding/);
+  expect(await starts()).toBeGreaterThan(0);
+  await expect(paths(page).nth(1).locator(".answer-label")).toHaveText("Me♭3");
+  await page.reload();
+  await expect(keys(page, "b3")).toHaveCount(1);
+  await expectTotals(page, "1 answered");
+});
+
+test("resumes the saved Minor drill after Free Blues and a reload", async ({
+  page,
+}) => {
+  await open(page);
+  const course = await openCourse(page);
+  await course.getByRole("radio", { name: "Minor" }).check();
+  await button(page, "Step up").click();
+  await button(page, "Practise this round").click();
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Free" }).check();
+  await panel
+    .getByRole("combobox", { name: "More scales" })
+    .selectOption("blues");
+  await applySettings(page);
+  await page.reload();
+  await openCourse(page);
+  await expect(course.getByRole("radio", { name: "Minor" })).toBeChecked();
+  await expect(find.stepLine(page)).toContainText("low octave");
+  await button(page, "Resume course").click();
+  await expect(keys(page, "b3")).toHaveCount(1);
+});
+
+test("Major starts with the tonic chord and navigates its rounds without overflow", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page);
+  await expect(find.degreeKeys(page)).toHaveCount(4);
+  await expect(keys(page, "6")).toHaveCount(0);
+  await openCourse(page);
+  await expect(find.stepLine(page)).toHaveText("Step 1 of 5 · 0/12 points");
+  await expect(button(page, "Step down")).toBeDisabled();
+  await button(page, "Step up").click();
+  await expect(find.stepLine(page)).toContainText("low octave");
+  await button(page, "Step down").click();
+  for (let i = 0; i < 6; i++) await button(page, "Step up").click();
+  await expect(find.stepLine(page)).toContainText("Step 2 of 5 · high octave");
+  expect(
+    await page.locator("dialog").evaluate((d) => d.scrollWidth - d.clientWidth),
+  ).toBe(0);
+  await button(page, "Practise this round").click();
+  await expect(keys(page, "6")).toHaveCount(1);
+});
+
+test("the last answer of a step keeps its keys until Next introduces La without scoring", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "great-ear:degrees",
+      JSON.stringify({
+        version: 1,
+        settings: { scale: "major" },
+        progressive: true,
+        progress: { major: { step: 1, drill: 3, points: 11, newest: 0 } },
+      }),
+    );
+  });
+  await open(page);
+  await listen(page);
+  await press(page, "1");
+  await expect(keys(page, "6")).toHaveCount(0);
+  await expect(paths(page)).toHaveCount(3);
+  const draft = await openSettings(page);
+  await draft.getByRole("radio", { name: "Free", exact: true }).check();
+  await draft.getByRole("radio", { name: "Progressive" }).check();
+  await applySettings(page);
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "Next up: La · 6" }),
+  ).toBeVisible();
+  const box = (await button(page, "Next").boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(
+    page.getByRole("heading", { name: "New: La · 6" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "New: La" }),
+  ).toBeAttached();
+  await expect(keys(page, "6")).toBeDisabled();
+  await expect(keys(page, "6")).toHaveClass(/pressed/, { timeout: 8000 });
+  await expect(keys(page, "1").last()).toHaveClass(/pressed/);
+  await expect(button(page, "Play question")).toBeEnabled();
+  await expectTotals(page, "1 answered");
+});
+
+for (const [width, height] of [
+  [320, 568],
+  [360, 800],
+  [390, 844],
+  [1280, 720],
+] as const) {
+  test(
+    "steady keys, wave and controls at " + width + "px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      const geo = async () =>
+        Promise.all(
+          [".degree-board", ".degree-wave", ".degree-actions"].map((sel) =>
+            page.locator(sel).boundingBox(),
+          ),
+        );
+      const before = await geo();
+      await expect(button(page, "Play question")).toBeInViewport({ ratio: 1 });
+      await listen(page);
+      expect(await geo()).toEqual(before);
+      await press(page, "5");
+      expect(await geo()).toEqual(before);
+      await expect(button(page, "Next")).toBeInViewport({ ratio: 1 });
+      await paths(page).first().click();
+      expect(await geo()).toEqual(before);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBe(0);
+      await openSettings(page);
+      await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
+      await closePanel(page);
+      expect(await geo()).toEqual(before);
+    },
+  );
+}
+
+test("a hidden tab interrupts the question, leaving scoring locked until replay", async ({
+  page,
+}) => {
+  await open(page);
+  await button(page, "Play question").click();
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    Reflect.deleteProperty(document, "hidden");
+  });
+  await expect(
+    page.getByText("Playback interrupted. Try again."),
+  ).toBeVisible();
+  await page.keyboard.press("1");
+  await expect(find.result(page)).toHaveCount(0);
+  await expect(button(page, "Note only")).toBeDisabled();
+  await button(page, "Replay").click();
+  await find.awaitDegrees(page);
+  await press(page, "1");
+  await expectTotals(page, "1 answered");
+});
+
+test("returning to the same Free scale preserves the heard question and graded replay lights its note", async ({
+  page,
+}) => {
+  await open(page);
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Free", exact: true }).check();
+  await applySettings(page);
+  await listen(page);
+  await openSettings(page);
+  await panel.getByRole("radio", { name: "Minor", exact: true }).check();
+  await panel.getByRole("radio", { name: "Major", exact: true }).check();
+  await applySettings(page);
+  await find.awaitDegrees(page);
+  await press(page, "1");
+  await button(page, "Replay").click();
+  await expect(keys(page, "1").first()).toHaveClass(/pressed/, {
+    timeout: 8000,
+  });
+  await button(page, "Next").click();
+  await expect(find.result(page)).toHaveCount(0);
+  await expectTotals(page, "1 answered");
+});
+
+test("a delayed sample cannot unlock a different practice mode", async ({
+  page,
+}) => {
+  await open(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/*.mp3", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const sample = page.waitForRequest("**/*.mp3", { timeout: 6000 });
+  await button(page, "Play question").click();
+  try {
+    await sample;
+    await expect(button(page, "Loading…")).toBeDisabled();
+    const draft = await openSettings(page);
+    await draft.getByRole("radio", { name: "Free", exact: true }).check();
+    await applySettings(page);
+  } finally {
+    release();
+  }
+  await expect(button(page, "Note only")).toBeDisabled();
+  await keys(page, "3").click();
+  await expect(find.nowPlaying(page)).toHaveText("Playing: E4");
+  await expect(find.result(page)).toHaveCount(0);
+  await expectTotals(page, "0 answered");
+});
+
+test("a full point count still shows the remaining practice for the new degree", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "great-ear:degrees",
+      JSON.stringify({
+        version: 1,
+        settings: { scale: "major" },
+        progressive: true,
+        progress: { major: { step: 2, drill: 0, points: 12, newest: 0 } },
+      }),
+    ),
+  );
+  await open(page);
+  await expect(
+    page.getByRole("button", { name: /^Your course, La · 6 · \d+ to go/ }),
+  ).toBeVisible();
+});
+
+test("keyboard focus follows Note only to Next and back", async ({ page }) => {
+  await open(page);
+  await listen(page);
+  const replay = button(page, "Replay");
+  const note = button(page, "Note only");
+  const next = button(page, "Next");
+  const before = await replay.boundingBox();
+  await replay.focus();
+  await page.keyboard.press("Tab");
+  await expect(note).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(note).toBeDisabled();
+  await find.awaitDegrees(page);
+  await press(page, "5");
+  await expect(next).toBeFocused();
+  await expect(next).not.toHaveAttribute("aria-keyshortcuts", "N");
+  expect(await replay.boundingBox()).toEqual(before);
+  await page.keyboard.press("Enter");
+  await expect(note).toBeFocused();
+  await expect(note).toBeDisabled();
+  await expect(note).toHaveAttribute("aria-keyshortcuts", "N");
+  await find.awaitDegrees(page);
+  await expect(note).toBeFocused();
+  await expect(note).toBeEnabled();
 });

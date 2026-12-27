@@ -1,54 +1,62 @@
-/**
- * The scale-degree exercise's answers as tiles, up to four in a row: each
- * degree's number over its syllable. After an answer every tile shows a
- * play icon, as tapping one plays that degree's path to do.
- */
-
-import { DEGREE_INFO, type Degree } from "../core/degrees";
-import { answerColumns } from "./answerLayout";
-import { AnswerTile } from "./Exercise";
+import type { Degree } from "../core/degrees";
 import { degreeKey } from "./shortcuts";
+import type { LabelMode } from "./intervalLabels";
+import { degreeText, describeDegree } from "./degreeText";
+import { AnswerTile } from "./Exercise";
 
 export function DegreeTiles({
   degrees,
-  disabled,
-  result,
+  mode,
   sounding,
   onPick,
+  result,
+  disabled,
 }: {
-  /** The degrees asked, in the order their tiles come. */
   degrees: readonly Degree[];
-  /** The answers wait until the question has been heard. */
-  disabled: boolean;
-  /** Once answered: the degree asked and the one chosen. */
+  mode: LabelMode;
+  sounding?: Degree;
+  onPick: (d: Degree) => void;
   result: { asked: Degree; chosen: Degree } | null;
-  /** The degree whose path is sounding, outlined. */
-  sounding: Degree | null;
-  onPick: (degree: Degree) => void;
+  disabled: boolean;
 }) {
+  const size = degrees.length;
+  const cols = size <= 4 ? size : size <= 6 || size === 9 ? 3 : 4;
   return (
-    <div
-      className="answers tiles"
-      role="group"
-      aria-label="Answers"
-      data-columns={answerColumns(degrees.length)}
-    >
-      {degrees.map((degree) => (
-        <AnswerTile
-          key={degree}
-          value={degree}
-          shortcut={degreeKey(degree)}
-          disabled={disabled}
-          result={result}
-          sounding={sounding === degree}
-          onPick={onPick}
+    <div className="page-intervals answer-block">
+      <div className="practice-choices">
+        <div
+          className="answers named interval-names ear-grid"
+          style={{ "--columns": cols } as React.CSSProperties}
+          role="group"
+          aria-label={result ? "Resolutions" : "Answers"}
         >
-          <span className="degree-number">{DEGREE_INFO[degree].number}</span>{" "}
-          <span className="degree-syllable">
-            {DEGREE_INFO[degree].syllable}
-          </span>
-        </AnswerTile>
-      ))}
+          {degrees.map((d) => {
+            const { name, number } = degreeText(d, mode);
+            return (
+              <AnswerTile<Degree>
+                key={d}
+                value={d}
+                result={result}
+                shortcut={degreeKey(d)}
+                disabled={disabled}
+                keepFocus
+                playDescription={
+                  d === 1
+                    ? `Play ${describeDegree(d, mode)}`
+                    : `Play ${describeDegree(d, mode)} resolving to ${mode === "numbers" ? "1" : "Do"}`
+                }
+                onPick={onPick}
+                sounding={sounding === d}
+              >
+                {name && <span>{name}</span>}
+                {number && (
+                  <span className={name ? "degree-figure" : ""}>{number}</span>
+                )}
+              </AnswerTile>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

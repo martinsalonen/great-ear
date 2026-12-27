@@ -1,18 +1,11 @@
 /**
- * A piano keyboard that shows what's sounding (#153): the lit key carries
- * the note's degree name, so it doesn't rely on colour alone. The
- * scale-degree, interval and chord (#23) exercises show it only after an
- * answer or during unscored practice, so it can never give the
- * answer away, and then in the button bar, next to Replay and Compare, so
- * it's in view while they play (#29).
- *
- * In melodic examples and after an answer in Intervals and Scale degrees its keys can be played
- * (#31): each is a button named with its note, such as "E♭4". As a
- * picture only, during an introduction or in Chords, screen readers skip
- * it, and the page says the same in words.
+ * A playable keyboard with a separate layer of pitch labels. Scale degrees
+ * shows the same choices throughout a question and reveals the target only
+ * after grading. Intervals and Chords can also use the keyboard as a picture.
  */
 
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
+import { DegreePaper, DegreeWash } from "./DegreePaper";
 import { WHITE_KEYS, keysFrom, isWhite } from "./keyboardLayout";
 
 /**
@@ -76,6 +69,7 @@ export interface Playable {
   play: (midi: number) => void;
   /** The key last played while its note sounds, or null. */
   pressed: number | null;
+  disabled?: (midi: number) => boolean;
 }
 
 export interface KeyGuide {
@@ -83,6 +77,7 @@ export interface KeyGuide {
   number: string;
   role?: "reference" | "target" | "mistake";
   sounding: boolean;
+  degree?: string;
 }
 
 export function Keyboard({
@@ -128,9 +123,13 @@ export function Keyboard({
   const inPitchOrder = [...whites, ...keys.blacks].sort((a, b) => a - b);
   const guides =
     guide && new Map(inPitchOrder.map((midi) => [midi, guide(midi)]));
-  const [focused, setFocused] = useState<number | null>(null);
+  const [focusOffset, setFocusOffset] = useState<number | null>(null);
   const tabStop =
-    [focused, playable?.pressed, lit[0]?.midi].find(
+    [
+      focusOffset === null ? null : low + focusOffset,
+      playable?.pressed,
+      lit[0]?.midi,
+    ].find(
       (midi): midi is number => midi != null && inPitchOrder.includes(midi),
     ) ?? whites[0];
 
@@ -141,8 +140,11 @@ export function Keyboard({
       tabIndex: midi === tabStop ? 0 : -1,
       "aria-label": playable.name(midi),
       "aria-description": description(midi),
-      onClick: () => playable.play(midi),
-      onFocus: () => setFocused(midi),
+      "aria-disabled": playable.disabled?.(midi),
+      onClick: () => {
+        if (!playable.disabled?.(midi)) playable.play(midi);
+      },
+      onFocus: () => setFocusOffset(midi - low),
     };
 
   /**
@@ -169,7 +171,7 @@ export function Keyboard({
         .querySelector<SVGGElement>(`[data-midi="${to}"]`)
         ?.focus();
     } else if (event.key === "Enter" || event.key === " ") {
-      if (!event.repeat) playable.play(at);
+      if (!event.repeat && !playable.disabled?.(at)) playable.play(at);
     } else {
       return;
     }
@@ -194,10 +196,25 @@ export function Keyboard({
     const info = guides?.get(midi);
     if (!info) return;
     if (info.role) return info.role;
-    if (midi === low + 12) {
+    if (!info.degree && midi === low + 12) {
       return label(midi) || info.sounding ? "octave" : "idle-octave";
     }
     if (!isWhite(midi) && !label(midi) && !info.sounding) return "ebony";
+  }
+
+  const paperKeys = inPitchOrder.filter((midi) => guides?.get(midi)?.degree);
+  function wash(midi: number, x: number, black: boolean) {
+    const info = guides?.get(midi);
+    if (!info?.degree) return null;
+    return (
+      <DegreeWash
+        x={x}
+        width={black ? blackWidth : KEY_WIDTH}
+        height={black ? blackHeight : height}
+        black={black}
+        twoLines={Boolean(info.name && info.number)}
+      />
+    );
   }
 
   const className = (color: string, midi: number) =>
@@ -249,12 +266,14 @@ export function Keyboard({
         const x = index * KEY_WIDTH;
         return (
           <g
-            key={midi}
+            key={midi - low}
             className={className("white", midi)}
             data-midi={midi}
+            data-degree={guides?.get(midi)?.degree}
             {...asButton(midi)}
           >
             <rect x={x} y={0} width={KEY_WIDTH} height={height} rx={2} />
+            {wash(midi, x, false)}
             {/* Both below the black keys, clear of them. */}
             {marked.includes(midi) && (
               <circle
@@ -285,9 +304,10 @@ export function Keyboard({
         const name = label(midi);
         return (
           <g
-            key={midi}
+            key={midi - low}
             className={className("black", midi)}
             data-midi={midi}
+            data-degree={guides?.get(midi)?.degree}
             {...asButton(midi)}
           >
             <rect
@@ -297,6 +317,7 @@ export function Keyboard({
               height={blackHeight}
               rx={1.5}
             />
+            {wash(midi, x, true)}
             {marked.includes(midi) && (
               <circle
                 className="mark"
@@ -336,7 +357,8 @@ export function Keyboard({
             <g
               aria-hidden="true"
               pointerEvents="none"
-              key={`guide-${midi}`}
+              key={`guide-${midi - low}`}
+              data-degree={info.degree}
               className={[
                 "key-guide",
                 black ? "on-black" : "",
@@ -346,7 +368,16 @@ export function Keyboard({
                 .filter(Boolean)
                 .join(" ")}
             >
-              {!black && (
+              {info.degree && (
+                <DegreePaper
+                  x={x}
+                  height={y}
+                  black={Boolean(black)}
+                  twoLines={Boolean(info.name && info.number)}
+                  index={paperKeys.indexOf(midi)}
+                />
+              )}
+              {!black && !info.degree && (
                 <path
                   d={`M${x - 9} ${height - 1.6}h18`}
                   stroke="var(--ink, #405f80)"

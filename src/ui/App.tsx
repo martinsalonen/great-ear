@@ -92,9 +92,10 @@ export function App() {
       </a>
     </nav>
   );
+  const refined = route === "intervals" || route === "degrees";
   const title = (
     <h1>
-      {(route === "home" || route === "intervals") && (
+      {(route === "home" || refined) && (
         <svg
           width="30"
           height="36"
@@ -140,7 +141,7 @@ export function App() {
             so the page below never moves when they arrive (#8). The staging
             tag comes later, into a slot that always keeps its room. */}
         <header className="app-title">
-          {route === "intervals" ? (
+          {refined ? (
             <a
               className="brand-back"
               aria-label="← All exercises"
@@ -160,7 +161,7 @@ export function App() {
             {__OFFLINE__ && route === "home" && (
               <UpdateButton onUpdating={setUpdating} />
             )}
-            {route !== "intervals" && siteLinks}
+            {!refined && siteLinks}
           </div>
         </header>
         {route === "home" ? (
@@ -170,7 +171,7 @@ export function App() {
           </>
         ) : (
           <>
-            {route !== "intervals" && back}
+            {!refined && back}
             {route === "intervals" ? (
               <IntervalQuiz />
             ) : route === "degrees" ? (
@@ -192,7 +193,7 @@ export function App() {
         )}
       </main>
       <footer>
-        {route === "intervals" && siteLinks}
+        {refined && siteLinks}
         {/* role="list": Safari drops a list's meaning once its bullets are
             styled away. */}
         <ul className="footer-links" role="list">

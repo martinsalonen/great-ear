@@ -72,7 +72,12 @@ import { ActionBar, AnswerTile, QuestionActions } from "./Exercise";
 import { Keyboard, type KeyGuide, type LitKey } from "./Keyboard";
 import { intervalNote, readLabelMode } from "./intervalLabels";
 import { ExerciseIcon } from "./ExerciseIcons";
-import { Gear, IntervalReadout, ListeningWave, Verdict } from "./IntervalGuide";
+import {
+  PracticeTools,
+  IntervalReadout,
+  ListeningWave,
+  Verdict,
+} from "./IntervalGuide";
 import "./Intervals.css";
 import "./IntervalChoices.css";
 import { keyLabel, shortcutFor } from "./shortcuts";
@@ -870,33 +875,7 @@ export function IntervalQuiz() {
           </div>
         </div>
       )}
-      <button
-        className="practice-gear"
-        type="button"
-        aria-label="Settings"
-        onClick={() => setPanel("settings")}
-        aria-haspopup="dialog"
-      >
-        <Gear />
-      </button>
-      <button
-        type="button"
-        className="practice-gear stats-icon"
-        aria-label="Your stats"
-        aria-haspopup="dialog"
-        onClick={() => setPanel("stats")}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          aria-hidden="true"
-        >
-          <path d="M4 20V12m8 8V4m8 16V9" />
-        </svg>
-      </button>
+      <PracticeTools open={setPanel} />
       <div className="interval-stage" ref={stage}>
         <div className="practice-title">
           <div className="step-caption">

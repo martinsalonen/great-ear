@@ -19,7 +19,7 @@ test.describe("touch controls (#61)", () => {
           (size) => (document.documentElement.style.fontSize = size + "px"),
           size,
         );
-        if (exercise === "intervals") {
+        if (exercise === "intervals" || exercise === "degrees") {
           await chooseFree(page);
         } else {
           await find.settingsSummary(page).click();
@@ -27,7 +27,10 @@ test.describe("touch controls (#61)", () => {
           await find.settingsSummary(page).click();
         }
         await page.getByRole("button", { name: /^Play/ }).click();
-        const answers = page.getByRole("group", { name: "Answers" });
+        const answers =
+          exercise === "degrees"
+            ? find.keyboard(page)
+            : page.getByRole("group", { name: "Answers" });
         const replay = page.getByRole("button", { name: /^Replay/ });
         // After grading Intervals puts Next in Replay’s place.
         const positionControl =
@@ -46,6 +49,7 @@ test.describe("touch controls (#61)", () => {
         // Keyboard shortcuts avoid scrolling an answer into view.
         for (let tries = 0; ; tries++) {
           expect(tries).toBeLessThan(30);
+          if (exercise === "degrees") await find.awaitDegrees(page);
           await page.keyboard.press(exercise === "intervals" ? "5" : "1");
           await expect(find.result(page)).toBeVisible();
           if (exercise === "intervals") {

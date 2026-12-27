@@ -197,17 +197,7 @@ export function startDegreeQuiz(
     enteredLevel: null,
     history: course.history,
   };
-  if (!course.progressive) return state;
-  const started = setDegreeProgressive(state, true, random);
-  // A level completed before a reload moves on at the next Next, as it
-  // would have without one: answers can't complete it again, so without
-  // this the course would be stuck there (found in the review of the
-  // chords course, #162).
-  const level = currentLevel(started);
-  const done =
-    level !== null &&
-    levelProgress(started.progress, level).step >= finalDegreeStep(level);
-  return done ? { ...started, courseNext: nextDegreeLevel(level) } : started;
+  return setDegreeProgressive(state, course.progressive, random);
 }
 
 /**
@@ -442,6 +432,12 @@ export function setDegreeProgressive(
   };
   if (!on) return cleared;
   const { scale } = state.settings;
+  // A completed level can't be completed again. Restore its pending
+  // transition on both reload and return from Free practice (#162).
+  const level = isDegreeLevel(scale) ? scale : "major";
+  if (levelProgress(state.progress, level).step >= finalDegreeStep(level)) {
+    cleared.courseNext = nextDegreeLevel(level);
+  }
   if (isDegreeLevel(scale)) return followCourse(cleared, random);
   // Not a level: Major, with a new question and its chords.
   const tonic = keyTonic(state.question.tonic, "major");
