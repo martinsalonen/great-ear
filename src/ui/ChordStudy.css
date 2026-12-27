@@ -494,6 +494,8 @@ main.page-chords .ch-top h2 {
   gap: var(--option-gap);
 }
 .ch-study .ch-grid .ch-option {
+  --mark-left: 9px;
+  --mark-size: 20px;
   position: relative;
   flex: 0 0 calc((100% - var(--option-gap)) / 2);
   display: flex;
@@ -555,7 +557,8 @@ main.page-chords .ch-top h2 {
   color: var(--miss-text);
 }
 .ch-study .ch-grid .ch-option:is([data-grade="right"], [data-grade="miss"]) {
-  padding: 0 8px 0 27px;
+  /* Reserve the whole mark before the name wraps, even in wide fonts. */
+  padding: 0 8px 0 calc(var(--mark-left) + var(--mark-size) + 4px);
 }
 .ch-option:is([data-grade="right"], [data-grade="miss"]) .ch-sub {
   color: inherit;
@@ -563,9 +566,9 @@ main.page-chords .ch-top h2 {
 }
 .ch-option > .ch-status {
   position: absolute;
-  left: 9px;
-  width: 20px;
-  height: 20px;
+  left: var(--mark-left);
+  width: var(--mark-size);
+  height: var(--mark-size);
   font-size: 14px;
 }
 .ch-study .ch-grid .ch-option[data-sound="true"] {
@@ -688,20 +691,16 @@ main.page-chords .ch-top h2 {
   .ch-study .ch-grid:not([data-count="2"]) .ch-option {
     font-size: min(0.94rem, 3.9vw);
   }
-  .ch-study
-    .ch-grid:not([data-count="2"])
-    .ch-option:is([data-grade="right"], [data-grade="miss"]) {
-    padding: 0 8px 0 28px;
-  }
 }
 @media (max-width: 365px) {
   .ch-grid[data-count="5"] .ch-option .ch-sub {
     display: none;
   }
+  .ch-study .ch-grid .ch-option {
+    --mark-left: 7px;
+    --mark-size: 17px;
+  }
   .ch-option > .ch-status {
-    left: 7px;
-    width: 17px;
-    height: 17px;
     font-size: 12px;
   }
 }
@@ -813,18 +812,17 @@ main.page-chords .ch-top h2 {
     padding-top: 12px;
   }
   .ch-study .ch-grid .ch-option {
+    --mark-left: clamp(9px, 1.3vw, 17px);
+    --mark-size: 22px;
     font-size: min(1.15rem, 19px);
   }
   .ch-study .ch-grid:not([data-count="2"]) .ch-option {
     font-size: clamp(14px, 1.25vw, 17px);
   }
   .ch-study .ch-grid .ch-option:is([data-grade="right"], [data-grade="miss"]) {
-    padding: 0 12px 0 34px;
+    padding-right: 12px;
   }
   .ch-option > .ch-status {
-    left: clamp(9px, 1.3vw, 17px);
-    width: 22px;
-    height: 22px;
     font-size: 15px;
   }
 }
