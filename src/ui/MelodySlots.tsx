@@ -1,106 +1,106 @@
 import { melodyLabel, melodyStep, type MelodyDegree } from "../core/melodies";
 import type { MelodyQuizState } from "../core/melodyQuiz";
+import { melodyText } from "./melodyText";
+import type { LabelMode } from "./intervalLabels";
 import { PlayIcon } from "./PlayIcon";
 
 export function MelodySlots({
   quiz,
+  mode,
   melody = false,
   sounding,
-  onUndo,
+  selected,
+  onPlay,
   onHear,
 }: {
   quiz: MelodyQuizState;
-  /** After a miss, the second row plays the actual melody. */
+  mode: LabelMode;
   melody?: boolean;
   sounding: number | null;
-  onUndo?: () => void;
+  selected: number;
+  onPlay: () => void;
   onHear: (degree: MelodyDegree, index: number) => void;
 }) {
   const { question, entered, lastResult } = quiz;
-  const rules = melodyStep(question.step);
   const title = melody ? "Melody" : "Your answer";
+  const count = question.notes.length;
   return (
-    <>
-      {lastResult && !lastResult.perfect && (
-        <p className="slots-label" aria-hidden="true">
+    <div className="tune-row">
+      {lastResult ? (
+        <button
+          type="button"
+          className="tune-label"
+          aria-label={melody ? "Play the melody" : "Play your answer"}
+          aria-keyshortcuts={melody || lastResult.perfect ? "A" : "C"}
+          onClick={onPlay}
+        >
+          <PlayIcon />
           {title}
-        </p>
+        </button>
+      ) : (
+        <span className="tune-label">{title}</span>
       )}
       <ol
-        className="melody-slots"
+        className="tune-notes"
         role="list"
         aria-label={title}
-        style={{ "--slots": rules.length } as React.CSSProperties}
+        style={{
+          gridTemplateColumns: "repeat(" + count + ", minmax(0, 92px))",
+        }}
       >
         {question.notes.map((asked, index) => {
           const degree = melody ? asked : entered[index];
-          const given = rules.given && index === 0;
-          const undo = !given && !lastResult && index === entered.length - 1;
+          const given = melodyStep(question.step).given && index === 0;
           const correct = lastResult?.correct[index];
-          const mark = melody || correct == null ? null : correct ? "✓" : "✗";
-          const classes = [
-            "slot",
-            given && "given",
-            !lastResult && index === entered.length && "current",
-            sounding === index && "sounding",
-            mark === "✗" && "picked",
-            (mark === "✓" || (melody && correct === false)) && "right",
-          ]
-            .filter(Boolean)
-            .join(" ");
-          const position = `Note ${index + 1}`;
+          const wrong = correct === false;
+          const mark = melody || correct == null ? null : correct ? "✓" : "×";
+          const position = "Note " + (index + 1);
           const name = degree ? melodyLabel(degree) : "not entered yet";
-          const label = `${position}, ${name}${given ? ", given" : ""}`;
+          const label = position + ", " + name + (given ? ", given" : "");
+          const text = degree && melodyText(degree, mode);
+          const description = melody
+            ? label + " in the melody"
+            : wrong
+              ? position +
+                ", you chose " +
+                name +
+                ". It was " +
+                melodyLabel(asked)
+              : given
+                ? label
+                : label + ", right";
           const content = (
             <>
-              {degree}
-              {given && <span className="given-label">Given</span>}
               {mark && (
-                <span className="mark" aria-hidden="true">
+                <span className="tune-mark" aria-hidden="true">
                   {mark}
                 </span>
               )}
+              {text?.name && <span>{text.name}</span>}
+              {text?.number && (
+                <span className="tune-number">{text.number}</span>
+              )}
             </>
           );
-          if (lastResult && degree) {
-            const description = melody
-              ? `${label} in the melody`
-              : correct === false
-                ? `${position}, you chose ${name}. It was ${melodyLabel(asked)}`
-                : given
-                  ? label
-                  : `${label}, right`;
-            return (
-              <li key={index}>
+          return (
+            <li
+              key={index}
+              data-degree={degree}
+              data-result={wrong ? (melody ? "fix" : "wrong") : undefined}
+              data-selected={wrong && index === selected}
+              data-current={!lastResult && index === entered.length}
+              className={index === sounding ? "sounding" : undefined}
+            >
+              {lastResult && degree ? (
                 <button
-                  className={classes}
                   type="button"
-                  aria-label={`${description}. Play ${name}`}
+                  aria-label={description + ". Play " + name}
                   onClick={() => onHear(degree, index)}
                 >
-                  <PlayIcon />
                   {content}
-                </button>
-              </li>
-            );
-          }
-          return (
-            <li key={index}>
-              {undo ? (
-                <button
-                  className={classes}
-                  type="button"
-                  aria-label={`Remove note ${index + 1}, ${name}`}
-                  aria-keyshortcuts="Backspace"
-                  onClick={onUndo}
-                >
-                  {content}
-                  <span className="mark" aria-hidden="true">
-                    ⌫
-                  </span>
                 </button>
               ) : (
-                <span className={classes} role="group" aria-label={label}>
+                <span role="group" aria-label={label}>
                   {content}
                 </span>
               )}
@@ -108,6 +108,6 @@ export function MelodySlots({
           );
         })}
       </ol>
-    </>
+    </div>
   );
 }

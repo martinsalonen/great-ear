@@ -86,7 +86,9 @@ export function nowPlaying(page: Page): Locator {
  * class (decided on #194).
  */
 export function actionBar(page: Page): Locator {
-  return page.locator(".action-bar, .degree-actions, .ch-controls");
+  return page.locator(
+    ".action-bar, .degree-actions, .ch-controls, .tune-actions",
+  );
 }
 
 /**
@@ -96,7 +98,7 @@ export function actionBar(page: Page): Locator {
  */
 export function resultSlot(page: Page): Locator {
   return page.locator(
-    ".result-slot, .degree-message, .ch-feedback, .pg-result",
+    ".result-slot, .degree-message, .ch-feedback, .pg-result, .tune-prompt",
   );
 }
 

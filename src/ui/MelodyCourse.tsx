@@ -1,4 +1,4 @@
-import { MELODY_STEPS, melodyLabel, melodyStep } from "../core/melodies";
+import { MELODY_STEPS } from "../core/melodies";
 import {
   MELODY_POINTS,
   RECALL_STREAK,
@@ -11,28 +11,7 @@ import { RECALL_HEARINGS } from "../core/melodyQuiz";
 import { NEWEST_ANSWERS, RIGHT_POINTS, WRONG_POINTS } from "../core/progress";
 import { Course, CourseBar, CourseNext } from "./course";
 
-function focusOf(step: number) {
-  const { target } = melodyStep(step);
-  if (typeof target === "number") return melodyLabel(target);
-  if (target) return target.join("↔");
-  return step === 1 ? "steps and repeats" : "longer phrases";
-}
-
-function stepText(progress: MelodyProgress) {
-  if (melodyCourseComplete(progress)) return "Major complete";
-  const { step, drill, points, target, streak } = progress;
-  const parts = [
-    `Step ${step} of ${MELODY_STEPS.length}`,
-    drill === "practice" ? "Practice" : "Recall",
-    `${points}/${MELODY_POINTS} points`,
-  ];
-  if (melodyStep(step).target !== null) {
-    parts.push(`${focusOf(step)} · ${target}/${NEWEST_ANSWERS}`);
-  }
-  if (drill === "recall") parts.push(`${streak}/${RECALL_STREAK} in a row`);
-  return parts.join(" · ");
-}
-
+import { stepText, focusOf } from "./melodyText";
 export function MelodyCourse({
   progress,
   busy,
@@ -53,9 +32,9 @@ export function MelodyCourse({
           are do, an octave apart.
         </p>
         <p>
-          Use the numbers on your keyboard or tap the tiles. Tap ⌫ or press
-          Backspace to undo. A plays the melody, C plays your answer after a
-          mistake and Space starts the next question.
+          Use the numbers on your keyboard or tap the piano keys. Tap Undo or
+          press Backspace to undo. A plays the melody, C plays your answer after
+          a mistake and Space starts playback or advances to the next question.
         </p>
         <p>
           In Practice, replay as often as you like. The key changes after five
@@ -86,7 +65,7 @@ export function MelodyCourse({
           >
             ‹
           </button>
-          <p role="status">{stepText(progress)}</p>
+          <p>{stepText(progress)}</p>
           <button
             type="button"
             className="step-button"

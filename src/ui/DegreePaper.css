@@ -1,7 +1,8 @@
 .printed-keys {
   --print: #272722;
 }
-.printed-keys [data-degree="1"] {
+.printed-keys [data-degree="1"],
+.printed-keys [data-degree="8"] {
   --paper: #93b3c9;
 }
 .printed-keys [data-degree="b2"] {
@@ -50,11 +51,11 @@
 .printed-keys .degree-paper {
   filter: drop-shadow(0 0.15px 0.24px rgb(48 37 10 / 12%));
 }
-.printed-keys .key-guide.target {
+.printed-keys:not(.keep-labels) .key-guide.target {
   --print: #065433;
   --paper: #e2efd2;
 }
-.printed-keys .key-guide.mistake {
+.printed-keys:not(.keep-labels) .key-guide.mistake {
   --print: #922217;
   --paper: #ffe6cd;
 }

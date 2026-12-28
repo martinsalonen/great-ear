@@ -63,9 +63,6 @@ const exercises = [
   "progressions",
   "melodies",
 ];
-/** Whether settings are in a panel of their own, not on the page. */
-const hasPanels = (path: string) => path !== "melodies";
-
 // Use the wide CI font for these measurements on macOS too.
 async function openExercise(page: Page, path: string) {
   for (const file of ["DejaVuSans.ttf", "DejaVuSans-Bold.ttf"]) {
@@ -107,12 +104,9 @@ for (const size of [24, 32]) {
       const overflow = () =>
         page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect.soft(await overflow(), path).toBe(0);
-      const panel = hasPanels(path)
-        ? await openSettings(page)
-        : page.locator("details");
-      if (!hasPanels(path)) await page.locator("summary").click();
+      const panel = await openSettings(page);
       expect.soft(await overflow(), path + " settings").toBe(0);
-      if (hasPanels(path)) {
+      {
         expect
           .soft(
             await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -121,14 +115,14 @@ for (const size of [24, 32]) {
           .toBe(0);
       }
       const crowded = await panel
-        .locator(hasPanels(path) ? "label, button" : "label")
+        .locator("label, button")
         .evaluateAll((labels) =>
           labels
             .filter((l) => l.scrollWidth > l.clientWidth + 1)
             .map((l) => l.textContent),
         );
       expect.soft(crowded, path).toEqual([]);
-      if (hasPanels(path)) await closePanel(page);
+      await closePanel(page);
       if (path === "intervals") {
         const bar = find.actionBar(page);
         await bar.getByRole("button", { name: "Play", exact: true }).click();
@@ -182,6 +176,12 @@ async function playOpeningQuestion(page: Page, path: string) {
   }
   if (path === "degrees") {
     await find.awaitDegrees(page);
+    return find.keyboard(page);
+  }
+  if (path === "melodies") {
+    await expect(
+      page.getByRole("button", { name: "3 mi", exact: true }),
+    ).toBeEnabled({ timeout: 18000 });
     return find.keyboard(page);
   }
   const answers = page.getByRole("group", { name: "Answers" });
@@ -275,7 +275,10 @@ for (const path of exercises) {
     const replay = bar.getByRole("button", { name: /^Replay/ });
     const next = bar.getByRole("button", { name: /^Next/ });
     const answers = await playOpeningQuestion(page, path);
-    const last = answers.getByRole("button").last();
+    const last =
+      path === "melodies"
+        ? answers.getByRole("button", { name: "3 mi", exact: true })
+        : answers.getByRole("button").last();
     const sequence = path === "progressions" || path === "melodies";
     if (sequence) await last.tap();
     if (path === "melodies") await last.tap();
@@ -331,7 +334,7 @@ for (const path of exercises) {
     await expect(
       path === "chords" || path === "progressions"
         ? find.wrongResult(page)
-        : find.resultSlot(page).locator(".wrong,.degree-wrong"),
+        : find.resultSlot(page).locator(".wrong,.degree-wrong,.tune-miss"),
     ).toBeVisible();
     if (path === "progressions")
       await expect(find.resultSlot(page)).toContainText(/\d of 2 right/);
@@ -370,8 +373,14 @@ for (const path of exercises) {
         }
         const cards = (await answers.boundingBox())!;
         expect(cards.y).toBeGreaterThanOrEqual(0);
-        expect(cards.y + cards.height).toBeLessThanOrEqual(top);
-        if (sequence) {
+        if (path === "melodies" && width >= 900) {
+          // The piano sits beside Next in the two-column layout.
+          expect(cards.x).toBeGreaterThanOrEqual(button.x + button.width);
+          expect(cards.y + cards.height).toBeLessThanOrEqual(height);
+        } else {
+          expect(cards.y + cards.height).toBeLessThanOrEqual(top);
+        }
+        if (path === "melodies") {
           const lists = page.getByRole("list", {
             name: /Your answer|Melody/,
           });
@@ -381,6 +390,14 @@ for (const path of exercises) {
             const row = (await list.boundingBox())!;
             expect(row.y + row.height).toBeLessThanOrEqual(top);
           }
+          await expect(replay).toHaveCount(0);
+          for (const name of ["Play your answer", "Play the melody"]) {
+            await expect(page.getByRole("button", { name })).toBeInViewport({
+              ratio: 1,
+            });
+          }
+          expect((await next.boundingBox())!.y).toBeCloseTo(button.y, 0);
+          return;
         }
         if (path === "chords") {
           await expect(replay).toHaveCount(0);

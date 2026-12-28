@@ -2,14 +2,22 @@ import { expect, test, type Page } from "@playwright/test";
 import * as find from "./find";
 
 const answers = (page: Page) =>
-  page.getByRole("group", { name: "Answers" }).getByRole("button");
+  page.locator(".keyboard g[data-midi][data-degree]");
 const slots = (page: Page, name = "Your answer") =>
   page.getByRole("list", { name }).getByRole("listitem");
 const play = (page: Page) =>
   page.getByRole("button", { name: "Play", exact: true });
 const replay = (page: Page) => page.getByRole("button", { name: /^Replay/ });
 const next = (page: Page) =>
-  page.getByRole("button", { name: "Next", exact: true });
+  page.getByRole("button", { name: "Next melody", exact: true });
+const stats = async (page: Page) =>
+  page.getByRole("button", { name: "Your stats" }).click();
+const done = async (page: Page) =>
+  page.getByRole("button", { name: "Done" }).click();
+const course = async (page: Page) =>
+  page.getByRole("button", { name: /^Your course/ }).click();
+const undo = (page: Page) =>
+  page.getByRole("button", { name: "Undo", exact: true });
 const totals = (page: Page) => page.getByTestId("totals");
 const saved = (page: Page) =>
   page.evaluate(() => localStorage.getItem("great-ear:melodies"));
@@ -17,7 +25,8 @@ const saved = (page: Page) =>
 test.beforeEach(async ({ page }) => {
   // Always take the first legal note. The opening tune is 1 1 2 1.
   await page.addInitScript(() => {
-    Math.random = () => 0.001;
+    const i = new URL(location.href).searchParams.get("i");
+    Math.random = () => (i === null ? 0.001 : (Number(i) + 0.2) / 12);
   });
 });
 
@@ -82,20 +91,27 @@ test("Practice introduces the notes, keeps entry silent and leaves the given do 
   await page.keyboard.press("1");
   await expect(find.nowPlaying(page)).toHaveText("Melody", { timeout: 12000 });
   await expect(replay(page)).toBeDisabled();
+  await expect(
+    page.locator(".keyboard .pressed, .keyboard .ringing"),
+  ).toHaveCount(0);
   await page.keyboard.press("a");
   await page.keyboard.press("3");
   await expect(answers(page).first()).toBeEnabled();
   await expect(slots(page).nth(1)).toHaveText("");
   await page.keyboard.press("Backspace");
-  await expect(slots(page).first()).toContainText("Given");
+  await expect(slots(page).first().getByRole("group")).toHaveAccessibleName(
+    /given/,
+  );
   await answers(page).first().click();
-  await page.getByRole("button", { name: "Remove note 2, 1 do" }).click();
+  await undo(page).click();
   await expect(slots(page).nth(1)).toHaveText("");
   await enter(page, "13");
   await page.keyboard.press("Backspace");
   await expect(slots(page).nth(2)).toHaveText("");
   expect(await starts()).toBe(count);
+  await stats(page);
   await expect(totals(page)).toContainText("Notes right · 0 of 0");
+  await done(page);
   await replay(page).click();
   await expect(replay(page)).toBeDisabled();
   await expect(answers(page).first()).toBeEnabled();
@@ -108,17 +124,22 @@ test("Practice introduces the notes, keeps entry silent and leaves the given do 
     page.getByRole("status").filter({ hasText: "3 of 3 notes correct" }),
   ).toBeVisible();
   await expect(find.stepLine(page)).toContainText("3/30 points");
+  await expect(slots(page)).toHaveText(["Do1", "✓Do1", "✓Re2", "✓Do1"]);
+  await stats(page);
   await expect(totals(page)).toContainText("Whole tunes right · 1 of 1 (100%)");
   await expect(page.getByRole("row", { name: /^1 do/ })).toContainText(
     "2 of 2",
   );
+  await done(page);
   await expect(slots(page, "Melody")).toHaveCount(0);
   await page.reload();
   await expect(find.stepLine(page)).toContainText("3/30 points");
+  await stats(page);
   await expect(totals(page)).toContainText("Notes right · 3 of 3");
   await page.getByRole("button", { name: "Reset stats" }).click();
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(totals(page)).toContainText("Notes right · 0 of 0");
+  await done(page);
   await expect(find.stepLine(page)).toContainText("3/30 points");
 });
 
@@ -164,31 +185,34 @@ test("Recall retries a failed load and counts each hearing only at the first not
   await page.keyboard.press("a");
   await expect(find.nowPlaying(page)).toHaveText("Note 3 of 4");
   await enter(page, "21");
+  await stats(page);
   await expect(totals(page)).toContainText("Notes right · 3 of 4 (75%)");
   await expect(totals(page)).toContainText("Whole tunes right · 0 of 1");
-  await expect(slots(page)).toHaveText(["1✓", "3✗", "2✓", "1✓"]);
-  await expect(slots(page, "Melody")).toHaveText(["1", "1", "2", "1"]);
+  await done(page);
+  await expect(slots(page)).toHaveText(["✓Do1", "×Mi3", "✓Re2", "✓Do1"]);
+  await expect(slots(page, "Melody")).toHaveText(["Do1", "Do1", "Re2", "Do1"]);
   await expect(slots(page).nth(1).getByRole("button")).toHaveAccessibleName(
     /Note 2, you chose 3 mi. It was 1 do/,
   );
-  await expect(replay(page)).toHaveAccessibleName("Replay");
-  await expect(replay(page)).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Play the melody" }),
+  ).toBeEnabled();
+  await expect(page.locator(".keyboard .target .outcome")).toHaveCount(0);
+  await expect(page.locator(".keyboard .mistake .outcome")).toHaveText("✗");
   const after = await saved(page);
   // A single note's end must not clear a longer comparison that replaces it.
   await slots(page).nth(1).getByRole("button").click();
-  await expect(slots(page).nth(1).locator(".sounding")).toHaveCount(1);
+  await expect(slots(page).nth(1)).toHaveClass(/sounding/);
   await page.keyboard.press("a");
-  await expect(slots(page, "Melody").last().locator(".sounding")).toHaveCount(
-    1,
-  );
+  await expect(slots(page, "Melody").last()).toHaveClass(/sounding/);
   await page.keyboard.press("c");
-  await expect(slots(page).last().locator(".sounding")).toHaveCount(1);
+  await expect(slots(page).last()).toHaveClass(/sounding/);
   await slots(page, "Melody").first().getByRole("button").click();
-  await expect(slots(page, "Melody").first().locator(".sounding")).toHaveCount(
-    1,
-  );
+  await expect(slots(page, "Melody").first()).toHaveClass(/sounding/);
   await page.keyboard.press("2");
-  await expect(answers(page).nth(1)).toHaveClass(/sounding/);
+  await expect(
+    page.getByRole("button", { name: "2 re", exact: true }),
+  ).toHaveClass(/pressed/);
   expect(await saved(page)).toBe(after);
 });
 
@@ -281,18 +305,17 @@ test("undo keeps keyboard focus on the next undo button, then the answers", asyn
   await openAt(page, { step: 1, drill: "recall" });
   await hear(page);
   await enter(page, "23");
-  await page.getByRole("button", { name: "Step up" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Remove note 3, 3 mi" }),
-  ).toBeFocused();
+  await undo(page).focus();
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("button", { name: "Remove note 2, 2 re" }),
-  ).toBeFocused();
+  await expect(undo(page)).toBeFocused();
+  await expect(slots(page).nth(2)).toHaveText("");
   await page.keyboard.press("Space");
-  await expect(answers(page).first()).toBeFocused();
-  await expect(slots(page).first()).toContainText("Given");
+  await expect(
+    page.getByRole("button", { name: "1 do", exact: true }),
+  ).toBeFocused();
+  await expect(slots(page).first().getByRole("group")).toHaveAccessibleName(
+    /given/,
+  );
 });
 
 test("Tab and Enter activate the chosen drill, answer and comparison controls", async ({
@@ -300,28 +323,27 @@ test("Tab and Enter activate the chosen drill, answer and comparison controls", 
 }) => {
   await page.goto("/melodies");
   const up = page.getByRole("button", { name: "Step up" });
+  await course(page);
   await page.locator("summary").focus();
   await page.keyboard.press("Tab");
   await expect(up).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(find.stepLine(page)).toContainText("Recall");
-  await page.keyboard.press("Tab");
-  await expect(play(page)).toBeFocused();
+  await expect(page.getByRole("dialog")).toContainText("Recall");
+  await page.keyboard.press("Escape");
+  await play(page).focus();
   await page.keyboard.press("Enter");
   await expect(answers(page).first()).toBeEnabled({ timeout: 10000 });
-  await up.focus();
-  await page.keyboard.press("Tab");
-  await expect(answers(page).first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    page.getByRole("button", { name: "1 do", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(slots(page).nth(1)).toContainText("1");
   await enter(page, "11");
-  await replay(page).focus();
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Your answer", exact: true }),
-  ).toBeFocused();
+  await page.getByRole("button", { name: "Play your answer" }).focus();
   await page.keyboard.press("Space");
   await expect(find.nowPlaying(page)).toHaveText("Your answer");
+  await page.getByRole("button", { name: "1 do", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(next(page)).toBeFocused();
   await page.keyboard.press("Enter");
@@ -363,10 +385,14 @@ test("skips and revisits drills, and 8 means upper do before la and ti", async (
   });
   const up = page.getByRole("button", { name: "Step up" });
   const down = page.getByRole("button", { name: "Step down" });
+  await course(page);
   await up.click();
+  await done(page);
   await expect(find.stepLine(page)).toContainText("Recall");
   await expect(answers(page)).toHaveCount(6);
-  await expect(answers(page).last()).toHaveAccessibleName("8 upper do");
+  await expect(
+    page.getByRole("button", { name: "8 upper do", exact: true }),
+  ).toBeVisible();
   await hear(page);
   await page.keyboard.press("6");
   await expect(slots(page).first()).toHaveText("");
@@ -374,11 +400,15 @@ test("skips and revisits drills, and 8 means upper do before la and ti", async (
   await page.keyboard.press("Numpad8");
   await enter(page, "58");
   await expect(find.stepLine(page)).toContainText("8 upper do · 3/5");
+  await stats(page);
   await expect(page.getByRole("row", { name: /^8 upper do/ })).toContainText(
     "3 of 3",
   );
   await expect(page.getByRole("row", { name: /^1 do/ })).toContainText("–");
+  await done(page);
+  await course(page);
   await down.click();
+  await done(page);
   await expect(find.stepLine(page)).toContainText("Practice");
   await expect(slots(page).first()).toHaveText("");
   await expect(play(page)).toBeEnabled();
@@ -402,6 +432,7 @@ test("restores step 9's Practice length and keeps the same room for seven and ei
   await page.reload();
   await expect(slots(page)).toHaveCount(8);
   expect(await position()).toBe(before);
+  await stats(page);
   await expect(totals(page)).toContainText("Notes right · 0 of 7");
 });
 
@@ -415,12 +446,16 @@ test("a newer Melodies save survives answering and changing drills", async ({
     data,
   );
   await page.goto("/melodies");
+  await course(page);
   await page.getByRole("button", { name: "Step up" }).click();
+  await done(page);
   await hear(page);
   await enter(page, "121");
+  await stats(page);
   await expect(totals(page)).toContainText("Notes right · 3 of 3");
   expect(await saved(page)).toBe(data);
   await page.reload();
+  await stats(page);
   await expect(totals(page)).toContainText("Notes right · 0 of 0");
   expect(await saved(page)).toBe(data);
 });
@@ -441,63 +476,161 @@ test.describe("Melodies on a short phone", () => {
     expect((await replay(page).boundingBox())?.height).toBe(height);
     const layout = () =>
       page.evaluate(() => {
-        const bar = document.querySelector(".action-bar")!;
-        const fade = parseFloat(getComputedStyle(bar, "::before").height);
-        const button = bar.querySelector("button")!;
-        const range = document.createRange();
-        range.selectNodeContents(button);
+        const boxes = (selector: string) =>
+          Array.from(document.querySelectorAll(selector), (el) =>
+            el.getBoundingClientRect().toJSON(),
+          );
         return {
-          slots: [...document.querySelectorAll(".melody-slots li")].map((el) =>
-            el.getBoundingClientRect().toJSON(),
-          ),
-          tiles: [...document.querySelectorAll(".answers button")].map((el) =>
-            el.getBoundingClientRect().toJSON(),
-          ),
-          bottom: bar.getBoundingClientRect().top - fade,
-          lines: range.getClientRects().length,
+          slots: boxes(".tune-notes li"),
+          keys: boxes(".keyboard g[data-midi][data-degree]"),
+          bottom: document
+            .querySelector(".tune-actions")!
+            .getBoundingClientRect().top,
           overflow: document.documentElement.scrollWidth - innerWidth,
         };
       });
     const before = await layout();
-    expect(before.lines).toBe(1);
     expect(before.overflow).toBe(0);
-    expect(before.tiles).toHaveLength(8);
+    expect(before.keys).toHaveLength(8);
     expect(before.slots).toHaveLength(8);
-    for (const boxes of [before.slots, before.tiles]) {
-      expect(boxes[0].top).toBe(boxes[3].top);
-      expect(boxes[4].top).toBeGreaterThan(boxes[3].bottom);
-      expect(boxes[4].top).toBe(boxes[7].top);
-      for (const box of boxes) {
-        expect(box.top).toBeGreaterThanOrEqual(0);
-        expect(box.bottom).toBeLessThanOrEqual(before.bottom);
-        expect(box.height).toBeGreaterThanOrEqual(44);
-        expect(box.width).toBeGreaterThanOrEqual(44);
-      }
+    for (const box of [...before.keys, ...before.slots]) {
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(before.bottom);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(24);
     }
     await enter(page, "1234567");
     expect(await layout()).toEqual(before);
-    await answers(page).last().tap();
+    await page.getByRole("button", { name: "8 upper do", exact: true }).tap();
     await expect(slots(page, "Melody")).toHaveCount(8);
-    await expect(
-      page.getByRole("status").filter({ hasText: "notes correct" }),
-    ).toBeInViewport({ ratio: 1 });
-    const mine = page.getByRole("button", { name: "Your answer", exact: true });
-    for (const button of [replay(page), mine, next(page)]) {
+    await expect(page.locator(".tune-prompt h3")).toBeInViewport({ ratio: 1 });
+    const mine = page.getByRole("button", { name: "Play your answer" });
+    for (const button of [
+      page.getByRole("button", { name: "Play the melody" }),
+      mine,
+      next(page),
+    ]) {
       await expect(button).toBeInViewport({ ratio: 1 });
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     const compared = await layout();
     expect(compared.overflow).toBe(0);
-    expect(compared.slots[0].top).toBeGreaterThanOrEqual(0);
-    expect(compared.slots[15].bottom).toBeLessThanOrEqual(compared.bottom);
-    for (const box of compared.slots)
+    expect(compared.keys).toEqual(before.keys);
+    for (const box of compared.slots) {
       expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(compared.bottom);
+    }
     await mine.tap();
     await expect(find.nowPlaying(page)).toHaveText("Your answer");
     await next(page).tap();
     await expect(find.nowPlaying(page)).toHaveText("Setting the key…");
     const again = await layout();
     expect(again.slots[0].top).toBeGreaterThanOrEqual(0);
-    expect(again.tiles[7].bottom).toBeLessThanOrEqual(again.bottom);
+    expect(again.keys[7].bottom).toBeLessThanOrEqual(again.bottom);
   });
+});
+
+test("labels persist without spending a hearing and feedback follows the selected mistake", async ({
+  page,
+}) => {
+  await openAt(page, { step: 9, drill: "recall" });
+  await hear(page);
+  await enter(page, "83");
+  const settings = page.getByRole("button", { name: "Settings" });
+  await settings.click();
+  await page.getByRole("radio", { name: "Solfège" }).check();
+  await page.keyboard.press("2");
+  await page.getByRole("button", { name: "Apply changes" }).click();
+  await expect(slots(page).first()).toHaveText("Do′");
+  await expect(slots(page).nth(2)).toHaveText("");
+  await expect(replay(page)).toHaveAccessibleName("Replay · 2 left");
+  await enter(page, "211211");
+  await expect(
+    page.getByText("Note 1 was an octave too high.", { exact: true }),
+  ).toBeVisible();
+  const paper = page.locator('.key-guide[data-degree="8"]');
+  await expect(paper).toHaveClass(/mistake/);
+  const colors = () =>
+    paper.evaluate((el) => getComputedStyle(el).getPropertyValue("--paper"));
+  const before = await colors();
+  expect(before.trim()).not.toBe("");
+  await slots(page, "Melody").nth(1).getByRole("button").click();
+  await expect(page.locator('.key-guide[data-degree="3"]')).toHaveClass(
+    /mistake/,
+  );
+  await expect(page.locator(".tune-notes li[data-selected=true]")).toHaveCount(
+    2,
+  );
+  expect(await colors()).toBe(before);
+  await expect(page.locator(".tune-mark")).toHaveCount(8);
+  await expect(page.locator(".keyboard .target .outcome")).toHaveCount(0);
+  await page.locator(".keyboard .black[data-midi]").first().click();
+  await expect(page.locator(".keyboard .black.pressed")).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('.key-guide[data-degree="8"]')).toHaveText("Do′");
+});
+
+test("each key signature keeps both Do keys and eight usable targets on a narrow phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => {
+    if (location.pathname !== "/melodies") return;
+
+    localStorage.setItem(
+      "great-ear:melodies",
+      JSON.stringify({ version: 1, progress: { step: 9, drill: "recall" } }),
+    );
+  });
+  for (let i = 0; i < 12; i++) {
+    await page.goto("/melodies?i=" + i);
+    await expect(answers(page)).toHaveCount(8);
+    const pitches = await answers(page).evaluateAll((keys) =>
+      keys
+        .map((key) => {
+          const b = key.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            b.x + b.width / 2,
+            b.y + b.height * 0.82,
+          );
+          return {
+            d: Number(key.getAttribute("data-degree")),
+            midi: Number(key.getAttribute("data-midi")),
+            width: b.width,
+            hit: key.contains(hit),
+          };
+        })
+        .sort((a, b) => a.d - b.d),
+    );
+    const low = i < 7 ? 60 + i : 48 + i;
+    expect(pitches.map((p) => p.midi)).toEqual(
+      [0, 2, 4, 5, 7, 9, 11, 12].map((offset) => low + offset),
+    );
+    for (const pitch of pitches) {
+      expect(pitch.hit).toBe(true);
+      expect(pitch.width).toBeGreaterThanOrEqual(24);
+    }
+  }
+});
+
+test("Space after a pointer choice replays or advances without duplicating a note", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openAt(page, { step: 1, drill: "recall" });
+  await hear(page);
+  const doKey = page.getByRole("button", { name: "1 do", exact: true });
+  await doKey.click();
+  await page.keyboard.press("Space");
+  await expect(replay(page)).toHaveAccessibleName("Replay · 1 left");
+  await expect(slots(page).nth(2)).toHaveText("");
+  await expect(replay(page)).toBeEnabled();
+  await doKey.click();
+  await doKey.click();
+  await expect(next(page)).toBeInViewport({ ratio: 1 });
+  await expect(slots(page, "Melody").last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Space");
+  await expect(find.nowPlaying(page)).toHaveText("Setting the key…");
+  await expect(slots(page).nth(1)).toHaveText("");
 });

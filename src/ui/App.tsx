@@ -96,7 +96,8 @@ export function App() {
     route === "intervals" ||
     route === "degrees" ||
     route === "chords" ||
-    route === "progressions";
+    route === "progressions" ||
+    route === "melodies";
   const title = (
     <h1>
       {(route === "home" || refined) && (
@@ -140,7 +141,11 @@ export function App() {
   );
   return (
     <>
-      <main ref={main} tabIndex={-1} className={`page-${route}`}>
+      <main
+        ref={main}
+        tabIndex={-1}
+        className={`page-${route}${refined ? " refined" : ""}`}
+      >
         {/* Complete at first paint: nothing here waits for the build files,
             so the page below never moves when they arrive (#8). The staging
             tag comes later, into a slot that always keeps its room. */}

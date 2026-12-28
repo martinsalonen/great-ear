@@ -135,13 +135,7 @@ h3 {
 
 /* Keep the exercise palette and the reading width on inner pages. The
    footer sits outside main, so widen the whole start page together. */
-:root:has(
-  .page-home,
-  .page-intervals,
-  .page-degrees,
-  .page-chords,
-  .page-progressions
-) {
+:root:has(.page-home, .refined) {
   --bg: #fefbf3;
   --on: #133b38;
   --on-var: #445e59;
@@ -149,13 +143,7 @@ h3 {
   --container: #f4f2e9;
 }
 @media (prefers-color-scheme: dark) {
-  :root:has(
-    .page-home,
-    .page-intervals,
-    .page-degrees,
-    .page-chords,
-    .page-progressions
-  ) {
+  :root:has(.page-home, .refined) {
     --bg: #102320;
     --on: #eef7ef;
     --on-var: #b6ccc4;
@@ -1467,8 +1455,7 @@ tbody tr > * {
   --exercise-ink: var(--memory-ink);
 }
 
-.exercise-melodies,
-.melody-page {
+.exercise-melodies {
   --exercise-bg: var(--melodies-bg);
   --exercise-ink: var(--melodies-ink);
 }
@@ -1870,7 +1857,6 @@ footer p {
    from their start-page cards. Answer feedback keeps its own colours. */
 .chord-page,
 .progression-page,
-.melody-page,
 .memory-page,
 .degree-page {
   --primary: var(--exercise-ink);
@@ -3105,125 +3091,18 @@ main .memory-page h2 {
   }
 }
 
-/* Melodies keeps the same space for seven notes as for eight. On a
-   short phone the whole entry area can scroll clear of the bar's fade. */
-:is(.melody-page, .memory-page) .settings {
+.memory-page .settings {
   background: var(--primary-container);
 }
 
-:is(.melody-page, .memory-page) .settings p {
+.memory-page .settings p {
   font-size: 0.95rem;
   margin: 0 0 0.75rem;
 }
 
-.melody-entry,
 .memory-entry {
   display: flow-root;
   scroll-margin-block: 0.25rem calc(var(--bar-height, 4rem) + 1rem);
-}
-
-/* The first caption uses 1.25rem of the prompt's space. Reserve room for
-   the second caption, its notes and the gap under them from the start. */
-.melody-page .result-slot {
-  min-height: var(--prompt-height, 4.6rem);
-}
-
-.melody-page .result-slot:has(.wrong) {
-  min-height: calc(var(--prompt-height, 4.6rem) - 1.25rem);
-}
-
-.melody-slots:first-child {
-  margin-bottom: 4.5rem;
-}
-
-@container (18rem <= width < 30rem) {
-  .melody-slots:first-child:has(li:nth-child(5)) {
-    margin-bottom: 7.9rem;
-  }
-}
-
-.melody-slots {
-  display: grid;
-  grid-template-columns: repeat(var(--slots), minmax(0, 1fr));
-  gap: 0.4rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.melody-slots .slot {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.6rem 0 0;
-  flex-direction: column;
-  line-height: 1.1;
-  font-size: 1.1rem;
-}
-
-.melody-slots .given-label {
-  font-size: 0.62rem;
-}
-
-.melody-entry .now-playing {
-  text-align: center;
-  font-size: 0.875rem;
-}
-
-.melody-page .action-row > :only-child {
-  white-space: nowrap;
-}
-
-@container (width < 30rem) {
-  .melody-slots {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@container (width < 11rem) {
-  .melody-page .result-slot {
-    --prompt-height: 6.8rem;
-  }
-
-  .melody-entry .now-playing {
-    min-height: 2.9em;
-  }
-}
-
-@container (11rem <= width < 18rem) {
-  .melody-page .result-slot {
-    --prompt-height: 5.6rem;
-  }
-}
-
-@container (width < 18rem) {
-  /* After a mistake the score and four rows share the space above
-     Replay. Keep the numbers clear of the play icons and marks. */
-  .melody-page:has(li:nth-child(5) .slot) .result-slot {
-    min-height: 0;
-  }
-
-  .melody-slots:has(li:nth-child(5)) {
-    margin-bottom: 0;
-  }
-
-  .melody-slots:has(li:nth-child(5)) .slot {
-    min-height: max(44px, 2.75rem);
-  }
-
-  .slots-label + .melody-slots:has(li:nth-child(5)) {
-    row-gap: 0.3rem;
-  }
-
-  .slots-label + .melody-slots:has(li:nth-child(5)) .slot {
-    min-height: max(44px, 2.5rem);
-  }
-
-  /* The tiles have no correctness marks. Leave room just for the play
-     icon above the number and syllable, even before it appears. */
-  .melody-page .answers.tiles .answer {
-    min-height: max(44px, 3.65rem);
-    padding: 0.7rem 0 0;
-  }
 }
 
 /* One position row for both hearings. Its columns and both tune plots
