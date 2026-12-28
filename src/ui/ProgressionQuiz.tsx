@@ -47,6 +47,7 @@ import {
   type Numeral,
 } from "../core/progressions";
 import { latestCues } from "../audio/cues";
+import type { Piano } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { ActionBar } from "./Exercise";
 import { PlayIcon } from "./PlayIcon";
@@ -94,6 +95,7 @@ export function ProgressionQuiz() {
   const [playingText, setPlayingText] = useState("");
   // A chord tapped among the answers, outlined there while it sounds.
   const [soundAnswer, setSoundAnswer] = useState<Numeral | null>(null);
+  const piano = useRef<Piano | null>(null);
   const stopSound = useRef<(() => void) | null>(null);
   const endTimer = useRef<number | null>(null);
   // An older playback's cues can't outline a slot once a newer one starts.
@@ -155,10 +157,15 @@ export function ProgressionQuiz() {
       },
     ]);
     try {
-      const { loadPiano } = await audioModule();
-      const piano = await loadPiano();
-      if (left.current.signal.aborted || id !== playId.current) return;
-      stopSound.current = piano.play(playback.events, cues).stop;
+      // Once loaded, start playback in the same update as Next. Awaiting
+      // again would briefly show the longer pre-question prompt.
+      if (!piano.current) {
+        const { loadPiano } = await audioModule();
+        const loaded = await loadPiano();
+        if (left.current.signal.aborted || id !== playId.current) return;
+        piano.current = loaded;
+      }
+      stopSound.current = piano.current.play(playback.events, cues).stop;
       setStatus("ready");
       // A failed introduction must still be waiting on the next Play.
       if (markHeard) setHeard(markHeard);

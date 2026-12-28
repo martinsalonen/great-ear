@@ -160,9 +160,25 @@ for (const length of [3, 4, 5, 6]) {
     expect(await picksTop()).toBeCloseTo(graded, 0);
     await page.getByRole("button", { name: "Original" }).click();
     expect(await picksTop()).toBeCloseTo(graded, 0);
+    // A transient two-line prompt can move the hand before Playwright
+    // measures it. Capture the first layout as well as the settled one.
+    const firstLayout = await page.evaluateHandle(() => {
+      const first: { top?: number } = {};
+      new MutationObserver((_, observer) => {
+        const hand = document.querySelector(".pg-hand");
+        if (!hand) return;
+        first.top = hand.getBoundingClientRect().top + scrollY;
+        observer.disconnect();
+      }).observe(document.body, { childList: true, subtree: true });
+      return first;
+    });
     await page.keyboard.press("Space");
     await expect(find.result(page)).toBeHidden();
     expect(await top()).toBeCloseTo(before, 0);
+    expect(await firstLayout.evaluate((first) => first.top)).toBeCloseTo(
+      before,
+      0,
+    );
   });
 }
 
