@@ -363,7 +363,7 @@ main.page-melodies .tune-title h2 {
   }
 }
 
-@media (min-width: 620px) and (max-height: 535px) {
+@media (min-width: 540px) and (max-height: 535px) {
   main.page-melodies.refined {
     max-width: 100%;
     --head: 44px;
@@ -419,5 +419,18 @@ main.page-melodies .tune-title h2 {
     width: 11px;
     font-size: 10px;
     line-height: 11px;
+  }
+}
+@media (min-width: 540px) and (max-height: 340px) {
+  .tune-stage {
+    --space: 4px;
+    --piano: 122px;
+    --row: 44px;
+  }
+  .tune-prompt {
+    min-height: 42px;
+  }
+  .tune-under {
+    font-size: 13px;
   }
 }

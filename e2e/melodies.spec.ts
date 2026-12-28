@@ -628,8 +628,16 @@ test("Space after a pointer choice replays or advances without duplicating a not
   await expect(replay(page)).toBeEnabled();
   await doKey.click();
   await doKey.click();
-  await expect(next(page)).toBeInViewport({ ratio: 1 });
-  await expect(slots(page, "Melody").last()).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of [
+    [844, 390],
+    [667, 320],
+    [568, 320],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(next(page)).toBeInViewport({ ratio: 1 });
+    await expect(find.keyboard(page)).toBeInViewport({ ratio: 1 });
+    await expect(slots(page, "Melody").last()).toBeInViewport({ ratio: 1 });
+  }
   await page.keyboard.press("Space");
   await expect(find.nowPlaying(page)).toHaveText("Setting the key…");
   await expect(slots(page).nth(1)).toHaveText("");
