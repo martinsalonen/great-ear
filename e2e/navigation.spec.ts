@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-for (const [path, title] of [
+const routes = [
   ["/intervals", "Intervals"],
   ["/degrees", "Scale degrees"],
   ["/chords", "Chords"],
@@ -9,7 +9,9 @@ for (const [path, title] of [
   ["/musical-memory", "Musical memory"],
   ["/about", "About"],
   ["/changes", "What's new"],
-] as const) {
+] as const;
+
+for (const [path, title] of routes) {
   test(`${path} opens from home, a copied link and a refresh`, async ({
     page,
     context,
@@ -31,6 +33,27 @@ for (const [path, title] of [
     await expect(tab).toHaveTitle(`${title} · Great Ear`);
   });
 }
+
+// Native pull-to-refresh belongs to the browser. Check the viewport policy
+// it sees on each route, including when leaving an exercise without reloading.
+test("only exercises contain vertical overscroll", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto("/");
+  const root = page.locator("html");
+  for (const [path] of routes) {
+    await page.locator(`a[href="${path}"]`).click();
+    await expect(page).toHaveURL(path);
+    const exercise = path !== "/about" && path !== "/changes";
+    await expect(root, path).toHaveCSS(
+      "overscroll-behavior-y",
+      exercise ? "contain" : "auto",
+    );
+    await expect(root, path).toHaveCSS("overscroll-behavior-x", "auto");
+    await page.goBack();
+    await expect(page).toHaveURL("/");
+    await expect(root).toHaveCSS("overscroll-behavior-y", "auto");
+  }
+});
 
 test("an old bookmark replaces its history entry and keeps the query", async ({
   page,
