@@ -5,14 +5,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { DEGREE_INFO, keyName } from "../core/degrees";
+import { keyName } from "../core/degrees";
 import {
   MELODY_DEGREES,
+  MELODY_STEPS,
   melodyLabel,
   melodyStep,
   type MelodyDegree,
 } from "../core/melodies";
-import { melodyCourseComplete } from "../core/melodyProgress";
+import { melodyCourseComplete, MELODY_POINTS } from "../core/melodyProgress";
 import {
   canEnter,
   enterNote,
@@ -34,14 +35,28 @@ import {
   tunePlayback,
 } from "../core/melodySchedule";
 import { accuracy } from "../core/stats";
-import { answerColumns } from "./answerLayout";
-import { ResultSlot } from "./course";
-import { ActionBar, ExerciseHeading, QuestionActions } from "./Exercise";
+import { keyEvent } from "../core/keys";
+import { QUARTER } from "../core/degreeSchedule";
+
+import { PracticeTools } from "./IntervalGuide";
+import { IntervalDialog, type Panel } from "./IntervalDialog";
+import { NoteLabelOptions } from "./IntervalSettings";
+import { readLabelMode } from "./intervalLabels";
+import { MelodyPiano } from "./MelodyPiano";
+import "./Melodies.css";
+
+import { stepText } from "./melodyText";
 import { MelodyCourse } from "./MelodyCourse";
 import { MelodySlots } from "./MelodySlots";
 import { PlayIcon } from "./PlayIcon";
 import { melodyShortcutFor } from "./shortcuts";
-import { MELODIES_KEY, loadSaved, save } from "./storage";
+import {
+  MELODIES_KEY,
+  loadSaved,
+  save,
+  loadPreference,
+  savePreference,
+} from "./storage";
 import { useMelodyPlayback } from "./useMelodyPlayback";
 
 function courseNews({ question, progress }: MelodyQuizState) {
@@ -72,75 +87,86 @@ export function MelodyQuiz() {
   const left = hearingsLeft(quiz);
   const limited = Number.isFinite(left);
   const disabled = !lastResult && (busy || left === 0);
+
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [mode, setMode] = useState(() =>
+    readLabelMode(loadPreference("note-labels")),
+  );
+  const [draft, setDraft] = useState(mode);
+  const [focus, setFocus] = useState<number | null>(null);
   const entry = useRef<HTMLDivElement>(null);
-  const result = useRef<HTMLDivElement>(null);
-
-  // The title and course can scroll away on a short phone. Bring the
-  // entire entry area above the bar when starting a question, including
-  // when Next replaces a longer comparison.
-  const starting = busy && !hearings;
+  const selected =
+    (sound?.row === "piano" ? null : sound?.slot) ??
+    focus ??
+    lastResult?.correct.indexOf(false) ??
+    -1;
+  const undoable = canEnter(quiz) && entered.length > Number(!!given);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const refocusFromUndo = useRef(false);
   useLayoutEffect(() => {
-    if (starting) entry.current?.scrollIntoView({ block: "nearest" });
-  }, [question, starting]);
-
-  // On a short screen the score may be above the visible slots. Show it
-  // with the comparisons, without scrolling a tabbed-to tile out of view.
-  useLayoutEffect(() => {
-    if (
-      lastResult &&
-      !document.activeElement?.matches(".answer:focus-visible")
-    ) {
-      result.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [lastResult]);
-
+    if (!refocusFromUndo.current) return;
+    refocusFromUndo.current = false;
+    if (lastResult) mainButton.current?.focus();
+    else if (!undoable)
+      entry.current
+        ?.querySelector<SVGGElement>('.keyboard [data-degree="1"]')
+        ?.focus();
+  }, [entered, lastResult, undoable]);
+  function undo() {
+    if (!undoable) return;
+    refocusFromUndo.current = !!undoButton.current?.matches(":focus-visible");
+    setQuiz(takeBack);
+  }
   function step(by: 1 | -1) {
+    if (busy) return;
     clear();
+    setFocus(null);
     setQuiz(stepMelodyBy(quiz, by));
   }
-
   function playQuestion() {
     if (!disabled) void play(quiz, questionPlayback(quiz));
   }
-
   function next() {
     if (!lastResult) return;
+    setFocus(null);
     const state = nextMelodyQuestion(quiz);
     void play(state, questionPlayback(state));
   }
-
   function compare() {
     if (twoRows) void play(quiz, tunePlayback(question, entered), "mine");
   }
-
-  const refocusAfterUndo = useRef(false);
-  function undo() {
-    refocusAfterUndo.current = !!document.activeElement?.matches(
-      '[aria-keyshortcuts="Backspace"]:focus-visible',
-    );
-    setQuiz(takeBack);
-  }
-  useLayoutEffect(() => {
-    if (!refocusAfterUndo.current) return;
-    refocusAfterUndo.current = false;
-    // The first button is now the previous note's undo, or the first
-    // answer tile if there are no more notes to take back.
-    entry.current?.querySelector("button")?.focus();
-  }, [entered]);
-
   function pick(degree: MelodyDegree) {
-    if (!degrees.includes(degree)) return;
     if (lastResult) {
-      void play(quiz, notePlayback(question, degree, degree), "tiles");
-    } else {
+      void play(quiz, notePlayback(question, degree, degree), "piano");
+    } else if (canEnter(quiz) && degrees.includes(degree)) {
+      // A number shortcut can finish the answer while Undo still has focus.
+      refocusFromUndo.current = document.activeElement === undoButton.current;
       setQuiz((current) => enterNote(current, degree));
     }
   }
-
+  function hear(degree: MelodyDegree, index: number, row: "mine" | "asked") {
+    setFocus(index);
+    void play(quiz, notePlayback(question, degree, index), row);
+  }
+  function playPitch(note: string) {
+    const event = keyEvent(note, 2 * QUARTER);
+    void play(
+      quiz,
+      {
+        events: [event],
+        cues: [{ start: 0, slot: null, label: null }],
+        hearingAt: null,
+        end: event.duration,
+      },
+      "piano",
+    );
+  }
   const tabbed = useRef(false);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === "Tab") tabbed.current = true;
-    if (event.defaultPrevented) return;
+    if (["Tab", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+      tabbed.current = true;
+    if (panel || event.defaultPrevented) return;
     const shortcut = melodyShortcutFor(event);
     if (!shortcut) return;
     const target = event.target instanceof Element ? event.target : null;
@@ -148,9 +174,8 @@ export function MelodyQuiz() {
     // Leave activation keys to a control reached with Tab.
     if (
       shortcut.kind === "next" &&
-      target?.closest("button, a, summary") &&
-      (tabbed.current ||
-        target.closest("summary, .confirm, .reset, .step-button"))
+      target?.closest("button, a, summary, [role=button]") &&
+      (tabbed.current || target.closest(".practice-gear, .tune-top"))
     )
       return;
     switch (shortcut.kind) {
@@ -167,7 +192,8 @@ export function MelodyQuiz() {
         compare();
         break;
       case "next":
-        next();
+        if (lastResult) next();
+        else playQuestion();
         break;
     }
     event.preventDefault();
@@ -177,10 +203,12 @@ export function MelodyQuiz() {
     const pointerdown = () => {
       tabbed.current = false;
     };
-    document.addEventListener("keydown", keydown);
+    // Route a pointer user's Space to Replay/Next before the focused SVG
+    // key can repeat their last note. Tab and arrow users activate the key.
+    document.addEventListener("keydown", keydown, true);
     document.addEventListener("pointerdown", pointerdown);
     return () => {
-      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("keydown", keydown, true);
       document.removeEventListener("pointerdown", pointerdown);
     };
   }, []);
@@ -201,141 +229,281 @@ export function MelodyQuiz() {
           ? "Two examples first"
           : "");
 
+  const score = correct + " of " + answered;
+  const perfect = lastResult?.perfect;
+  const news = lastResult && courseNews(quiz);
+  const octave = selected;
+  const isOctave = (i: number) =>
+    Math.abs((entered[i] ?? 0) - (question.notes[i] ?? 0)) === 7;
+  const octaveMessage =
+    lastResult && isOctave(octave)
+      ? "Note " +
+        (octave + 1) +
+        " was an octave too " +
+        (entered[octave] === 1 ? "low" : "high") +
+        "."
+      : null;
+  const heading = lastResult
+    ? perfect
+      ? "Perfect!"
+      : score + " correct"
+    : busy
+      ? "Listen"
+      : canEnter(quiz)
+        ? "Enter the notes"
+        : "Listen first";
+  const detail = lastResult
+    ? news ||
+      (perfect
+        ? "Replay the melody or try any key."
+        : octaveMessage || "Tap a note to hear the difference.")
+    : busy
+      ? playingText
+      : canEnter(quiz)
+        ? "Tap in order. Your taps are silent."
+        : given
+          ? "The first note is given. Fill in the rest."
+          : "Listen, then enter " +
+            question.notes.length +
+            " notes from memory.";
+  const mainLabel = lastResult ? "Next melody" : hearings ? replay : "Play";
   return (
-    <section
-      className="quiz-page melody-page"
-      aria-labelledby="melodies-heading"
-    >
-      <ExerciseHeading
-        exercise="melodies"
-        mode={question.drill === "recall" ? "Recall" : "Practice"}
-      >
-        Melodies
-      </ExerciseHeading>
-      <MelodyCourse progress={progress} busy={busy} onStep={step} />
-      <div ref={result}>
-        <ResultSlot
-          correct={lastResult?.perfect}
-          news={lastResult ? [courseNews(quiz)] : []}
-          instructions={
-            <span>
-              Listen to the melody, then tap the notes in order.{" "}
-              {given && "The first do is given."}
-            </span>
-          }
-        >
-          {lastResult && (
-            <>
-              {lastResult.perfect && "Correct! "}
-              {correct} of {answered} notes correct in {key}.
-              <span className="visually-hidden">
-                {lastResult.correct.map((right, i) => {
-                  const mine = entered[i];
-                  const asked = question.notes[i];
-                  return right === false && mine && asked
-                    ? ` Note ${i + 1}, you chose ${melodyLabel(mine)}. It was ${melodyLabel(asked)}.`
-                    : null;
-                })}
-              </span>
-            </>
-          )}
-        </ResultSlot>
-      </div>
-
-      <div className="melody-entry" ref={entry}>
-        <MelodySlots
-          quiz={quiz}
-          sounding={
-            sound?.row === "mine" || (!twoRows && sound?.row === "asked")
-              ? sounding
-              : null
-          }
-          onUndo={undo}
-          onHear={(degree, i) =>
-            void play(quiz, notePlayback(question, degree, i), "mine")
-          }
-        />
-        {twoRows && (
-          <MelodySlots
-            quiz={quiz}
-            melody
-            sounding={sound?.row === "asked" ? sounding : null}
-            onHear={(degree, i) =>
-              void play(quiz, notePlayback(question, degree, i))
-            }
-          />
-        )}
-
-        {/* Keep the question's first note clear of live announcements.
-            The button shows the new count immediately, speech waits. */}
-        <p className="now-playing">
-          <span role="status">{playback !== "playing" && playingText}</span>
-          {playback === "playing" && playingText}
-        </p>
-        <p className="visually-hidden" role="status" aria-atomic="true">
-          {!lastResult &&
-            latest &&
-            `Note ${entered.length}, ${melodyLabel(latest)}${given && entered.length === 1 ? ", given" : ""}.`}
-        </p>
-        <p className="visually-hidden" role="status">
-          {!busy &&
-            limited &&
-            hearings > 0 &&
-            `${left} ${left === 1 ? "replay" : "replays"} left.`}
-        </p>
-
-        <div
-          className="answers tiles"
-          role="group"
-          aria-label="Answers"
-          data-columns={answerColumns(degrees.length)}
-        >
-          {degrees.map((degree) => (
+    <section className="melody-study" aria-labelledby="melodies-heading">
+      <PracticeTools
+        open={(nextPanel) => {
+          setDraft(mode);
+          setPanel(nextPanel);
+        }}
+      />
+      <div className="tune-stage">
+        <div className="tune-top">
+          <div className="tune-key">
+            {question.drill === "practice" ? "Practice" : "Recall"} · {key}
+          </div>
+          <div className="tune-title">
+            <h2 id="melodies-heading">Melodies</h2>
             <button
               type="button"
-              key={degree}
-              className={
-                sound?.row === "tiles" && sounding === degree
-                  ? "answer sounding"
-                  : "answer"
-              }
-              disabled={!lastResult && !canEnter(quiz)}
-              aria-label={melodyLabel(degree)}
-              aria-keyshortcuts={String(degree)}
-              onClick={() => pick(degree)}
+              aria-haspopup="dialog"
+              aria-label={"Your course, " + stepText(progress)}
+              onClick={() => setPanel("course")}
             >
-              {lastResult && <PlayIcon />}
-              <span className="answer-label" data-key={String(degree)}>
-                <span className="degree-number">{degree}</span>
-                <span className="degree-syllable">
-                  {degree === 8 ? "do ↑" : DEGREE_INFO[degree].syllable}
-                </span>
-              </span>
+              Step {progress.step} of {MELODY_STEPS.length} ›
             </button>
-          ))}
+          </div>
+          <button
+            type="button"
+            className="tune-progress"
+            aria-haspopup="dialog"
+            onClick={() => setPanel("course")}
+          >
+            <span aria-hidden="true">
+              <i
+                style={{ width: (100 * progress.points) / MELODY_POINTS + "%" }}
+              />
+            </span>
+            {melodyCourseComplete(progress)
+              ? "Major complete"
+              : progress.points + " / " + MELODY_POINTS + " points"}{" "}
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m5 8 5 5 5-5" />
+            </svg>
+          </button>
+          <span className="visually-hidden" role="status">
+            {stepText(progress)}
+          </span>
+        </div>
+        <div className="tune-study" ref={entry}>
+          <div className="tune-prompt">
+            <h3
+              className={
+                perfect ? "perfect" : twoRows ? "tune-miss" : undefined
+              }
+            >
+              {perfect && <span aria-hidden="true">✓</span>}
+              {heading}
+            </h3>
+            {error ? (
+              <p role="alert">
+                Couldn't load the piano sounds. Check your connection and try
+                again.
+              </p>
+            ) : (
+              <p>{detail}</p>
+            )}
+            <span className="visually-hidden" role="status">
+              {lastResult && (
+                <>
+                  {score} notes correct in {key}. {news}
+                  {lastResult.correct.map((right, i) => {
+                    const mine = entered[i],
+                      asked = question.notes[i];
+                    return right === false && mine && asked
+                      ? " Note " +
+                          (i + 1) +
+                          ", you chose " +
+                          melodyLabel(mine) +
+                          ". It was " +
+                          melodyLabel(asked) +
+                          (isOctave(i)
+                            ? mine === 1
+                              ? ", an octave too low."
+                              : ", an octave too high."
+                            : ".")
+                      : null;
+                  })}
+                </>
+              )}
+            </span>
+          </div>
+          <div className="tune-rows printed-keys">
+            <MelodySlots
+              quiz={quiz}
+              mode={mode}
+              selected={selected}
+              sounding={
+                sound?.row === "mine" || (!twoRows && sound?.row === "asked")
+                  ? sounding
+                  : null
+              }
+              onPlay={twoRows ? compare : playQuestion}
+              onHear={(d, i) => hear(d, i, "mine")}
+            />
+            {twoRows ? (
+              <MelodySlots
+                quiz={quiz}
+                melody
+                mode={mode}
+                selected={selected}
+                sounding={sound?.row === "asked" ? sounding : null}
+                onPlay={playQuestion}
+                onHear={(d, i) => hear(d, i, "asked")}
+              />
+            ) : (
+              <div className="tune-under">
+                <span>
+                  {perfect
+                    ? "All notes matched"
+                    : !hearings && !busy && question.introduce
+                      ? "2 examples first"
+                      : ""}
+                </span>
+                {!lastResult && (
+                  <button
+                    type="button"
+                    ref={undoButton}
+                    aria-keyshortcuts="Backspace"
+                    aria-disabled={!undoable}
+                    onClick={undo}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M7 3 3 7l4 4M3 7h9a5 5 0 0 1 0 10H7" />
+                    </svg>
+                    Undo
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <MelodyPiano
+            quiz={quiz}
+            mode={mode}
+            sounding={sound?.midi ?? null}
+            selected={selected}
+            onPick={pick}
+            onPitch={playPitch}
+          />
+          <div className="visually-hidden">
+            {/* Keep the question's first note clear of live announcements.
+            The button shows the new count immediately, speech waits. */}
+            <p className="now-playing">
+              <span role="status">{playback !== "playing" && playingText}</span>
+              {playback === "playing" && playingText}
+            </p>
+            <p className="visually-hidden" role="status" aria-atomic="true">
+              {!lastResult &&
+                latest &&
+                `Note ${entered.length}, ${melodyLabel(latest)}${given && entered.length === 1 ? ", given" : ""}.`}
+            </p>
+            <p className="visually-hidden" role="status">
+              {!busy &&
+                limited &&
+                hearings > 0 &&
+                `${left} ${left === 1 ? "replay" : "replays"} left.`}
+            </p>
+          </div>
+        </div>
+        <div className="tune-actions">
+          <button
+            ref={mainButton}
+            className="filled"
+            type="button"
+            aria-disabled={disabled}
+            aria-keyshortcuts={lastResult ? "Space" : "A Space"}
+            onClick={lastResult ? next : playQuestion}
+          >
+            {lastResult ? <span aria-hidden="true">→</span> : <PlayIcon />}
+            {mainLabel}
+          </button>
         </div>
       </div>
-      {error && (
-        <p role="alert">
-          Couldn't load the piano sounds. Check your connection and try again.
-        </p>
+      {panel && (
+        <IntervalDialog
+          exercise="Melodies"
+          panel={panel}
+          onClose={() => setPanel(null)}
+        >
+          <div className="scroll">
+            {panel === "settings" && (
+              <NoteLabelOptions mode={draft} onChange={setDraft} />
+            )}
+            {panel === "course" && (
+              <MelodyCourse progress={progress} busy={busy} onStep={step} />
+            )}
+            {panel === "stats" && (
+              <Stats stats={stats} onReset={() => setQuiz(resetMelodyStats)} />
+            )}
+          </div>
+          <div className="bottom">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                if (panel === "settings") {
+                  setMode(draft);
+                  savePreference("note-labels", draft);
+                }
+                setPanel(null);
+              }}
+            >
+              {panel === "settings" ? "Apply changes" : "Done"}
+            </button>
+          </div>
+        </IntervalDialog>
       )}
-      <ActionBar>
-        <QuestionActions
-          heard={hearings > 0}
-          onPlay={playQuestion}
-          disabled={disabled}
-          replayLabel={replay}
-          onCompare={twoRows ? compare : undefined}
-          compareLabel="Your answer"
-          onNext={lastResult ? next : undefined}
-        />
-      </ActionBar>
-      <Stats stats={stats} onReset={() => setQuiz(resetMelodyStats)} />
     </section>
   );
 }
-
 function tallyText({ correct, answered }: MelodyTally) {
   return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
 }
@@ -350,7 +518,6 @@ function Stats({
   const [confirming, setConfirming] = useState(false);
   return (
     <>
-      <h3>Your stats</h3>
       <p data-testid="totals">
         Notes right · {tallyText(noteTotals(stats))}
         <br />

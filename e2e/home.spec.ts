@@ -122,6 +122,17 @@ for (const colorScheme of ["light", "dark"] as const) {
       colours.add(ink);
       await link.click();
       await page.mouse.move(0, 0);
+      if (new URL(page.url()).pathname === "/melodies") {
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Melodies" }),
+        ).toBeVisible();
+        await expect(page.getByRole("group", { name: "Piano" })).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Play", exact: true }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
       if (new URL(page.url()).pathname === "/progressions") {
         await expect(
           page.getByRole("heading", { level: 2, name: "Chord progressions" }),
@@ -159,9 +170,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("button", { name: /^Play( question)?$/ }),
       ).toHaveCSS("background-color", ink);
-      if (
-        ["/melodies", "/musical-memory"].includes(new URL(page.url()).pathname)
-      ) {
+      if (new URL(page.url()).pathname === "/musical-memory") {
         // The Major course has no Free practice switch.
         await expect(
           page.locator("details", { hasText: "How to play" }),
@@ -194,8 +203,9 @@ for (const [width, size] of [
     const answersTop = () =>
       page
         .getByRole("group", {
-          name:
-            new URL(page.url()).pathname === "/degrees" ? "Piano" : "Answers",
+          name: ["/degrees", "/melodies"].includes(new URL(page.url()).pathname)
+            ? "Piano"
+            : "Answers",
           exact: true,
         })
         .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -222,6 +232,14 @@ for (const [width, size] of [
       expect(overflow, title).toBe(0);
       expect(lines, title).toBeLessThanOrEqual(size === 16 ? 1.01 : 2.01);
 
+      if (path === "/melodies") {
+        // The approved Melodies title is already text only.
+        await expect(heading.locator("svg")).toHaveCount(0);
+        await expect(
+          page.getByRole("group", { name: "Piano" }),
+        ).toBeInViewport();
+        continue;
+      }
       // Compare with the original text-only heading at the same text size.
       const withIcon = await answersTop();
       await heading.evaluate((el) => {

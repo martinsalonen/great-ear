@@ -14,12 +14,13 @@ import {
 import type { MelodyPlayback } from "../core/melodySchedule";
 import { audioModule } from "./audioModule";
 
-export type MelodyRow = "mine" | "asked" | "tiles";
+export type MelodyRow = "mine" | "asked" | "piano";
 
 interface Sound {
   row: MelodyRow;
   slot: number | null;
   label: string;
+  midi?: number | undefined;
 }
 
 export function useMelodyPlayback(
@@ -86,11 +87,16 @@ export function useMelodyPlayback(
           setSound({
             row,
             slot,
+            // A scored question must never give away a pitch, even on replay.
+            midi:
+              label || state.lastResult
+                ? playback.events.find((event) => event.time === start)?.midi
+                : undefined,
             label: label
               ? `Example · ${label}`
               : row === "mine"
                 ? "Your answer"
-                : row === "tiles"
+                : row === "piano"
                   ? ""
                   : "Melody",
           });

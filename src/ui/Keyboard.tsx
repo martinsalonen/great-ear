@@ -69,6 +69,7 @@ export interface Playable {
   play: (midi: number) => void;
   /** The key last played while its note sounds, or null. */
   pressed: number | null;
+  initialFocus?: number;
   disabled?: (midi: number) => boolean;
 }
 
@@ -78,6 +79,7 @@ export interface KeyGuide {
   role?: "reference" | "target" | "mistake";
   sounding: boolean;
   degree?: string;
+  hideCheck?: boolean;
 }
 
 export function Keyboard({
@@ -127,6 +129,7 @@ export function Keyboard({
   const tabStop =
     [
       focusOffset === null ? null : low + focusOffset,
+      playable?.initialFocus,
       playable?.pressed,
       lit[0]?.midi,
     ].find(
@@ -153,7 +156,14 @@ export function Keyboard({
    * Space and Enter never reach the page's shortcut for Next.
    */
   function onKeyDown(event: KeyboardEvent<SVGSVGElement>) {
-    if (!playable || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      event.defaultPrevented ||
+      !playable ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
     const at = Number(
       (event.target as Element).closest<SVGGElement>("[data-midi]")?.dataset
         .midi,
@@ -352,7 +362,11 @@ export function Keyboard({
             : (whites.indexOf(midi) + 0.5) * KEY_WIDTH;
           const y = black ? blackHeight : height;
           const mark =
-            info.role === "target" ? "✓" : info.role === "mistake" ? "✗" : null;
+            info.role === "target" && !info.hideCheck
+              ? "✓"
+              : info.role === "mistake"
+                ? "✗"
+                : null;
           return (
             <g
               aria-hidden="true"
