@@ -93,7 +93,10 @@ export function App() {
     </nav>
   );
   const refined =
-    route === "intervals" || route === "degrees" || route === "chords";
+    route === "intervals" ||
+    route === "degrees" ||
+    route === "chords" ||
+    route === "progressions";
   const title = (
     <h1>
       {(route === "home" || refined) && (
