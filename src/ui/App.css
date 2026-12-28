@@ -82,6 +82,21 @@
   }
 }
 
+/* Keep a downward swipe at the top from refreshing a practice session.
+   Apply this to the viewport so the page itself still scrolls normally. */
+:root:has(
+  main:is(
+    .page-intervals,
+    .page-degrees,
+    .page-chords,
+    .page-progressions,
+    .page-melodies,
+    .page-memory
+  )
+) {
+  overscroll-behavior-y: contain;
+}
+
 body {
   margin: 0 auto;
   max-width: 40rem;
