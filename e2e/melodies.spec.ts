@@ -299,13 +299,41 @@ test("Recall announces the replay count after the tune, keeping the button up to
   }
 });
 
+async function tabToUndo(page: Page) {
+  await page.getByRole("button", { name: "1 do", exact: true }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(undo(page)).toBeFocused();
+}
+
+test("grading with Undo focused moves focus to Next", async ({ page }) => {
+  await openAt(page, { step: 1, drill: "recall" });
+  await hear(page);
+  await enter(page, "23");
+  await tabToUndo(page);
+  await enter(page, "1");
+  await expect(next(page)).toBeFocused();
+});
+
+test("Space after clicking Undo replays without removing another note", async ({
+  page,
+}) => {
+  await openAt(page, { step: 1, drill: "recall" });
+  await hear(page);
+  await enter(page, "23");
+  await undo(page).click();
+  await expect(slots(page).nth(2)).toHaveText("");
+  await page.keyboard.press("Space");
+  await expect(slots(page).nth(1)).toContainText("2");
+  await expect(replay(page)).toHaveAccessibleName("Replay · 1 left");
+});
+
 test("undo keeps keyboard focus on the next undo button, then the answers", async ({
   page,
 }) => {
   await openAt(page, { step: 1, drill: "recall" });
   await hear(page);
   await enter(page, "23");
-  await undo(page).focus();
+  await tabToUndo(page);
   await page.keyboard.press("Enter");
   await expect(undo(page)).toBeFocused();
   await expect(slots(page).nth(2)).toHaveText("");

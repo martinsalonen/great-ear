@@ -101,20 +101,21 @@ export function MelodyQuiz() {
     lastResult?.correct.indexOf(false) ??
     -1;
   const undoable = canEnter(quiz) && entered.length > Number(!!given);
-  const refocusAfterUndo = useRef(false);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const refocusFromUndo = useRef(false);
   useLayoutEffect(() => {
-    if (!refocusAfterUndo.current) return;
-    refocusAfterUndo.current = false;
-    if (!undoable)
+    if (!refocusFromUndo.current) return;
+    refocusFromUndo.current = false;
+    if (lastResult) mainButton.current?.focus();
+    else if (!undoable)
       entry.current
         ?.querySelector<SVGGElement>('.keyboard [data-degree="1"]')
         ?.focus();
-  }, [entered, undoable]);
+  }, [entered, lastResult, undoable]);
   function undo() {
     if (!undoable) return;
-    refocusAfterUndo.current = !!document.activeElement?.matches(
-      '[aria-keyshortcuts="Backspace"]:focus-visible',
-    );
+    refocusFromUndo.current = !!undoButton.current?.matches(":focus-visible");
     setQuiz(takeBack);
   }
   function step(by: 1 | -1) {
@@ -138,7 +139,9 @@ export function MelodyQuiz() {
   function pick(degree: MelodyDegree) {
     if (lastResult) {
       void play(quiz, notePlayback(question, degree, degree), "piano");
-    } else if (degrees.includes(degree)) {
+    } else if (canEnter(quiz) && degrees.includes(degree)) {
+      // A number shortcut can finish the answer while Undo still has focus.
+      refocusFromUndo.current = document.activeElement === undoButton.current;
       setQuiz((current) => enterNote(current, degree));
     }
   }
@@ -172,8 +175,7 @@ export function MelodyQuiz() {
     if (
       shortcut.kind === "next" &&
       target?.closest("button, a, summary, [role=button]") &&
-      (tabbed.current ||
-        target.closest(".practice-gear, .tune-top, .tune-under"))
+      (tabbed.current || target.closest(".practice-gear, .tune-top"))
     )
       return;
     switch (shortcut.kind) {
@@ -399,6 +401,7 @@ export function MelodyQuiz() {
                 {!lastResult && (
                   <button
                     type="button"
+                    ref={undoButton}
                     aria-keyshortcuts="Backspace"
                     aria-disabled={!undoable}
                     onClick={undo}
@@ -452,6 +455,7 @@ export function MelodyQuiz() {
         </div>
         <div className="tune-actions">
           <button
+            ref={mainButton}
             className="filled"
             type="button"
             aria-disabled={disabled}
