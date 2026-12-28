@@ -18,20 +18,37 @@ import {
   saveMemory,
   stepMemory,
   type MemoryProgress,
-  type MemoryQuestion,
 } from "../core/memoryQuiz";
-import type { MemoryRow } from "../core/memorySchedule";
-import { melodyLabel } from "../core/melodies";
+
 import { RIGHT_POINTS, WRONG_POINTS } from "../core/progress";
 import { accuracy } from "../core/stats";
-import { Course, CourseBar, ResultSlot } from "./course";
-import { ActionBar, ExerciseHeading, QuestionActions } from "./Exercise";
+import { Course, CourseBar } from "./course";
+import { PracticeTools } from "./IntervalGuide";
+import { IntervalDialog, type Panel } from "./IntervalDialog";
+import { NoteLabelOptions } from "./IntervalSettings";
+import { readLabelMode } from "./intervalLabels";
+import { MemoryDial } from "./MemoryDial";
+import { MemoryStaff } from "./MemoryStaff";
+import { PlayIcon } from "./PlayIcon";
+import "./Memory.css";
 import { progressionShortcutFor } from "./shortcuts";
-import { loadSaved, MEMORY_KEY, save } from "./storage";
+import {
+  loadPreference,
+  savePreference,
+  loadSaved,
+  MEMORY_KEY,
+  save,
+} from "./storage";
 import { useMemoryPlayback } from "./useMemoryPlayback";
 
 function mode(drill: number) {
   return oneListen(drill) ? "One listen" : "Practice";
+}
+
+function stepText({ drill, points, example }: MemoryProgress) {
+  if (example) return "Example · Unscored";
+  if (drill === COMPLETE) return "Major complete";
+  return `Step ${Math.floor(drill / 2) + 1} of ${LENGTHS.length} · ${mode(drill)} · ${points}/${MEMORY_POINTS} points`;
 }
 
 function MemoryCourse({
@@ -57,7 +74,8 @@ function MemoryCourse({
         <p>
           Replay as often as you like in Practice. In One listen, hear the pair
           once before answering. Afterwards, Compare plays the change with the
-          notes next to it. Higher dots mean higher notes.
+          notes next to it. Tap a note on the dial to hear it. The two colours
+          show the first and second pitches at the same position on the staff.
         </p>
         <p>
           Press A to play, a number to answer, C to compare and Space for the
@@ -81,13 +99,7 @@ function MemoryCourse({
           >
             ‹
           </button>
-          <p role="status">
-            {complete
-              ? "Major complete"
-              : example
-                ? "Example · Unscored"
-                : `Step ${step} of ${LENGTHS.length} · ${mode(drill)} · ${points}/${MEMORY_POINTS} points`}
-          </p>
+          <p role="status">{stepText(progress)}</p>
           <button
             type="button"
             className="step-button"
@@ -111,57 +123,6 @@ function MemoryCourse({
   );
 }
 
-const labels = { first: "First tune", second: "Second tune" };
-
-/** Both plots use the same vertical scale and column centres as the slots.
- * No pitch data is rendered until the answer is in. */
-function TunePlot({
-  question,
-  row,
-  slot,
-}: {
-  question: MemoryQuestion;
-  row: MemoryRow;
-  slot: number | null;
-}) {
-  const notes = question[row];
-  const points = notes.map((d, i) => `${i + 0.5},${9 - d}`).join(" ");
-  return (
-    <div
-      role="img"
-      aria-label={`${labels[row]}, ${notes.map(melodyLabel).join(", ")}. Note ${question.changed + 1} changed.`}
-    >
-      <p className="slots-label">{labels[row]}</p>
-      <div className="memory-plot">
-        <svg
-          viewBox={`0 0 ${notes.length} 9`}
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          <polyline
-            points={points}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        {notes.map((degree, i) => (
-          <span
-            key={i}
-            className={i === question.changed ? "changed" : undefined}
-          >
-            <span
-              className={i === slot ? "dot sounding" : "dot"}
-              style={{ top: `${((9 - degree) * 100) / 9}%` }}
-            />
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function MemoryQuiz() {
   const [quiz, setQuiz] = useState(() =>
     askMemory(readMemory(loadSaved(MEMORY_KEY))),
@@ -169,6 +130,15 @@ export function MemoryQuiz() {
   const { question, progress, chosen, busy, heard } = quiz;
   const { play, clear, cue, error } = useMemoryPlayback(setQuiz);
   const [confirming, setConfirming] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [label, setLabel] = useState(() =>
+    readLabelMode(loadPreference("note-labels")),
+  );
+  const [draft, setDraft] = useState(label);
+  function closePanel() {
+    setPanel(null);
+    setConfirming(false);
+  }
   const entry = useRef<HTMLDivElement>(null);
   const focusNext = useRef(false);
   const pointerAction = useRef<Element | null>(null);
@@ -182,7 +152,8 @@ export function MemoryQuiz() {
 
   useEffect(() => save(saveMemory(progress), MEMORY_KEY), [progress]);
   useLayoutEffect(() => {
-    if (busy || answered) entry.current?.scrollIntoView({ block: "nearest" });
+    if ((busy || answered) && !panel)
+      entry.current?.scrollIntoView({ block: "nearest" });
     if (answered && focusNext.current) {
       focusNext.current = false;
       entry.current
@@ -190,16 +161,18 @@ export function MemoryQuiz() {
         ?.querySelector<HTMLButtonElement>(".next")
         ?.focus();
     }
-  }, [busy, answered]);
+  }, [busy, answered, panel]);
 
-  function step(by: 1 | -1) {
+  function changeStep(by: 1 | -1) {
     clear();
     setQuiz(stepMemory(quiz, by));
   }
 
   function pick(position: number) {
     // Disabling a keyboard-focused answer would drop focus onto the body.
-    focusNext.current = !!entry.current?.querySelector("button:focus-visible");
+    focusNext.current = !!entry.current?.querySelector(
+      ".memory-slot:focus-visible",
+    );
     setQuiz((state) => answerMemory(state, position));
   }
 
@@ -208,6 +181,7 @@ export function MemoryQuiz() {
   }
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (panel) return;
     if (event.key === "Tab") pointerAction.current = null;
     const shortcut = progressionShortcutFor(event);
     if (!shortcut || event.defaultPrevented || shortcut.kind === "back") return;
@@ -230,7 +204,7 @@ export function MemoryQuiz() {
         void play(quiz);
         break;
       case "compare":
-        void play(quiz, true);
+        void play(quiz, "compare");
         break;
       case "next":
         next();
@@ -243,7 +217,7 @@ export function MemoryQuiz() {
     const pointerdown = (event: PointerEvent) => {
       pointerAction.current =
         event.target instanceof Element
-          ? event.target.closest(".memory-page .action-bar button")
+          ? event.target.closest(".memory-entry button")
           : null;
     };
     document.addEventListener("keydown", keydown);
@@ -264,129 +238,255 @@ export function MemoryQuiz() {
           : oneListen(progress.drill)
             ? "Practice complete! One listen next."
             : `Step complete! ${LENGTHS[progress.drill / 2]} notes next.`;
+
+  const step = Math.min(Math.floor(progress.drill / 2) + 1, LENGTHS.length);
+  const one = oneListen(question.drill);
+  const heading = answered
+    ? (correct ? "Correct" : "Not quite") +
+      " · Note " +
+      (changed + 1) +
+      (direction === "higher" ? " went up" : " went down")
+    : "Which note changed?";
+  const detail = answered
+    ? (correct ? "" : "You chose Note " + (chosen + 1) + ". ") +
+      (question.example || !announcement
+        ? "Tap a pitch to hear it."
+        : announcement)
+    : !heard
+      ? "Listen to both tunes, then tap a number."
+      : "Tap its position in the tune.";
+  const sharedPitch = cue?.single && cue.slot !== changed;
+  const action = answered
+    ? question.example
+      ? "Start practice"
+      : "Next pair"
+    : heard
+      ? "Replay"
+      : "Play";
   return (
-    <section className="quiz-page memory-page" aria-labelledby="memory-heading">
-      <ExerciseHeading
-        exercise="memory"
-        mode={question.example ? "Example" : mode(question.drill)}
-      >
-        Musical memory
-      </ExerciseHeading>
-      <MemoryCourse progress={progress} busy={busy} onStep={step} />
-      <div className="memory-entry" ref={entry}>
-        <ResultSlot
-          correct={answered ? correct : undefined}
-          news={[announcement]}
-          instructions={
-            <>
-              <strong>Which note changed?</strong>
-              {!heard && (
+    <section className="memory-page" aria-labelledby="memory-heading">
+      <PracticeTools
+        open={(nextPanel) => {
+          setDraft(label);
+          setPanel(nextPanel);
+        }}
+      />
+      <div className="memory-stage">
+        <div className="tune-top">
+          <div className="tune-key">
+            {question.example ? "Example" : mode(question.drill)} ·{" "}
+            {question.first.length} notes
+          </div>
+          <div className="tune-title">
+            <h2 id="memory-heading">Musical memory</h2>
+            <button
+              type="button"
+              aria-label={
+                "Your course, Step " +
+                step +
+                " of " +
+                LENGTHS.length +
+                ", " +
+                (progress.example ? "Example" : mode(progress.drill))
+              }
+              aria-haspopup="dialog"
+              onClick={() => setPanel("course")}
+            >
+              Step {step} of {LENGTHS.length}
+              {!question.example && " ›"}
+            </button>
+          </div>
+          <button
+            className="tune-progress"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setPanel("course")}
+          >
+            <span aria-hidden="true">
+              <i
+                style={{
+                  width:
+                    progress.drill === COMPLETE
+                      ? "100%"
+                      : (100 * progress.points) / MEMORY_POINTS + "%",
+                }}
+              />
+            </span>
+            {question.example
+              ? "Unscored"
+              : progress.drill === COMPLETE
+                ? "Major complete"
+                : progress.points + " / " + MEMORY_POINTS + " points"}{" "}
+            {!question.example && <span aria-hidden="true">⌄</span>}
+          </button>
+          <span role="status" className="visually-hidden">
+            {stepText(progress)}
+          </span>
+        </div>
+        <div
+          className="memory-entry"
+          ref={entry}
+          data-start={!heard && !busy && !answered}
+        >
+          <div className="tune-prompt">
+            <h3 className={correct ? "perfect" : undefined}>{heading}</h3>
+            {error ? <p role="alert">{error}</p> : <p>{detail}</p>}
+            <span className="visually-hidden" role="status">
+              {answered && (
                 <>
-                  <br />
-                  {question.example
-                    ? "Listen to both tunes, then tap a number."
-                    : oneListen(question.drill)
-                      ? "Hear the pair once."
-                      : "Replay as often as you like."}
+                  {correct ? "Correct!" : "You chose " + (chosen + 1) + "."}{" "}
+                  Note {changed + 1} was {direction} the second time.{" "}
+                  {announcement}
                 </>
               )}
-            </>
-          }
-        >
-          {correct ? "Correct!" : `You chose ${chosen! + 1}.`} Note{" "}
-          {changed + 1} was {direction} the second time.
-        </ResultSlot>
-        <p className="now-playing">
-          <span role="status">{canAnswer && "Choose a position"}</span>
-          {cue ? labels[cue.row] : busy && "Loading piano…"}
-        </p>
-        <div className="memory-positions" role="group" aria-label="Answers">
-          {question.first.map((_, i) => {
-            const right = answered && changed === i;
-            const picked = chosen === i;
-            const mark = right ? "✓" : picked ? "✗" : "";
-            const label = `Note ${i + 1}${picked ? ", your choice" : ""}${right ? ", correct" : picked ? ", incorrect" : ""}`;
-            return (
-              <button
-                key={i}
-                type="button"
-                className={[
-                  "slot",
-                  right ? "right" : picked ? "picked" : "",
-                  cue?.slot === i ? "sounding" : "",
-                ].join(" ")}
-                aria-label={label}
-                aria-keyshortcuts={String(i + 1)}
-                disabled={!canAnswer}
-                onClick={() => pick(i)}
-              >
-                {i + 1}
-                {mark && (
-                  <span className="mark" aria-hidden="true">
-                    {mark}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {answered &&
-          (["first", "second"] as const).map((row) => (
-            <TunePlot
-              key={row}
-              question={question}
-              row={row}
-              slot={cue?.row === row ? cue.slot : null}
+            </span>
+          </div>
+          <div className="memory-orbit">
+            <MemoryDial
+              quiz={quiz}
+              mode={label}
+              cue={cue}
+              pick={pick}
+              hear={(slot, row) => void play(quiz, { slot, row })}
+              compare={() => void play(quiz, "compare")}
             />
-          ))}
-        {error && <p role="alert">{error}</p>}
-      </div>
-      <ActionBar>
-        <QuestionActions
-          heard={heard}
-          disabled={!canPlayMemory(quiz)}
-          onPlay={() => void play(quiz)}
-          onCompare={answered ? () => void play(quiz, true) : undefined}
-          onNext={answered ? next : undefined}
-        />
-      </ActionBar>
-      <h3>Your stats</h3>
-      <p data-testid="totals">
-        {progress.correct} of {progress.answered} right (
-        {accuracy(progress.correct, progress.answered)}%)
-      </p>
-      {progress.answered > 0 && !confirming && (
-        <button
-          type="button"
-          className="reset"
-          onClick={() => setConfirming(true)}
-        >
-          Reset stats
-        </button>
-      )}
-      {confirming && (
-        <div className="confirm" role="group" aria-label="Reset stats">
-          <p>
-            Reset your Musical memory stats on this device? This can't be
-            undone.
-          </p>
-          <button
-            type="button"
-            className="filled"
-            onClick={() => {
-              setQuiz((state) => ({
-                ...state,
-                progress: { ...state.progress, answered: 0, correct: 0 },
-              }));
-              setConfirming(false);
-            }}
+          </div>
+          <div
+            className="memory-feedback"
+            data-row={sharedPitch ? "both" : cue?.row}
           >
-            Reset
-          </button>
-          <button type="button" onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
+            {answered && <MemoryStaff question={question} cue={cue} />}
+            <p className="now-playing">
+              <span role="status" className="visually-hidden">
+                {canAnswer && "Choose a position"}
+              </span>
+              {cue
+                ? sharedPitch
+                  ? "Both tunes"
+                  : cue.row === "first"
+                    ? "First tune"
+                    : "Second tune"
+                : busy
+                  ? "Loading piano…"
+                  : null}
+            </p>
+            {!busy && !answered && (
+              <p>
+                {one
+                  ? heard
+                    ? "One listen · Choose a position"
+                    : "Hear the pair once."
+                  : "Replay as often as you like."}
+              </p>
+            )}
+          </div>
+          <div className="memory-actions">
+            {answered && (
+              <button
+                type="button"
+                className="memory-replay"
+                aria-keyshortcuts="A"
+                onClick={() => void play(quiz)}
+              >
+                <span aria-hidden="true">↻</span>Replay
+              </button>
+            )}
+            <button
+              type="button"
+              className={answered ? "filled next" : "filled"}
+              aria-keyshortcuts={answered ? "Space" : "A"}
+              aria-disabled={!answered && !canPlayMemory(quiz)}
+              onClick={answered ? next : () => void play(quiz)}
+            >
+              {answered ? <span aria-hidden="true">→</span> : <PlayIcon />}
+              {action}
+            </button>
+          </div>
         </div>
+      </div>
+      {panel && (
+        <IntervalDialog
+          exercise="Musical memory"
+          panel={panel}
+          onClose={closePanel}
+        >
+          <div className="scroll">
+            {panel === "settings" && (
+              <NoteLabelOptions mode={draft} onChange={setDraft} />
+            )}
+            {panel === "course" && (
+              <MemoryCourse
+                progress={progress}
+                busy={busy}
+                onStep={changeStep}
+              />
+            )}
+            {panel === "stats" && (
+              <>
+                <p data-testid="totals">
+                  {progress.correct} of {progress.answered} right (
+                  {accuracy(progress.correct, progress.answered)}%)
+                </p>
+                {progress.answered > 0 && !confirming && (
+                  <button
+                    type="button"
+                    className="reset"
+                    onClick={() => setConfirming(true)}
+                  >
+                    Reset stats
+                  </button>
+                )}
+                {confirming && (
+                  <div
+                    className="confirm"
+                    role="group"
+                    aria-label="Reset stats"
+                  >
+                    <p>
+                      Reset your Musical memory stats on this device? This can't
+                      be undone.
+                    </p>
+                    <button
+                      type="button"
+                      className="filled"
+                      onClick={() => {
+                        setQuiz((state) => ({
+                          ...state,
+                          progress: {
+                            ...state.progress,
+                            answered: 0,
+                            correct: 0,
+                          },
+                        }));
+                        setConfirming(false);
+                      }}
+                    >
+                      Reset
+                    </button>
+                    <button type="button" onClick={() => setConfirming(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          <div className="bottom">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                if (panel === "settings") {
+                  setLabel(draft);
+                  savePreference("note-labels", draft);
+                }
+                closePanel();
+              }}
+            >
+              {panel === "settings" ? "Apply changes" : "Done"}
+            </button>
+          </div>
+        </IntervalDialog>
       )}
     </section>
   );

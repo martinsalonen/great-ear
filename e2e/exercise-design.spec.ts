@@ -98,7 +98,7 @@ for (const size of [24, 32]) {
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const setSize = await textSize(page);
-    for (const path of exercises) {
+    for (const path of [...exercises, "musical-memory"]) {
       await openExercise(page, path);
       await setSize(size);
       const overflow = () =>

@@ -158,6 +158,23 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.getByRole("link", { name: "← All exercises" }).click();
         continue;
       }
+      if (new URL(page.url()).pathname === "/musical-memory") {
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Musical memory" }),
+        ).toBeVisible();
+        const icon = page.locator(".memory-hub svg.exercise-icon");
+        await expect(icon).toBeVisible();
+        await expect(icon).toHaveAttribute("aria-hidden", "true");
+        expect(await icon.innerHTML()).toBe(drawing);
+        await expect(icon.locator("path").first()).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Play", exact: true }),
+        ).toBeVisible();
+        await openSettings(page);
+        await closePanel(page);
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
       const icon = page.getByRole("heading", { level: 2 }).locator("svg");
       await expect(icon).toBeVisible();
       await expect(icon).toHaveAttribute("aria-hidden", "true");
@@ -170,19 +187,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("button", { name: /^Play( question)?$/ }),
       ).toHaveCSS("background-color", ink);
-      if (new URL(page.url()).pathname === "/musical-memory") {
-        // The Major course has no Free practice switch.
-        await expect(
-          page.locator("details", { hasText: "How to play" }),
-        ).toHaveCSS("background-color", tint);
-      } else {
-        const panel = await openSettings(page);
-        const selected = panel.locator("label").filter({
-          has: page.getByRole("radio", { name: "Progressive", checked: true }),
-        });
-        await expect(selected).toHaveCSS("background-color", tint);
-        await closePanel(page);
-      }
+      const panel = await openSettings(page);
+      const selected = panel.locator("label").filter({
+        has: page.getByRole("radio", { name: "Progressive", checked: true }),
+      });
+      await expect(selected).toHaveCSS("background-color", tint);
+      await closePanel(page);
       await page.getByRole("link", { name: "← All exercises" }).click();
     }
     expect(colours.size).toBe(6);
@@ -232,6 +242,11 @@ for (const [width, size] of [
       expect(overflow, title).toBe(0);
       expect(lines, title).toBeLessThanOrEqual(size === 16 ? 1.01 : 2.01);
 
+      if (path === "/musical-memory") {
+        await expect(heading.locator("svg")).toHaveCount(0);
+        await expect(page.locator(".memory-hub svg")).toBeInViewport();
+        continue;
+      }
       if (path === "/melodies") {
         // The approved Melodies title is already text only.
         await expect(heading.locator("svg")).toHaveCount(0);
