@@ -412,9 +412,10 @@ main.page-melodies .tune-title h2 {
   }
   .tune-notes li > :is(span, button) {
     font-size: 13px;
+    gap: 0;
   }
   .tune-mark {
-    top: 1px;
+    top: 0;
     height: 11px;
     width: 11px;
     font-size: 10px;
