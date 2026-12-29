@@ -40,7 +40,12 @@ import { TO_MOVE_UP } from "../core/progress";
 import { Keyboard } from "./Keyboard";
 import { DegreeTiles } from "./DegreeTiles";
 import { degreeText, describeDegree } from "./degreeText";
-import { askedDegree, degreeShortcutFor } from "./shortcuts";
+import {
+  askedDegree,
+  degreeShortcutFor,
+  preventRepeatedActivation,
+  keepButtonActivation,
+} from "./shortcuts";
 import {
   DEGREES_KEY,
   loadPreference,
@@ -186,18 +191,12 @@ export function DegreeQuiz() {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "Tab") tabbed.current = true;
     if (panel || event.defaultPrevented) return;
-    if (event.repeat && (event.key === "Enter" || event.code === "Space")) {
-      event.preventDefault();
-      return;
-    }
+    if (preventRepeatedActivation(event)) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest("input,textarea,select")) return;
     const key = degreeShortcutFor(event);
     if (!key) return;
-    if (
-      key.kind === "next" &&
-      ((tabbed.current && target?.closest("button,a")) || target?.closest("a"))
-    )
+    if (key.kind === "next" && keepButtonActivation(target, tabbed.current))
       return;
     event.preventDefault();
     if (

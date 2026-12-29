@@ -110,6 +110,47 @@ function nextUp(level: ChordLevel, progress: ChordStepProgress) {
   };
 }
 
+// Trying a group in the draft throws away feedback. Apply only the final
+// choices to the original question unless the group really did change.
+function applyDraft(current: ChordQuizState, draft: ChordQuizState) {
+  const {
+    group,
+    chosen,
+    sound,
+    inversions,
+    octave,
+    octaveRotation,
+    rootRotation,
+  } = draft.settings;
+  if (group !== current.settings.group) return draft;
+  let state = setChordProgressive(current, draft.progressive);
+  if (draft.progressive) return state;
+
+  // Add before removing so a two-chord selection can be replaced.
+  for (const q of chosen) {
+    if (!state.settings.chosen.includes(q)) state = toggleChord(state, q);
+  }
+  for (const q of state.settings.chosen) {
+    if (!chosen.includes(q)) state = toggleChord(state, q);
+  }
+  const old = state.settings;
+  if (
+    sound === old.sound &&
+    inversions.join() === old.inversions.join() &&
+    octave === old.octave &&
+    octaveRotation === old.octaveRotation &&
+    rootRotation === old.rootRotation
+  )
+    return state;
+  return changeChordSettings(state, {
+    sound,
+    inversions,
+    octaveRotation,
+    rootRotation,
+    ...(octave !== old.octave && { octave }),
+  });
+}
+
 export function ChordPanel({
   panel,
   current,
@@ -508,7 +549,8 @@ export function ChordPanel({
                 savePreference("note-labels", mode);
                 setLabels(mode);
               }
-              if (draft !== current) apply(draft);
+              const next = applyDraft(current, draft);
+              if (next !== current) apply(next);
             }
             onClose();
           }}

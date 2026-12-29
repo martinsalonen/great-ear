@@ -55,6 +55,28 @@ export interface KeyPress {
   repeat: boolean;
 }
 
+/**
+ * Ignoring a repeated shortcut still lets the browser click a focused
+ * button, which may have changed from an answer to Next on the first press.
+ */
+export function preventRepeatedActivation(event: KeyboardEvent): boolean {
+  if (!event.repeat || (event.key !== "Enter" && event.code !== "Space"))
+    return false;
+  event.preventDefault();
+  return true;
+}
+
+/** Escape restores focus to a dialog launcher even when it was clicked. */
+export function keepButtonActivation(
+  target: Element | null,
+  tabbed: boolean,
+): boolean {
+  return (
+    !!target?.closest('a,[aria-haspopup="dialog"]') ||
+    (tabbed && !!target?.closest("button"))
+  );
+}
+
 const OTHER_KEYS: Record<string, Shortcut> = {
   KeyA: { kind: "play" },
   KeyS: { kind: "split" },
