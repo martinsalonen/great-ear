@@ -1,4 +1,5 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect } from "./clock";
 
 export const settingsPanel = (page: Page) =>
   page.getByRole("dialog", { name: "Practice settings", exact: true });
@@ -12,6 +13,11 @@ export const coursePanel = (page: Page) =>
 async function open(page: Page, name: string | RegExp, panel: Locator) {
   await page.getByRole("button", { name, exact: true }).click();
   await expect(panel).toBeVisible();
+  // Playwright waits for a moving button to stop before it clicks. Skip to
+  // the end of the panel's slide instead.
+  await panel.evaluate((element) => {
+    for (const animation of element.getAnimations()) animation.finish();
+  });
   return panel;
 }
 

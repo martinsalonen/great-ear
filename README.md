@@ -72,7 +72,7 @@ Run just the offline browser tests with `npm run e2e -- --project=offline`. The 
 
 To check the transition from hash links against the original app, set `HASH_BUILD_DIR` to an absolute path to the old build's `dist/` (including the hosting files and `sw.js`). Run `npm run e2e -- --project=offline -g "upgrade from an old bookmark"`. Without this setting the tests use the usual two local builds.
 
-The browser tests run Chromium with audio output disabled, to save CPU. The audio clock still runs, so playback timing can still be tested.
+The browser tests run Chromium with audio output disabled, to save CPU. The audio clock still runs, so playback timing can still be tested. The `chromium` tests take `test` and `expect` from [`e2e/clock.ts`](e2e/clock.ts) instead of from Playwright: while an assertion waits, they wind the page’s clock and the audio clock on together, so no test sits through the piano.
 
 On Linux, including CI, the browser tests use [DejaVu Sans](e2e/fonts/README.md) to catch layout shifts when wide text wraps on a narrow phone. The app uses the device’s own fonts.
 

@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, playFor, test } from "./clock";
 import { Note } from "tonal";
 import * as find from "./find";
 import { watchSamples, expectSilence } from "./watchSamples";
@@ -860,7 +861,7 @@ test("Next cancels Compare immediately and no old cue reaches the new answer", a
 
   // A full broken comparison lasts 5.4s. Watch beyond its original end,
   // including the period after the new answer's brief reply has finished.
-  await page.waitForTimeout(6000);
+  await playFor(6000);
   const log = await frames(page);
   const hidden = log.findIndex((f) => f.top === null);
   expect(hidden).toBeGreaterThanOrEqual(0);

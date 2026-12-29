@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./clock";
 
 // The built app carries its licence notices, word for word. The server
 // answers unknown paths with the app itself, so the text is compared, not

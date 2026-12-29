@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./clock";
 
 /** Pretends the page runs on `environment`, as /release.json says there. */
 async function runOn(page: Page, environment: string) {

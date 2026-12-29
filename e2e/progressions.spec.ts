@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, playFor, test } from "./clock";
 import * as find from "./find";
 import {
   applySettings,
@@ -752,10 +753,25 @@ test("a fast answer leaves Play, Next and Replay following the original row", as
   await expect(find.nowPlaying(page)).toHaveText("");
   await expect(page.locator(".pg-card.sounding")).toHaveCount(0);
   // Even the second phrase, scheduled about five seconds later, stays silent.
-  const resumed = page.locator(".pg-card.sounding, .now-playing:not(:empty)");
-  await expect(
-    resumed.first().waitFor({ state: "attached", timeout: 6000 }),
-  ).rejects.toThrow(/Timeout/);
+  const resumed = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    function look() {
+      for (const el of document.querySelectorAll(
+        ".pg-card.sounding, .now-playing:not(:empty)",
+      ))
+        seen.push(el.textContent ?? "");
+    }
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
+    look();
+    return seen;
+  });
+  await playFor(6000);
+  expect(await resumed.jsonValue()).toEqual([]);
 });
 
 test("keyboard focus returns to the hand on removal and to Original on grading", async ({

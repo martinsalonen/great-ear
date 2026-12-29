@@ -36,6 +36,23 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    // Playwright's own test and expect would sit through the piano. The
+    // offline tests need the real clock, for the service worker.
+    files: ["e2e/**/*.ts"],
+    ignores: ["e2e/clock.ts", "e2e/offline/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          name: "@playwright/test",
+          importNames: ["test", "expect"],
+          message:
+            "Import these from e2e/clock.ts, which winds the clock on instead of waiting.",
+        },
+      ],
+    },
+  },
+  {
     // Service workers, plain JavaScript served as /sw.js. __BUILD__ is filled
     // in by scripts/hosting-files.mjs.
     files: ["src/offline/*.js"],

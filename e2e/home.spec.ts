@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./clock";
 
 import { closePanel, openSettings } from "./interval-panels";
 

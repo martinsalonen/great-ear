@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./clock";
 
 test("app loads and shows the title", async ({ page }) => {
   await page.goto("/");
