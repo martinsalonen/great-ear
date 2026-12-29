@@ -53,21 +53,6 @@ export function wrongResult(within: Page | Locator): Locator {
 }
 
 /**
- * The settings' summary line: "Settings Major (P5 P8) · octave 3 · …".
- * Playwright gives a <summary> no role, so it's found by its HTML element
- * and its first word. HTML elements, unlike classes, don't change when a
- * page is restyled.
- */
-export function settingsSummary(page: Page): Locator {
-  return page.locator("summary", { hasText: /^Settings\b/ });
-}
-
-/** The settings panel: the <details> that summary opens and closes. */
-export function settingsPanel(page: Page): Locator {
-  return page.locator("details", { has: settingsSummary(page) });
-}
-
-/**
  * The announcements: status lines saying what just changed, such as "New
  * root." or "New: Major 3rd". A test that checks nothing is announced must
  * catch any wording, so they're found by their class.
@@ -101,7 +86,9 @@ export function nowPlaying(page: Page): Locator {
  * class (decided on #194).
  */
 export function actionBar(page: Page): Locator {
-  return page.locator(".action-bar, .degree-actions, .ch-controls");
+  return page.locator(
+    ".action-bar, .degree-actions, .ch-controls, .tune-actions",
+  );
 }
 
 /**
@@ -110,7 +97,9 @@ export function actionBar(page: Page): Locator {
  * itself; it has no name a person sees, so it's found by its class.
  */
 export function resultSlot(page: Page): Locator {
-  return page.locator(".result-slot, .degree-message, .ch-feedback");
+  return page.locator(
+    ".result-slot, .degree-message, .ch-feedback, .pg-result, .tune-prompt",
+  );
 }
 
 /**

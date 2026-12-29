@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import * as find from "./find";
-import { chooseFree } from "./interval-panels";
+import { chooseFree, openSettings, applySettings } from "./interval-panels";
 
 /**
  * After an answer, the page is no wider than a narrow phone with text at
@@ -19,17 +19,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       });
     });
     await page.goto(`/#/${exercise}`);
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    ) {
-      await chooseFree(page);
-    } else {
-      await find.settingsSummary(page).click();
-      await page.getByText("Free", { exact: true }).click();
-      await find.settingsSummary(page).click();
-    }
+    await chooseFree(page);
     const answer = (
       exercise === "degrees"
         ? find.degreeKeys(page)
@@ -142,12 +132,14 @@ for (const length of [3, 4, 5, 6]) {
     await page.evaluate(
       () => (document.documentElement.style.fontSize = "20px"),
     );
-    await find.settingsSummary(page).click();
+    await openSettings(page);
     await page.getByText("Free", { exact: true }).click();
     await page.getByRole("radio", { name: "Minor" }).check();
     await page.getByRole("radio", { name: length + " chords" }).check();
-    await find.settingsSummary(page).click();
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await applySettings(page);
+    await page
+      .getByRole("button", { name: "Play progression", exact: true })
+      .click();
     await expect(page.getByRole("button", { name: "Replay" })).toBeVisible();
     const answers = page.getByRole("group", { name: "Answers" });
     const top = () =>
@@ -158,10 +150,35 @@ for (const length of [3, 4, 5, 6]) {
     await expect(
       page.getByRole("list", { name: "The progression" }),
     ).toBeVisible();
-    expect(await top()).toBeCloseTo(before, 0);
+    const picks = page.getByRole("list", { name: "Your answer" });
+    const picksTop = () =>
+      picks.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const graded = await picksTop();
+    await page
+      .getByRole("button", { name: "Your answer", exact: true })
+      .click();
+    expect(await picksTop()).toBeCloseTo(graded, 0);
+    await page.getByRole("button", { name: "Original" }).click();
+    expect(await picksTop()).toBeCloseTo(graded, 0);
+    // A transient two-line prompt can move the hand before Playwright
+    // measures it. Capture the first layout as well as the settled one.
+    const firstLayout = await page.evaluateHandle(() => {
+      const first: { top?: number } = {};
+      new MutationObserver((_, observer) => {
+        const hand = document.querySelector(".pg-hand");
+        if (!hand) return;
+        first.top = hand.getBoundingClientRect().top + scrollY;
+        observer.disconnect();
+      }).observe(document.body, { childList: true, subtree: true });
+      return first;
+    });
     await page.keyboard.press("Space");
     await expect(find.result(page)).toBeHidden();
     expect(await top()).toBeCloseTo(before, 0);
+    expect(await firstLayout.evaluate((first) => first.top)).toBeCloseTo(
+      before,
+      0,
+    );
   });
 }
 
@@ -171,22 +188,46 @@ for (const width of [320, 360]) {
   }) => {
     await page.setViewportSize({ width, height: 760 });
     await page.goto("/progressions");
-    const settings = find.settingsSummary(page);
-    await settings.click();
+    await openSettings(page);
     await page.getByText("Free", { exact: true }).click();
     await page.getByRole("radio", { name: "Minor" }).check();
-    await settings.click();
+    await applySettings(page);
 
     const height = () =>
-      find
-        .resultSlot(page)
+      page
+        .locator(".pg-prompt")
         .evaluate((slot) => slot.getBoundingClientRect().height);
     const threeChords = await height();
     for (const length of [5, 6]) {
-      await settings.click();
+      await openSettings(page);
       await page.getByRole("radio", { name: length + " chords" }).check();
-      await settings.click();
+      await applySettings(page);
       expect(await height()).toBe(threeChords);
     }
   });
 }
+
+test("progressions keeps length and practice labels inside the settings panel at double text size", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  await page.goto("/progressions");
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Free" }).check();
+  await expect(panel.getByRole("radio", { name: /chords$/ })).toHaveCount(4);
+  const clipped = await panel
+    .locator("label")
+    .evaluateAll((labels) =>
+      labels
+        .filter((l) => l.scrollWidth > l.clientWidth + 1)
+        .map((l) => l.textContent),
+    );
+  expect(clipped).toEqual([]);
+  await panel.getByRole("radio", { name: "4 chords" }).check();
+  await applySettings(page);
+  await expect(
+    page.getByRole("list", { name: "Your answer" }).getByRole("listitem"),
+  ).toHaveCount(4);
+});

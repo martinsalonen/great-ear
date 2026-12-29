@@ -1,4 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import {
+  openCourse,
+  openStats,
+  closePanel,
+  openSettings,
+  applySettings,
+} from "./interval-panels";
 import { nowPlaying, stepLine } from "./find";
 
 const path = "/musical-memory";
@@ -7,7 +14,17 @@ const answers = (page: Page) =>
   page.getByRole("group", { name: "Answers" }).getByRole("button");
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const totals = (page: Page) => page.getByTestId("totals");
+const pitches = (page: Page) =>
+  page.getByRole("group", { name: "Play notes" }).getByRole("button");
+const next = (page: Page) =>
+  page.getByRole("button", { name: /^(Next pair|Start practice)$/ });
+const staff = (page: Page) =>
+  page.getByRole("img", { name: /First tune,.*Second tune,/ });
+async function checkTotals(page: Page, expected: string) {
+  const panel = await openStats(page);
+  await expect(panel.getByTestId("totals")).toContainText(expected);
+  await closePanel(page);
+}
 const ready = (page: Page) =>
   expect(answers(page).first()).toBeEnabled({ timeout: 12000 });
 const saved = (page: Page) =>
@@ -87,30 +104,45 @@ test("unscored example hides pitches, lights the same positions and compares the
       .getByRole("status")
       .filter({ hasText: "You chose 2. Note 3 was higher the second time." }),
   ).toBeVisible();
-  await expect(answers(page).nth(1)).toHaveAccessibleName(
-    "Note 2, your choice, incorrect",
+  await expect(pitches(page).nth(1)).toHaveAccessibleName(
+    /^Note 2, your choice, incorrect/,
   );
-  await expect(answers(page).nth(2)).toHaveAccessibleName("Note 3, correct");
-  await expect(
-    page.getByRole("img", { name: /^First tune, 1 do, 2 re, 3 mi/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("img", { name: /^Second tune, 1 do, 2 re, 5 so/ }),
-  ).toBeVisible();
-  await expect(totals(page)).toContainText("0 of 0");
+  await expect(pitches(page).nth(2)).toHaveAccessibleName(
+    "Note 3, correct. Play 3 mi, first tune",
+  );
+  await expect(pitches(page).nth(3)).toHaveAccessibleName(
+    "Note 3, correct. Play 5 so, second tune",
+  );
+  await expect(page.locator(".memory-slot b")).toHaveText(["×"]);
+  await expect(staff(page)).toHaveAccessibleName(
+    /First tune, 1 do, 2 re, 3 mi, 2 re. Second tune, 1 do, 2 re, 5 so, 2 re/,
+  );
+  await expect(staff(page).locator("[data-slot]")).toHaveCount(4);
+  await checkTotals(page, "0 of 0");
   await page.keyboard.press("c");
   await expect(nowPlaying(page)).toHaveText("First tune");
   expect(await starts()).toBe("14");
-  await expect(answers(page).nth(1)).toHaveClass(/sounding/);
+  await expect(pitches(page).nth(1)).toHaveClass(/sounding/);
   await button(page, "Replay").click();
-  await expect(answers(page).first()).toHaveClass(/sounding/);
+  await expect(pitches(page).first()).toHaveClass(/sounding/);
   expect(await starts()).toBe("22");
-  await button(page, "Next").click();
+  for (const [i, count] of [
+    [2, "23"],
+    [3, "24"],
+  ] as const) {
+    await pitches(page).nth(i).click();
+    await expect(pitches(page).nth(i)).toHaveClass(/sounding/);
+    expect(await starts()).toBe(count);
+  }
+  await checkTotals(page, "0 of 0");
+  await pitches(page).first().click();
+  await expect(nowPlaying(page)).toHaveText("Both tunes");
+  await next(page).click();
   await expect(stepLine(page)).toContainText("Practice · 0/8 points");
-  await expect(page.locator(".memory-plot")).toHaveCount(0);
+  await expect(staff(page)).toHaveCount(0);
   await ready(page);
   await page.keyboard.press("Numpad1");
-  await expect(totals(page)).toContainText("1 of 1");
+  await checkTotals(page, "1 of 1");
   await page.reload();
   await expect(stepLine(page)).toContainText("Practice · 1/8 points");
   await expect(answers(page).first()).toBeDisabled();
@@ -126,27 +158,29 @@ test("Practice allows replays, scores once and restores the independent result",
   await expect(answers(page).first()).toBeDisabled();
   await ready(page);
   await expect(button(page, "Replay")).toBeEnabled();
-  await button(page, "Step up").focus();
+  await page.locator(".tune-progress").focus();
   await page.keyboard.press("Tab");
   await expect(answers(page).first()).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(stepLine(page)).toContainText("2/8 points");
-  await expect(button(page, "Next")).toBeFocused();
+  await expect(next(page)).toBeFocused();
   await page.keyboard.press("1");
-  await expect(totals(page)).toContainText("7 of 8");
-  await button(page, "Replay").focus();
+  await checkTotals(page, "7 of 8");
+  await pitches(page).last().focus();
   await page.keyboard.press("Tab");
   await expect(button(page, "Compare")).toBeFocused();
   await page.keyboard.press("Space");
   await expect(nowPlaying(page)).toHaveText("First tune");
-  await expect(page.locator(".memory-plot")).toHaveCount(2);
+  await expect(staff(page)).toHaveCount(1);
   await page.reload();
   await expect(stepLine(page)).toContainText("Practice · 2/8 points");
-  await expect(totals(page)).toContainText("7 of 8");
+  await checkTotals(page, "7 of 8");
+  await openStats(page);
   await button(page, "Reset stats").click();
   await button(page, "Reset").click();
-  await expect(totals(page)).toContainText("0 of 0");
+  await expect(page.getByTestId("totals")).toContainText("0 of 0");
+  await closePanel(page);
   await expect(stepLine(page)).toContainText("2/8 points");
   expect(
     await page.evaluate(() => localStorage.getItem("great-ear:melodies")),
@@ -207,7 +241,7 @@ for (const action of ["Compare", "Replay"]) {
     expect(await ramps()).toBe(reviewRamps);
     await expect(button(page, action)).toBeFocused();
     await page.keyboard.press("Space");
-    await expect(page.locator(".memory-plot")).toHaveCount(0);
+    await expect(staff(page)).toHaveCount(0);
     await expect(nowPlaying(page)).toHaveText("First tune");
   });
 }
@@ -286,15 +320,16 @@ test("One listen retries after a failed load and an interrupted second tune, the
   await expect(stepLine(page)).toHaveText(
     "Step 2 of 3 · Practice · 0/8 points",
   );
-  await expect(answers(page)).toHaveCount(4);
-  await expect(answers(page).first()).toHaveAccessibleName(
-    "Note 1, your choice, correct",
+  await expect(page.locator(".memory-slot")).toHaveCount(4);
+  await expect(pitches(page).first()).toHaveAccessibleName(
+    /^Note 1, your choice, correct/,
   );
+  await expect(page.locator(".memory-slot b")).toHaveText(["✓"]);
   await expect(button(page, "Replay")).toBeEnabled();
   await button(page, "Compare").click();
   await expect(nowPlaying(page)).toHaveText("First tune");
-  await expect(totals(page)).toContainText("8 of 8");
-  await button(page, "Next").click();
+  await checkTotals(page, "8 of 8");
+  await next(page).click();
   await expect(answers(page)).toHaveCount(5);
   await expect(nowPlaying(page)).toHaveText("First tune");
   await page.reload();
@@ -324,7 +359,7 @@ test("suspending the audio clock lets One listen start over without a penalty", 
   await button(page, "Play").click();
   await ready(page);
   await expect(button(page, "Replay")).toBeDisabled();
-  await expect(totals(page)).toContainText("7 of 7");
+  await checkTotals(page, "7 of 7");
 });
 
 test("leaving during a pending load discards the old question and never overwrites newer data", async ({
@@ -353,7 +388,9 @@ test("leaving during a pending load discards the old question and never overwrit
   await button(page, "Play").click();
   await ready(page);
   await page.keyboard.press("3");
+  await openCourse(page);
   await button(page, "Step up").click();
+  await closePanel(page);
   await expect(stepLine(page)).toContainText("One listen");
   expect(await saved(page)).toBe('{"version":99}');
 });
@@ -361,43 +398,47 @@ test("leaving during a pending load discards the old question and never overwrit
 test.describe("six positions on a short phone", () => {
   test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
 
-  test("a miss at 200% text shows both plots before scrolling to the controls", async ({
+  test("a miss at 200% text keeps both tunes and all pitch controls reachable", async ({
     page,
   }) => {
     await openAt(page, 5, 6);
+    await expect(button(page, "Play")).toBeInViewport({ ratio: 1 });
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "32px";
     });
+    await expect(button(page, "Play")).toBeInViewport({ ratio: 1 });
     await button(page, "Play").tap();
     await ready(page);
     await answers(page).last().tap();
     await expect(stepLine(page)).toContainText("One listen · 3/8 points");
-    await expect(totals(page)).toContainText("7 of 8");
+    await checkTotals(page, "7 of 8");
     const result = page.getByRole("status").filter({
       hasText: "You chose 6. Note 1 was higher the second time.",
     });
-    await expect(result).toBeInViewport({ ratio: 1 });
+    await expect(result).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", { name: "Not quite · Note 1 went up" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/^You chose Note 6/)).toBeInViewport({
+      ratio: 1,
+    });
     await test.info().attach("Six notes at 200% text", {
       body: await page.screenshot(),
       contentType: "image/png",
     });
-    const plots = page.locator(".memory-plot");
-    await expect(plots).toHaveCount(2);
-    for (const plot of await plots.all()) {
-      await expect(plot).toBeInViewport({ ratio: 1 });
-      const box = (await plot.boundingBox())!;
-      expect(box.y + box.height).toBeLessThan(
-        (await page.locator(".action-bar").boundingBox())!.y,
-      );
-    }
-    for (const slot of await answers(page).all()) {
-      expect((await slot.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    await expect(staff(page)).toBeInViewport({ ratio: 1 });
+    await expect(pitches(page)).toHaveCount(7);
+    for (const slot of await pitches(page).all()) {
+      const box = (await slot.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await expect(slot).toBeInViewport({ ratio: 1 });
     }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(320);
     for (const name of ["Replay", "Compare", "Next"]) {
-      const action = button(page, name);
+      const action = name === "Next" ? next(page) : button(page, name);
       await action.scrollIntoViewIfNeeded();
       await expect(action).toBeInViewport({ ratio: 1 });
       expect(
@@ -406,55 +447,109 @@ test.describe("six positions on a short phone", () => {
     }
     await button(page, "Compare").tap();
     await expect(nowPlaying(page)).toHaveText("First tune");
-    await expect(plots.last()).toBeInViewport({ ratio: 1 });
+    await expect(staff(page)).toBeInViewport({ ratio: 1 });
     await expect(stepLine(page)).toContainText("3/8 points");
-    await button(page, "Next").tap();
-    await expect(plots).toHaveCount(0);
+    await next(page).tap();
+    await expect(staff(page)).toHaveCount(0);
     await expect(stepLine(page)).toContainText("3/8 points");
   });
 
-  test("keeps numbers, both plots and controls aligned and reachable with large text", async ({
+  test("keeps six positions fixed through grading with the staff and controls visible", async ({
     page,
   }) => {
     await openAt(page, 5, 7);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "24px";
     });
+    await expect(button(page, "Play")).toBeInViewport({ ratio: 1 });
     await button(page, "Play").tap();
     await ready(page);
     await expect(answers(page)).toHaveCount(6);
+    const centres = () =>
+      page.locator(".memory-slot").evaluateAll((items) =>
+        items.map((item) => {
+          const b = item.getBoundingClientRect();
+          return [b.x + b.width / 2, b.y + b.height / 2];
+        }),
+      );
+    const before = await centres();
     await answers(page).first().tap();
     await expect(stepLine(page)).toHaveText("Major complete");
-    await expect(page.locator(".memory-plot .changed")).toHaveCount(2);
-    const layout = await page.evaluate(() => {
-      const boxes = (s: string) =>
-        Array.from(document.querySelectorAll(s), (el) =>
-          el.getBoundingClientRect().toJSON(),
-        );
-      return {
-        overflow: document.documentElement.scrollWidth - innerWidth,
-        buttons: boxes(".memory-positions button"),
-        dots: boxes(".memory-plot .dot"),
-        bar: boxes(".action-bar")[0],
-        actions: boxes(".action-bar button"),
-      };
-    });
-    expect(layout.overflow).toBe(0);
-    expect(layout.buttons).toHaveLength(6);
-    expect(layout.dots).toHaveLength(12);
-    for (const [i, b] of layout.buttons.entries()) {
-      expect(b.top).toBeGreaterThanOrEqual(0);
-      expect(b.top).toBe(layout.buttons[0].top);
-      expect(b.bottom).toBeLessThan(layout.bar.top);
-      for (const dot of [layout.dots[i], layout.dots[i + 6]]) {
-        expect(dot.x + dot.width / 2).toBeCloseTo(b.x + b.width / 2, 0);
-        expect(dot.bottom).toBeLessThan(layout.bar.top);
-      }
+    expect(await centres()).toEqual(before);
+    await expect(staff(page)).toBeInViewport({ ratio: 1 });
+    const beats = staff(page).locator("[data-slot]");
+    await expect(beats).toHaveCount(6);
+    await expect(beats.first().locator("ellipse")).toHaveCount(2);
+    await expect(beats.locator("ellipse")).toHaveCount(7);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+    for (const control of await page.locator(".memory-entry button").all()) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect(
+        await control.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2),
+          );
+        }),
+      ).toBe(true);
     }
-    for (const action of layout.actions)
-      expect(action.bottom).toBeLessThanOrEqual(568);
-    await button(page, "Next").tap();
+    await next(page).tap();
     await expect(nowPlaying(page)).toHaveText("First tune");
     await expect(answers(page).first()).toBeDisabled();
   });
+});
+
+test("labels and course panels preserve the single hearing and separate position from degree", async ({
+  page,
+}) => {
+  await openAt(page, 1);
+  await button(page, "Play").click();
+  await ready(page);
+  const settings = await openSettings(page);
+  await settings.getByRole("radio", { name: /^Numbers/ }).check();
+  await page.keyboard.press("2");
+  await applySettings(page);
+  await expect(button(page, "Replay")).toBeDisabled();
+  await expect(staff(page)).toHaveCount(0);
+  await expect(answers(page)).toHaveText(["1", "2", "3", "4"]);
+  await answers(page).first().click();
+  await expect(pitches(page).first()).toHaveText("1");
+  await expect(pitches(page).nth(1)).toHaveText("2");
+  await expect(page.locator(".memory-number").first()).toHaveText("Note 1");
+  await expect(page.locator(".memory-slot b")).toHaveText(["✓"]);
+  await page.reload();
+  await expect(
+    (await openSettings(page)).getByRole("radio", { name: /^Numbers/ }),
+  ).toBeChecked();
+});
+
+test("Play is fully visible on first load without scrolling", async ({
+  page,
+}) => {
+  await page.goto(path);
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [360, 740],
+    [360, 760],
+    [390, 844],
+    [568, 320],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(button(page, "Play")).toBeInViewport({ ratio: 1 });
+    for (const item of await answers(page).all()) {
+      await expect(item).toBeInViewport({ ratio: 1 });
+      expect(
+        await item.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2),
+          );
+        }),
+      ).toBe(true);
+    }
+  }
 });

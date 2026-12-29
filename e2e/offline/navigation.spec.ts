@@ -24,9 +24,11 @@ test("Melodies plays a round from the saved copy", async ({
   const answer = exercise.getByRole("button", { name: "2 re", exact: true });
   await expect(answer).toBeEnabled({ timeout: 18000 });
   for (let n = 0; n < 3; n++) await answer.click();
+  await exercise.getByRole("button", { name: "Your stats" }).click();
   await expect(exercise.getByTestId("totals")).toContainText(
     /Notes right · \d of 3/,
   );
+  await exercise.getByRole("button", { name: "Done" }).click();
   await expect(exercise.getByRole("button", { name: "Next" })).toBeEnabled();
 });
 

@@ -55,8 +55,7 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
     await applySettings(page);
     return;
   }
-  if (exercise === "chords") await openSettings(page);
-  else await find.settingsSummary(page).click();
+  await openSettings(page);
   await page.getByRole("radio", { name: "Free" }).check();
   if (group === "Minor" || group === "Sevenths" || group === "Triads") {
     await page.getByRole("radio", { name: group, exact: true }).check();
@@ -74,8 +73,7 @@ async function chooseGroup(page: Page, exercise: string, group: string) {
       if (!(await chip.isChecked())) await chip.check();
     }
   }
-  if (exercise === "chords") await applySettings(page);
-  else await find.settingsSummary(page).click();
+  await applySettings(page);
 }
 
 // A long word can spill out of the label even when the button and the
@@ -137,7 +135,7 @@ async function collisions(page: Page) {
     const problems: string[] = [];
     for (const button of group.querySelectorAll("button")) {
       const label = button.querySelector<HTMLElement>(
-        ".answer-label, .ch-quality",
+        ".answer-label, .ch-quality, .progression-card",
       )!;
       const box = button.getBoundingClientRect();
       const obstacles = {
@@ -244,6 +242,10 @@ for (const touch of [true, false]) {
           .getByRole("button", { name: /^(Play|Start quiz)/ })
           .click();
         if (exercise === "degrees") await find.awaitDegrees(page);
+        if (exercise === "progressions")
+          await expect(
+            page.getByRole("button", { name: "Replay", exact: true }),
+          ).toBeVisible();
         await expect(answers.first()).toBeEnabled({ timeout: 15000 });
         await page.keyboard.press(key);
         if (exercise === "progressions") await page.keyboard.press(key);
@@ -254,6 +256,8 @@ for (const touch of [true, false]) {
         }
         if (exercise === "degrees")
           await expect(page.locator(".ear-grid button")).toHaveCount(count);
+        if (exercise === "progressions")
+          await page.getByRole("button", { name: "Hear cards" }).click();
         await check("after");
 
         if (touch && exercise === "intervals") {

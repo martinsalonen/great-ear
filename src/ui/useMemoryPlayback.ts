@@ -1,6 +1,12 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { canPlayMemory, type MemoryQuiz } from "../core/memoryQuiz";
-import { memoryPlayback, type MemoryCue } from "../core/memorySchedule";
+import {
+  memoryPlayback,
+  memoryPitchPlayback,
+  type MemoryRow,
+  type MemoryCue,
+} from "../core/memorySchedule";
+
 import { usePianoSequence } from "./usePianoSequence";
 
 export function useMemoryPlayback(
@@ -15,23 +21,27 @@ export function useMemoryPlayback(
     setError("");
   }
 
-  async function play(state: MemoryQuiz, compare = false) {
-    if (!canPlayMemory(state) || (compare && state.chosen === null)) return;
+  async function play(
+    state: MemoryQuiz,
+    action: "replay" | "compare" | { slot: number; row: MemoryRow } = "replay",
+  ) {
+    if (!canPlayMemory(state) || (action !== "replay" && state.chosen === null))
+      return;
     clear();
     setQuiz({ ...state, busy: true });
-    await playSequence(
-      memoryPlayback(state.question, compare),
-      setCue,
-      (message) => {
-        setCue(null);
-        setError(message);
-        setQuiz((current) =>
-          current.question === state.question
-            ? { ...current, busy: false, heard: current.heard || !message }
-            : current,
-        );
-      },
-    );
+    const sequence =
+      typeof action === "string"
+        ? memoryPlayback(state.question, action === "compare")
+        : memoryPitchPlayback(state.question, action);
+    await playSequence<MemoryCue>(sequence, setCue, (message) => {
+      setCue(null);
+      setError(message);
+      setQuiz((current) =>
+        current.question === state.question
+          ? { ...current, busy: false, heard: current.heard || !message }
+          : current,
+      );
+    });
   }
   return { play, clear, cue, error };
 }

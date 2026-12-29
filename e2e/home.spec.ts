@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import * as find from "./find";
+
 import { closePanel, openSettings } from "./interval-panels";
 
 test("lists the exercises and opens the interval quiz", async ({ page }) => {
@@ -122,6 +122,30 @@ for (const colorScheme of ["light", "dark"] as const) {
       colours.add(ink);
       await link.click();
       await page.mouse.move(0, 0);
+      if (new URL(page.url()).pathname === "/melodies") {
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Melodies" }),
+        ).toBeVisible();
+        await expect(page.getByRole("group", { name: "Piano" })).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Play", exact: true }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
+      if (new URL(page.url()).pathname === "/progressions") {
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Chord progressions" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("group", { name: "Answers" }).getByRole("button"),
+        ).toHaveCount(3);
+        await expect(
+          page.getByRole("button", { name: "Play example" }),
+        ).toBeVisible();
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
       if (new URL(page.url()).pathname === "/chords") {
         // Chords opens with the listening wave and a question as its heading.
         await expect(
@@ -131,6 +155,23 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(
           page.getByRole("button", { name: "Start quiz" }),
         ).toBeVisible();
+        await page.getByRole("link", { name: "← All exercises" }).click();
+        continue;
+      }
+      if (new URL(page.url()).pathname === "/musical-memory") {
+        await expect(
+          page.getByRole("heading", { level: 2, name: "Musical memory" }),
+        ).toBeVisible();
+        const icon = page.locator(".memory-hub svg.exercise-icon");
+        await expect(icon).toBeVisible();
+        await expect(icon).toHaveAttribute("aria-hidden", "true");
+        expect(await icon.innerHTML()).toBe(drawing);
+        await expect(icon.locator("path").first()).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Play", exact: true }),
+        ).toBeVisible();
+        await openSettings(page);
+        await closePanel(page);
         await page.getByRole("link", { name: "← All exercises" }).click();
         continue;
       }
@@ -146,29 +187,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("button", { name: /^Play( question)?$/ }),
       ).toHaveCSS("background-color", ink);
-      if (
-        ["/melodies", "/musical-memory"].includes(new URL(page.url()).pathname)
-      ) {
-        // The Major course has no Free practice switch.
-        await expect(
-          page.locator("details", { hasText: "How to play" }),
-        ).toHaveCSS("background-color", tint);
-      } else if (
-        ["/intervals", "/degrees"].includes(new URL(page.url()).pathname)
-      ) {
-        const panel = await openSettings(page);
-        const selected = panel.locator("label").filter({
-          has: page.getByRole("radio", { name: "Progressive", checked: true }),
-        });
-        await expect(selected).toHaveCSS("background-color", tint);
-        await closePanel(page);
-      } else {
-        await find.settingsSummary(page).click();
-        const selected = page.locator("label").filter({
-          has: page.getByRole("radio", { name: "Progressive", checked: true }),
-        });
-        await expect(selected).toHaveCSS("background-color", tint);
-      }
+      const panel = await openSettings(page);
+      const selected = panel.locator("label").filter({
+        has: page.getByRole("radio", { name: "Progressive", checked: true }),
+      });
+      await expect(selected).toHaveCSS("background-color", tint);
+      await closePanel(page);
       await page.getByRole("link", { name: "← All exercises" }).click();
     }
     expect(colours.size).toBe(6);
@@ -189,8 +213,9 @@ for (const [width, size] of [
     const answersTop = () =>
       page
         .getByRole("group", {
-          name:
-            new URL(page.url()).pathname === "/degrees" ? "Piano" : "Answers",
+          name: ["/degrees", "/melodies"].includes(new URL(page.url()).pathname)
+            ? "Piano"
+            : "Answers",
           exact: true,
         })
         .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
@@ -217,6 +242,19 @@ for (const [width, size] of [
       expect(overflow, title).toBe(0);
       expect(lines, title).toBeLessThanOrEqual(size === 16 ? 1.01 : 2.01);
 
+      if (path === "/musical-memory") {
+        await expect(heading.locator("svg")).toHaveCount(0);
+        await expect(page.locator(".memory-hub svg")).toBeInViewport();
+        continue;
+      }
+      if (path === "/melodies") {
+        // The approved Melodies title is already text only.
+        await expect(heading.locator("svg")).toHaveCount(0);
+        await expect(
+          page.getByRole("group", { name: "Piano" }),
+        ).toBeInViewport();
+        continue;
+      }
       // Compare with the original text-only heading at the same text size.
       const withIcon = await answersTop();
       await heading.evaluate((el) => {

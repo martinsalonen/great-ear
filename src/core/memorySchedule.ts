@@ -8,6 +8,7 @@ export interface MemoryCue {
   time: number;
   row: MemoryRow;
   slot: number | null;
+  single?: boolean;
 }
 
 /** Both tunes share a single audio clock. Compare keeps the original slot
@@ -34,4 +35,16 @@ export function memoryPlayback(question: MemoryQuestion, compare = false) {
     if (row === "first") cues.push({ time: end, row, slot: null });
   }
   return { events, cues, end };
+}
+
+/** A tap after grading plays just that pitch, at the octave heard in the tune. */
+export function memoryPitchPlayback(
+  question: MemoryQuestion,
+  { row, slot }: { row: MemoryRow; slot: number },
+) {
+  const { events, end } = tunePlayback({
+    tonic: question.tonic,
+    notes: [question[row][slot]!],
+  });
+  return { events, end, cues: [{ row, slot, time: 0, single: true }] };
 }

@@ -1,47 +1,31 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { NEWEST_ANSWERS, RIGHT_POINTS } from "../core/progress";
 import {
-  PROGRESSION_DRILLS,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
   PROGRESSION_LEVELS,
-  PROGRESSION_WRONG_POINTS,
   STEP_CHORDS,
   TO_MOVE_ON,
-  drillsAt,
-  finalProgressionPlace,
   finalProgressionStep,
   introductionAt,
-  lastProgressionStep,
-  newestStillNeeded,
-  nextProgressionLevel,
-  previousProgressionLevel,
-  progressionPlaceOf,
   towardsMoveOn,
-  type ProgressionStepProgress,
 } from "../core/progressionProgress";
 import {
-  canToggle,
-  canUseLength,
-  changeMode,
-  changeProgressionSettings,
   chosenOf,
   currentProgressionLevel,
   currentProgressionStep,
   currentSlot,
   enterChord,
+  removeChord,
   fromSavedProgressions,
   nextProgressionQuestion,
-  progressionTotals,
-  resetProgressionTally,
-  setProgressionProgressive,
   speedOf,
   startProgressionCourse,
-  stepProgressionBy,
-  takeBack,
   toSavedProgressions,
-  tallyOf,
-  toggleNumeral,
   type ProgressionQuizState,
-  type ProgressionTally,
 } from "../core/progressionQuiz";
 import {
   answerPlayback,
@@ -55,138 +39,34 @@ import {
 } from "../core/progressionSchedule";
 import {
   HOME,
-  LENGTHS,
-  LEVEL_NUMERALS,
-  MODE_NUMERALS,
   NUMERAL_INFO,
   chordName,
   keyLabel,
   numeralLabel,
   numeralName,
-  type Mode,
   type Numeral,
-  type ProgressionLevel,
 } from "../core/progressions";
-import { ROTATIONS, type Rotation } from "../core/quiz";
-import { accuracy } from "../core/stats";
-import { answerColumns } from "./answerLayout";
 import { latestCues } from "../audio/cues";
+import type { Piano } from "../audio/piano";
 import { audioModule } from "./audioModule";
-import { Course, CourseBar, CourseNext, ResultSlot, Segmented } from "./course";
-import { ActionBar, ExerciseHeading, QuestionActions } from "./Exercise";
+import { ActionBar } from "./Exercise";
 import { PlayIcon } from "./PlayIcon";
 import { progressionShortcutFor } from "./shortcuts";
-import {
-  PROGRESSIONS_KEY,
-  loadPreference,
-  loadSaved,
-  save,
-  savePreference,
-} from "./storage";
+import { PROGRESSIONS_KEY, loadSaved, save } from "./storage";
 
-/**
- * Whether the settings were last left open, as a preference. Not under its
- * first name, "progressions-settings-open": earlier versions opened the
- * settings by themselves on a wide screen and stored that there as the
- * learner's choice.
- */
-const SETTINGS_OPEN = "progressions-settings-left-open";
-
+import { PracticeTools } from "./IntervalGuide";
+import { ProgressionPanel } from "./ProgressionPanel";
+import { type Panel } from "./IntervalDialog";
+import { LEVEL_LABELS, stepText } from "./progressionStep";
+import { ProgressionCard } from "./ProgressionCard";
+import "./ProgressionStudy.css";
 type PianoStatus = "idle" | "loading" | "ready" | "error";
 
 /** The slot rows: your answer, and after a wrong one the progression's. */
 type Row = "mine" | "asked";
 type Heard = "intro" | "question";
 
-const PRACTICE_OPTIONS: { value: "free" | "progressive"; label: string }[] = [
-  { value: "free", label: "Free" },
-  { value: "progressive", label: "Progressive" },
-];
-
-const MODE_OPTIONS: { value: Mode; label: string }[] = [
-  { value: "major", label: "Major" },
-  { value: "minor", label: "Minor" },
-];
-
-const LEVEL_LABELS: Record<ProgressionLevel, string> = {
-  major: "Major",
-  minor: "Minor",
-  borrowed: "Borrowed chords in major",
-};
-
-const ROTATION_LABELS: Record<string, string> = {
-  manual: "Never",
-  1: "Every question",
-  5: "Every 5 questions",
-  10: "Every 10 questions",
-  20: "Every 20 questions",
-};
-
-function parseRotation(value: string): Rotation | undefined {
-  return ROTATIONS.find((rotation) => String(rotation) === value);
-}
-
-/** Each drill as the step line names it, and as it's announced. */
-const DRILL_NAMES = ["3 chords", "new key", "4 chords", "5 chords"];
 const DRILL_NEWS = ["", "a new key every question", "4 chords", "5 chords"];
-/** And as the next round (`CourseNext`), short enough for one line. */
-const NEXT_ROUNDS = [
-  "",
-  "changing keys",
-  "4 chords at a time",
-  "5 chords at a time",
-];
-
-function tallyText({ answered, correct }: ProgressionTally): string {
-  if (!answered) return "–";
-  return `${correct} of ${answered} (${accuracy(correct, answered)}%)`;
-}
-
-/** "Step 2 of 5 · new key · 4/24 points · ii: 1 of 5". */
-function stepText(
-  level: ProgressionLevel,
-  progress: ProgressionStepProgress,
-): string {
-  const { step, points } = progress;
-  if (step >= finalProgressionStep(level)) {
-    return `${LEVEL_LABELS[level]} complete`;
-  }
-  const where = `Step ${step} of ${lastProgressionStep(level)} · ${DRILL_NAMES[progress.drill] ?? ""}`;
-  const started =
-    points > 0 || Object.values(progress.newest).some((n) => (n ?? 0) > 0);
-  if (!started) return `${where} · 0/${TO_MOVE_ON} points`;
-  const counts = newestStillNeeded(level, progress).filter(
-    ({ needed }) => needed > 0,
-  );
-  const counted = `${where} · ${points}/${TO_MOVE_ON} points`;
-  return counts.length
-    ? `${counted} · ${counts
-        .map(
-          ({ numeral }) =>
-            `${numeralLabel(numeral)}: ${progress.newest[numeral] ?? 0} of ${NEWEST_ANSWERS}`,
-        )
-        .join(" · ")}`
-    : counted;
-}
-
-/** What comes after this drill, for `CourseNext`. */
-function nextUp(level: ProgressionLevel, progress: ProgressionStepProgress) {
-  const { step, drill } = progress;
-  const complete = step >= finalProgressionStep(level);
-  const last = complete || drill + 1 >= drillsAt(level, step);
-  // What the step itself adds; steps count from 1.
-  const adds = STEP_CHORDS[level][step]?.map(numeralLabel).join(" and ");
-  const after = adds ? null : nextProgressionLevel(level);
-  return {
-    round: last ? null : (NEXT_ROUNDS[drill + 1] ?? null),
-    step: adds ? { number: step + 1, adds } : null,
-    level: after && {
-      number: PROGRESSION_LEVELS.indexOf(after) + 1,
-      name: after === "borrowed" ? "Borrowed" : LEVEL_LABELS[after],
-    },
-  };
-}
-
 /**
  * The chord-progressions exercise (#164, #167): a progression plays in a
  * major or minor key, starting on its home chord, and you name each chord
@@ -199,31 +79,28 @@ export function ProgressionQuiz() {
       startProgressionCourse(),
   );
   useEffect(() => save(toSavedProgressions(quiz), PROGRESSIONS_KEY), [quiz]);
-  const [confirmingReset, setConfirmingReset] = useState(false);
+
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [explore, setExplore] = useState(false);
+  // The final choice can promote the learner and change settings immediately.
+  // Hold on to this question’s palette until the next round.
+  const [gradedHand, setGradedHand] = useState<readonly Numeral[] | null>(null);
   const [heard, setHeard] = useState<Heard | null>(null);
   const canAnswer = heard === "question";
-  // What to do is shown until the first question is heard.
-  const [started, setStarted] = useState(false);
-  // How to listen, and to take a chord back, until the first is answered.
-  const [answeredOne, setAnsweredOne] = useState(false);
   const [status, setStatus] = useState<PianoStatus>("idle");
   const [busy, setBusy] = useState(false);
-  // The slot sounding, outlined, and the line under the slots; after a
-  // wrong answer, in which row: yours or the progression's (#168).
+  // During Compare, follow the current chord in the row being played.
   const [sounding, setSounding] = useState<number | null>(null);
   const [soundRow, setSoundRow] = useState<Row>("mine");
   const [playingText, setPlayingText] = useState("");
   // A chord tapped among the answers, outlined there while it sounds.
   const [soundAnswer, setSoundAnswer] = useState<Numeral | null>(null);
+  const piano = useRef<Piano | null>(null);
+  const stopSound = useRef<(() => void) | null>(null);
   const endTimer = useRef<number | null>(null);
   // An older playback's cues can't outline a slot once a newer one starts.
   const latestOnly = useRef(latestCues());
-  // Folded until the learner opens them, so the question comes first; then
-  // as they were left.
-  const [settingsOpen, setSettingsOpen] = useState(
-    () => loadPreference(SETTINGS_OPEN) === true,
-  );
-
+  const playId = useRef(0);
   // Aborted when the page goes, so a slow first load can't play after it.
   const left = useRef(new AbortController());
   useEffect(() => {
@@ -232,10 +109,7 @@ export function ProgressionQuiz() {
     return () => {
       controller.abort();
       if (endTimer.current !== null) window.clearTimeout(endTimer.current);
-      void audioModule().then(
-        ({ stopPiano }) => stopPiano(),
-        () => undefined,
-      );
+      stopSound.current?.();
     };
   }, []);
 
@@ -248,10 +122,11 @@ export function ProgressionQuiz() {
     playback: Playback,
     {
       markHeard,
-      row = "mine",
+      row = markHeard === "question" ? "asked" : "mine",
       tapped,
     }: { markHeard?: Heard; row?: Row; tapped?: Numeral } = {},
   ) {
+    const id = ++playId.current;
     setSoundRow(row);
     if (status !== "ready") setStatus("loading");
     setBusy(true);
@@ -282,47 +157,53 @@ export function ProgressionQuiz() {
       },
     ]);
     try {
-      const { loadPiano } = await audioModule();
-      const piano = await loadPiano();
-      if (left.current.signal.aborted) return;
-      piano.play(playback.events, cues);
+      // Once loaded, start playback in the same update as Next. Awaiting
+      // again would briefly show the longer pre-question prompt.
+      if (!piano.current) {
+        const { loadPiano } = await audioModule();
+        const loaded = await loadPiano();
+        if (left.current.signal.aborted || id !== playId.current) return;
+        piano.current = loaded;
+      }
+      stopSound.current = piano.current.play(playback.events, cues).stop;
       setStatus("ready");
       // A failed introduction must still be waiting on the next Play.
       if (markHeard) setHeard(markHeard);
-      if (markHeard === "question") setStarted(true);
+
       if (endTimer.current !== null) window.clearTimeout(endTimer.current);
       endTimer.current = window.setTimeout(() => setBusy(false), end * 1000);
     } catch {
+      if (left.current.signal.aborted || id !== playId.current) return;
       setStatus("error");
       setBusy(false);
     }
   }
 
-  const { question, settings, lastResult, tally, entered } = quiz;
+  const { question, settings, lastResult, entered } = quiz;
 
-  /** After an answer: one of the answers' chords, in the question's key. */
+  /** Audition a card before the question or after grading. */
   function hearNumeral(numeral: Numeral) {
     void play(numeralPlayback(question, numeral), { tapped: numeral });
   }
 
   const level = currentProgressionLevel(quiz);
   const step = currentProgressionStep(quiz);
-  const chosen = chosenOf(settings);
-  const { mode } = settings;
+
   // Screen readers can pronounce IV and iv alike during the introduction.
   const playingNumeral =
     level === "borrowed"
-      ? chosen.find((n) => numeralLabel(n) === playingText)
+      ? chosenOf(settings).find((n) => numeralLabel(n) === playingText)
       : undefined;
   const home = HOME[question.mode];
-  // Before the answer: the slot the next chord goes in, and the one named
-  // last, which has the ×.
+
   const current = currentSlot(quiz);
-  const latest = quiz.named[quiz.named.length - 1];
-  // After a wrong answer, a second row shows the progression (#168).
-  const twoRows = !!lastResult && !lastResult.correct.every(Boolean);
+  const chosen = lastResult && gradedHand ? gradedHand : chosenOf(settings);
+  const graded = !!lastResult;
+  const handVisible = !graded || explore;
+  // Compare is available only on a miss.
+  const missed = !!lastResult && !lastResult.correct.every(Boolean);
   const lit = (row: Row, slot: number) =>
-    sounding === slot && (row === soundRow || !twoRows) ? "sounding" : null;
+    sounding === slot && (row === soundRow || !graded) ? "sounding" : null;
 
   function playQuestion() {
     const waiting = quiz.introduced;
@@ -338,7 +219,7 @@ export function ProgressionQuiz() {
         // After an answer, at the speed it was heard at.
         lastResult?.speed ?? speedOf(quiz),
       ),
-      { markHeard: "question", row: "asked" },
+      { markHeard: "question" },
     );
   }
 
@@ -352,20 +233,74 @@ export function ProgressionQuiz() {
     });
   }
 
-  function enter(numeral: Numeral) {
-    setQuiz(enterChord(quiz, numeral));
+  function toggleExplore() {
+    // Don't keep playing a row we're about to hide.
+    ++playId.current;
+    latestOnly.current.latest([]);
+    stopSound.current?.();
+    if (endTimer.current !== null) window.clearTimeout(endTimer.current);
+    if (status === "loading") setStatus("idle");
+    setBusy(false);
+    setPlayingText("");
+    setSounding(null);
+    setSoundAnswer(null);
+    setExplore(!explore);
   }
 
+  const tabbed = useRef(false);
+  const hand = useRef<HTMLDivElement>(null);
+  const original = useRef<HTMLButtonElement>(null);
+  // Only restore keyboard focus when switching rows removes its target.
+  const focusAfterSwap = useRef<"original" | number | null>(null);
+  useLayoutEffect(() => {
+    const target = focusAfterSwap.current;
+    if (target === null) return;
+    focusAfterSwap.current = null;
+    tabbed.current = true;
+    if (target === "original") original.current?.focus();
+    else hand.current?.querySelectorAll("button")[target]?.focus();
+  }, [graded, explore]);
+
+  function remove(index: number | undefined, keyboard: boolean) {
+    if (index === undefined) return;
+    const numeral = entered[index];
+    if (keyboard && numeral) {
+      tabbed.current = true;
+      const buttons = hand.current?.querySelectorAll("button");
+      buttons?.[chosen.indexOf(numeral)]?.focus();
+    }
+    setQuiz(removeChord(quiz, index));
+  }
+
+  function enter(numeral: Numeral, keyboard = false) {
+    if (status === "loading") return;
+    if (!canAnswer || graded) {
+      if (graded && !explore) {
+        if (keyboard) focusAfterSwap.current = chosen.indexOf(numeral);
+        setExplore(true);
+      }
+      hearNumeral(numeral);
+      return;
+    }
+    const state = enterChord(quiz, numeral);
+    if (state.lastResult) {
+      setGradedHand(chosen);
+      // A focused card disappears on grading. Don't let Enter skip feedback.
+      if (keyboard) focusAfterSwap.current = "original";
+    }
+    setQuiz(state);
+  }
   /** After a wrong answer: the progression as you answered it (#168). */
   function hearAnswer() {
     if (!lastResult) return;
+    setExplore(false);
     const playback = level === "borrowed" ? comparePlayback : answerPlayback;
     void play(playback(question, lastResult.chosen, lastResult.speed));
   }
 
   function next() {
     const state = nextProgressionQuestion(quiz);
-    setAnsweredOne(true);
+    setExplore(false);
     setQuiz(state);
     setHeard(null);
     if (state.introduced !== null && state.progressive) {
@@ -378,15 +313,17 @@ export function ProgressionQuiz() {
   }
 
   function update(state: ProgressionQuizState) {
-    if (state.question !== quiz.question) setHeard(null);
+    if (state.question !== quiz.question) {
+      setHeard(null);
+      setExplore(false);
+    }
     setQuiz(state);
   }
 
   // Keyboard shortcuts, with the same rules as the buttons.
-  const tabbed = useRef(false);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "Tab") tabbed.current = true;
-    if (event.defaultPrevented) return;
+    if (panel || event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(".settings, input, select, textarea")) return;
     const shortcut = progressionShortcutFor(event);
@@ -401,16 +338,18 @@ export function ProgressionQuiz() {
     switch (shortcut.kind) {
       case "answer": {
         const numeral = chosen[shortcut.index];
-        if (!canAnswer || numeral === undefined) return;
-        if (lastResult) hearNumeral(numeral);
-        else enter(numeral);
+        if (numeral === undefined) return;
+        enter(
+          numeral,
+          tabbed.current && !!target?.closest(".pg-lower, .pg-stage, .pg-hint"),
+        );
         break;
       }
       case "back": {
         if (lastResult) return;
-        const back = takeBack(quiz);
-        if (back === quiz) return;
-        setQuiz(back);
+        const index = quiz.named.at(-1);
+        if (index === undefined) return;
+        remove(index, tabbed.current && !!target?.closest(".pg-row, .pg-hint"));
         break;
       }
       case "play":
@@ -421,6 +360,9 @@ export function ProgressionQuiz() {
         break;
       case "compare":
         if (!lastResult || lastResult.correct.every(Boolean)) return;
+        if (explore && tabbed.current && target?.closest(".pg-hand")) {
+          focusAfterSwap.current = "original";
+        }
         hearAnswer();
         break;
     }
@@ -450,27 +392,7 @@ export function ProgressionQuiz() {
   const yoursText = lastResult
     ? [home, ...lastResult.chosen].map(numeralLabel).join(" – ")
     : "";
-  const group = level ?? mode;
-  const total = progressionTotals(tally, group);
-  // Choices greyed out because the chords left couldn't make a progression.
-  const someBlocked =
-    !quiz.progressive &&
-    (MODE_NUMERALS[mode].some(
-      (n) => n !== HOME[mode] && !canToggle(settings, n),
-    ) ||
-      LENGTHS.some((length) => !canUseLength(settings, length)));
-  const summary = [
-    LEVEL_LABELS[mode],
-    chosen.map(numeralLabel).join(" "),
-    `${settings.length} chords`,
-    settings.keyRotation === "manual"
-      ? "key stays"
-      : settings.keyRotation === 1
-        ? "new key every question"
-        : `new key every ${settings.keyRotation}`,
-  ].join(" · ");
-
-  // What just changed, for `ResultSlot`.
+  // After grading, announce a course change alongside the result.
   const introduction =
     level && quiz.introduced !== null
       ? introductionAt(level, quiz.introduced)
@@ -505,504 +427,402 @@ export function ProgressionQuiz() {
         )
       : news;
 
-  return (
-    <section
-      aria-labelledby="progressions-heading"
-      className="quiz-page progression-page"
-      data-level={level}
-    >
-      <ExerciseHeading exercise="progressions" mode={LEVEL_LABELS[mode]}>
-        Chord progressions
-      </ExerciseHeading>
+  const example = !!introduction && heard === null && !graded;
+  const action = graded
+    ? "Next progression"
+    : canAnswer
+      ? "Replay"
+      : example
+        ? "Play example"
+        : "Play progression";
+  const result = lastResult
+    ? allRight
+      ? `Correct: ${numerals} in ${chords}.`
+      : `Not quite: you named ${yoursText}; it was ${numerals} in ${chords}.`
+    : "";
+  const announcement = (lastResult ? resultNews : news)
+    .filter(Boolean)
+    .join(" ");
+  const picks = lastResult ? [home, ...lastResult.chosen] : [];
+  const prompt = lastResult
+    ? allRight
+      ? "All correct!"
+      : `${lastResult.correct.filter(Boolean).length} of ${asked.length - 1} right`
+    : canAnswer
+      ? `Choose chord ${current + 2} of ${asked.length}.`
+      : `Listen for the ${["", "", "two", "three", "four", "five"][asked.length - 1]} chords after ${name(home)}.`;
+  const showExampleReplay = !!introduction && heard === "intro" && !graded;
+  const isIntro = heard === "intro" && busy && !soundAnswer;
+  const statusText =
+    status === "loading"
+      ? "Loading piano…"
+      : isIntro
+        ? "Follow the highlighted card."
+        : graded || !canAnswer
+          ? "Tap a card to hear it."
+          : "Tap to place a card.";
 
-      <details
-        className="settings"
-        open={settingsOpen}
-        onToggle={(event) => {
-          const open = event.currentTarget.open;
-          setSettingsOpen(open);
-          savePreference(SETTINGS_OPEN, open);
-        }}
-      >
-        <summary>
-          Settings <span className="settings-summary">{summary}</span>
-        </summary>
-
-        <Segmented
-          legend="Practice"
-          name="progression-practice"
-          options={PRACTICE_OPTIONS}
-          value={quiz.progressive ? "progressive" : "free"}
-          onChange={(value) =>
-            update(setProgressionProgressive(quiz, value === "progressive"))
-          }
-          disabled={busy}
-          hint={
-            quiz.progressive
-              ? `Starts in major keys with I, IV and V and adds the next chord as you earn points: ${RIGHT_POINTS} for each chord named right, minus ${PROGRESSION_WRONG_POINTS} for each wrong one, ${TO_MOVE_ON} to move on. Each step goes from ${PROGRESSION_DRILLS[0]?.length ?? 3} chords in one key to a new key every question, then ${PROGRESSION_DRILLS[2]?.length ?? 4} chords; the last step adds 5. Each target needs ${NEWEST_ANSWERS} right per drill. Choosing it wrongly takes one off its count. After Major and Minor, Borrowed chords in major trains ♭VII, then IV and iv, then vi and ♭VI.`
-              : undefined
-          }
-        />
-
-        {level === "borrowed" ? (
-          <p className="segmented-hint">
-            I is home. A flat lowers the root by a semitone. After a mistake,
-            Compare plays your answer and then the progression. Switch to Free
-            to choose your own chords.
-          </p>
-        ) : (
-          <>
-            <Segmented
-              legend="Key"
-              name="progression-mode"
-              options={MODE_OPTIONS}
-              value={mode}
-              onChange={(value) => update(changeMode(quiz, value))}
-              disabled={busy}
-            />
-
-            <fieldset className="segmented" disabled={busy}>
-              <legend>Chords</legend>
-              <div
-                className="interval-chips"
-                role="group"
-                aria-label="Practise"
-              >
-                {MODE_NUMERALS[mode].map((numeral) => {
-                  const checked = chosen.includes(numeral);
-                  return (
-                    <label key={numeral} className="chip">
-                      <input
-                        type="checkbox"
-                        aria-label={numeralName(numeral)}
-                        checked={checked}
-                        disabled={!canToggle(settings, numeral)}
-                        onChange={() => update(toggleNumeral(quiz, numeral))}
-                      />
-                      {numeralLabel(numeral)}
-                    </label>
-                  );
-                })}
-              </div>
-              <p className="segmented-hint">
-                {mode === "major"
-                  ? "Upper case is a major chord, lower case minor, ° diminished. I always starts the progression."
-                  : "Upper case is a major chord, lower case minor; ♭ means the chord's root is a semitone below the major scale's. i always starts the progression."}
-              </p>
-            </fieldset>
-
-            <fieldset className="segmented" disabled={busy}>
-              <legend>Length</legend>
-              <div className="segments">
-                {LENGTHS.map((length) => (
-                  <label key={length}>
-                    <input
-                      type="radio"
-                      name="progression-length"
-                      value={length}
-                      checked={settings.length === length}
-                      disabled={!canUseLength(settings, length)}
-                      onChange={() =>
-                        update(changeProgressionSettings(quiz, { length }))
-                      }
-                    />
-                    {length} chords
-                  </label>
-                ))}
-              </div>
-              {someBlocked && (
-                <p className="segmented-hint">
-                  Greyed out: with those chords, a progression that long would
-                  have a chord you could name without listening.
-                </p>
-              )}
-            </fieldset>
-
-            <div className="settings-row">
-              <fieldset className="key-picker" disabled={busy}>
-                <legend>Change automatically</legend>
-                <label>
-                  Key changes
-                  <select
-                    value={String(settings.keyRotation)}
-                    onChange={(event) => {
-                      const chosen = parseRotation(event.target.value);
-                      if (chosen !== undefined) {
-                        update(
-                          changeProgressionSettings(quiz, {
-                            keyRotation: chosen,
-                          }),
-                        );
-                      }
-                    }}
-                  >
-                    {ROTATIONS.map((r) => (
-                      <option key={r} value={String(r)}>
-                        {ROTATION_LABELS[String(r)]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </fieldset>
-            </div>
-          </>
-        )}
-      </details>
-
-      <Course
-        progressive={quiz.progressive}
-        onResume={() => update(setProgressionProgressive(quiz, true))}
-        disabled={busy}
-      >
-        {level && step && (
-          <>
-            <p className="level-line">
-              Level {PROGRESSION_LEVELS.indexOf(level) + 1} of{" "}
-              {PROGRESSION_LEVELS.length} · {LEVEL_LABELS[level]}
-            </p>
-            <div className="step-line">
-              <button
-                type="button"
-                className="step-button"
-                aria-label="Step down"
-                onClick={() => update(stepProgressionBy(quiz, -1))}
-                disabled={
-                  busy ||
-                  (progressionPlaceOf(level, step) <= 1 &&
-                    !previousProgressionLevel(level))
-                }
-              >
-                ‹
-              </button>
-              <p role="status">{stepText(level, step)}</p>
-              <button
-                type="button"
-                className="step-button"
-                aria-label="Step up"
-                onClick={() => update(stepProgressionBy(quiz, 1))}
-                disabled={
-                  busy ||
-                  (progressionPlaceOf(level, step) >=
-                    finalProgressionPlace(level) &&
-                    !nextProgressionLevel(level))
-                }
-              >
-                ›
-              </button>
-              <CourseBar
-                steps={lastProgressionStep(level)}
-                step={step.step}
-                drills={PROGRESSION_DRILLS.length}
-                drillsAt={(at) => drillsAt(level, at)}
-                drill={step.drill}
-                fill={towardsMoveOn(level, step)}
-                complete={step.step >= finalProgressionStep(level)}
-              />
-            </div>
-            <CourseNext {...nextUp(level, step)} />
-          </>
-        )}
-      </Course>
-
-      <ResultSlot
-        correct={lastResult ? allRight : undefined}
-        news={lastResult ? resultNews : news}
-        prompt="Name the chords in order."
-        instructions={
-          !started && (
-            <span>
-              Listen to the progression and name each chord after the first,{" "}
-              {numeralLabel(home)}.
-            </span>
-          )
-        }
-      >
-        {allRight ? (
-          `Correct: ${numerals} in ${chords}.`
-        ) : (
-          <>
-            Not quite:{" "}
-            <span className="sequences">{`you named ${yoursText}; it was ${numerals} in `}</span>
-            {chords}.
-          </>
-        )}
-      </ResultSlot>
-
-      {twoRows && (
-        <p className="slots-label" aria-hidden="true">
-          Your answer
-        </p>
-      )}
+  function row(which: Row) {
+    const mine = which === "mine";
+    return (
       <ol
-        className="slots"
-        aria-label="Your answer"
-        style={{ "--slots": asked.length } as React.CSSProperties}
+        className={mine && graded ? "pg-row pg-picks" : "pg-row pg-fan"}
+        data-count={asked.length}
+        aria-label={mine ? "Your answer" : "The progression"}
       >
-        {asked.map((numeral, slot) => {
-          if (slot === 0) {
-            const className = ["slot", "given", lit("mine", 0)]
-              .filter(Boolean)
-              .join(" ");
-            // Tappable before an answer too, to hear home again (#167's
-            // review); that doesn't count as hearing the question.
-            return (
-              <li key={slot}>
-                <button
-                  type="button"
-                  className={className}
-                  onClick={() => void play(slotPlayback(question, 0))}
-                  aria-label={`Chord 1: ${numeralName(numeral)}, given. Play`}
-                >
-                  <PlayIcon />
-                  {numeralLabel(numeral)}
-                </button>
-              </li>
-            );
-          }
-          if (!lastResult) {
-            // The chord named last has a ⌫ to remove it, as Backspace
-            // does (#168); the next chord named goes in the first empty
-            // slot.
-            const entry = entered[slot - 1];
-            const className = [
-              "slot",
-              slot - 1 === current ? "current" : null,
-              lit("mine", slot),
-            ]
-              .filter(Boolean)
-              .join(" ");
-            return (
-              <li key={slot}>
-                <span
-                  className={className}
-                  aria-label={`Chord ${slot + 1}: ${entry ? numeralName(entry) : "not named yet"}`}
-                >
-                  {entry ? numeralLabel(entry) : ""}
-                  {entry && slot - 1 === latest && (
-                    <button
-                      type="button"
-                      className="slot-remove"
-                      aria-keyshortcuts="Backspace"
-                      onClick={() => setQuiz(takeBack(quiz))}
-                      aria-label={`Remove chord ${slot + 1}, ${numeralName(entry)}`}
-                    >
-                      ⌫
-                    </button>
-                  )}
-                </span>
-              </li>
-            );
-          }
-          const mine = lastResult.chosen[slot - 1] ?? numeral;
-          const right = lastResult.correct[slot - 1] ?? false;
-          const className = [
-            "slot",
-            right ? "right" : "picked",
-            lit("mine", slot),
+        {asked.map((actual, i) => {
+          const n =
+            !mine || i === 0 ? actual : lastResult ? picks[i] : entered[i - 1];
+          const hit = i === 0 || lastResult?.correct[i - 1];
+          const mark = mine && graded;
+          const placing = !graded && i > 0;
+          const spoken = n ? numeralName(n) : "not named yet";
+          const card = (
+            <ProgressionCard
+              numeral={n ?? undefined}
+              name={n ? name(n) : undefined}
+              face={!n ? "back" : mark ? "light" : "dark"}
+            />
+          );
+          const label = !mine
+            ? `Chord ${i + 1} of the progression: ${spoken}. Play it`
+            : i === 0
+              ? `Chord 1: ${spoken}, given. Play`
+              : placing
+                ? `Remove chord ${i + 1}, ${spoken}`
+                : hit
+                  ? `Chord ${i + 1}: ${spoken}, right. Play it`
+                  : `Chord ${i + 1}: you chose ${spoken}; it was ${numeralName(actual)}. Play your chord`;
+          const classes = [
+            "pg-card",
+            lit(which, i),
+            graded &&
+              i > 0 &&
+              (mine ? (hit ? "right" : "picked") : !hit && "right"),
           ]
             .filter(Boolean)
             .join(" ");
+          const distance = i - (asked.length - 1) / 2;
           return (
-            <li key={slot}>
-              <button
-                type="button"
-                className={className}
-                onClick={() =>
-                  void play(slotPlayback(question, slot, lastResult.chosen))
-                }
-                aria-label={
-                  right
-                    ? `Chord ${slot + 1}: ${numeralName(numeral)}, right. Play it`
-                    : `Chord ${slot + 1}: you chose ${numeralName(mine)}; it was ${numeralName(numeral)}. Play your chord`
-                }
-              >
-                <PlayIcon />
-                {numeralLabel(mine)}
-                <span className="mark" aria-hidden="true">
-                  {right ? "✓" : "✗"}
+            <li
+              key={i}
+              data-numeral={n ? numeralLabel(n) : ""}
+              style={
+                mine && graded
+                  ? undefined
+                  : {
+                      transform: `translateY(${Math.pow(distance / ((asked.length - 1) / 2), 2) * 7}%) rotate(${(distance * 10) / (asked.length - 1)}deg)`,
+                    }
+              }
+            >
+              {n ? (
+                <button
+                  className={classes}
+                  aria-label={label}
+                  aria-keyshortcuts={
+                    placing && quiz.named.at(-1) === i - 1
+                      ? "Backspace"
+                      : undefined
+                  }
+                  onClick={(event) => {
+                    if (placing) remove(i - 1, event.detail === 0);
+                    else
+                      void play(
+                        slotPlayback(
+                          question,
+                          i,
+                          mine ? lastResult?.chosen : undefined,
+                        ),
+                        { row: which },
+                      );
+                  }}
+                >
+                  {card}
+                  {placing ? (
+                    <span className="pg-remove" aria-hidden="true">
+                      ×
+                    </span>
+                  ) : (
+                    <PlayIcon />
+                  )}
+                  {mark && (
+                    <span
+                      className={i === 0 ? "pg-given" : "mark"}
+                      aria-hidden="true"
+                    >
+                      {i === 0 ? (
+                        "Given"
+                      ) : (
+                        <>
+                          {hit ? "✓" : "×"}
+                          <span>{hit ? " Correct" : " Missed"}</span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <span
+                  className={classes}
+                  role="img"
+                  aria-label={`Chord ${i + 1}: not named yet`}
+                  data-current={canAnswer && current === i - 1}
+                >
+                  {card}
                 </span>
-              </button>
+              )}
             </li>
           );
         })}
       </ol>
-      {twoRows && lastResult && (
-        <>
-          <p className="slots-label" aria-hidden="true">
-            The progression
-          </p>
-          <ol
-            className="slots"
-            aria-label="The progression"
-            style={{ "--slots": asked.length } as React.CSSProperties}
-          >
-            {asked.map((numeral, slot) => {
-              // The chords you missed, in the right answer's colour.
-              const missed = slot > 0 && !lastResult.correct[slot - 1];
-              const className = [
-                "slot",
-                slot === 0 ? "given" : null,
-                missed ? "right" : null,
-                lit("asked", slot),
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <li key={slot}>
+    );
+  }
+  return (
+    <section
+      className="pg-study"
+      aria-labelledby="progressions-heading"
+      data-level={level}
+    >
+      <PracticeTools open={setPanel} />
+      <div className="pg-board" data-count={chosen.length} data-graded={graded}>
+        <header>
+          <div className="pg-meta">
+            <span>
+              {keyName} ·{" "}
+              {level === "borrowed"
+                ? "Borrowed"
+                : level && step && step.step < finalProgressionStep(level)
+                  ? `Step ${step.step}`
+                  : `${chosen.length} chords`}
+            </span>
+            <button
+              className="pg-link"
+              onClick={() => setPanel("course")}
+              aria-haspopup="dialog"
+              aria-label={
+                "Your course, " +
+                (level && step ? stepText(level, step) : "Free practice")
+              }
+            >
+              {level && step ? (
+                <>
+                  <svg
+                    className="pg-ring"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      pathLength="100"
+                      strokeDasharray={
+                        100 * towardsMoveOn(level, step) + " 100"
+                      }
+                    />
+                  </svg>
+                  {step.step >= finalProgressionStep(level)
+                    ? "Complete"
+                    : step.points + " / " + TO_MOVE_ON}
+                </>
+              ) : (
+                "Free practice"
+              )}
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <path
+                  d="m3 6 5 5 5-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+              </svg>
+            </button>
+          </div>
+          <h2 id="progressions-heading">Chord progressions</h2>
+          <div className="pg-result">
+            <div className="pg-prompt">
+              {graded && (
+                <span
+                  aria-hidden="true"
+                  className={allRight ? "right" : "picked"}
+                >
+                  {allRight ? "✓" : "×"}
+                </span>
+              )}
+              {prompt}
+            </div>
+            <p role="status" className="visually-hidden">
+              {result}
+              {graded && announcement ? " " + announcement : ""}
+            </p>
+          </div>
+          {announcement && (!canAnswer || graded) && (
+            <div className="announcement" aria-hidden={graded} role="status">
+              {announcement}
+            </div>
+          )}
+        </header>
+        <div className="pg-stage">
+          {graded && <span className="pg-caption">What you heard</span>}
+          {row(graded ? "asked" : "mine")}
+        </div>
+        <div className="pg-divider">
+          <strong>
+            {!graded ? "Your hand" : explore ? "Hear the cards" : "Your picks"}
+          </strong>
+          {graded ? (
+            <button className="pg-link" onClick={toggleExplore}>
+              {explore ? "Back to picks" : "Hear cards"}
+            </button>
+          ) : showExampleReplay ? (
+            <button
+              className="pg-link"
+              onClick={() => introduce(quiz, quiz.introduced!)}
+            >
+              <PlayIcon />
+              Hear example
+            </button>
+          ) : null}
+        </div>
+        <div className="pg-lower">
+          {handVisible ? (
+            <div
+              ref={hand}
+              className="pg-hand"
+              role="group"
+              aria-label="Answers"
+              aria-description={statusText}
+              data-count={chosen.length}
+            >
+              {chosen.map((n, i) => (
+                <button
+                  key={n}
+                  className={
+                    soundAnswer === n ||
+                    (isIntro && playingText === numeralLabel(n))
+                      ? "pg-card sounding"
+                      : "pg-card"
+                  }
+                  aria-disabled={status === "loading"}
+                  aria-label={numeralName(n)}
+                  data-numeral={numeralLabel(n)}
+                  aria-description={name(n)}
+                  aria-keyshortcuts={String(i + 1)}
+                  onClick={(event) => enter(n, event.detail === 0)}
+                >
+                  <ProgressionCard numeral={n} name={name(n)} face="light" />
+                  <kbd aria-hidden="true">{i + 1}</kbd>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              {row("mine")}
+              <div className="pg-reviews">
+                <button
+                  className="pg-link"
+                  onClick={playQuestion}
+                  ref={original}
+                  aria-label="Original"
+                  aria-description={asked.map(name).join(", ")}
+                  aria-keyshortcuts="A"
+                >
+                  <PlayIcon />
+                  Original <b>{asked.map(name).join(" · ")}</b>
+                </button>
+                {missed && (
                   <button
-                    type="button"
-                    className={className}
-                    onClick={() =>
-                      void play(slotPlayback(question, slot), { row: "asked" })
+                    className="pg-link"
+                    onClick={hearAnswer}
+                    aria-keyshortcuts="C"
+                    aria-description={
+                      level === "borrowed"
+                        ? "Your picks first, then the original."
+                        : picks.map(name).join(", ")
                     }
-                    aria-label={`Chord ${slot + 1} of the progression: ${numeralName(numeral)}. Play it`}
+                    aria-label={
+                      level === "borrowed" ? "Compare" : "Your answer"
+                    }
                   >
                     <PlayIcon />
-                    {numeralLabel(numeral)}
+                    {level === "borrowed" ? "Compare" : "Your answer"}{" "}
+                    <b>{picks.map(name).join(" · ")}</b>
                   </button>
-                </li>
-              );
-            })}
-          </ol>
-        </>
-      )}
-      {/* Always there, so the page doesn't jump as sounds start and end. */}
-      <p role="status" className="now-playing">
-        {/* An answer tapped is outlined, so only a screen reader needs its
-            name here. */}
-        <span className={soundAnswer ? "visually-hidden" : undefined}>
-          {playingText}
-          {playingNumeral && (
-            <span className="visually-hidden">
-              , {NUMERAL_INFO[playingNumeral].spoken}
-            </span>
+                )}
+              </div>
+            </>
           )}
-        </span>
-      </p>
-
-      <div
-        className="answers tiles numerals"
-        role="group"
-        aria-label="Answers"
-        data-columns={answerColumns(chosen.length)}
-      >
-        {chosen.map((numeral, index) => (
-          <button
-            key={numeral}
-            type="button"
-            className={soundAnswer === numeral ? "answer sounding" : "answer"}
-            onClick={() => (lastResult ? hearNumeral(numeral) : enter(numeral))}
-            disabled={!canAnswer}
-            aria-label={numeralName(numeral)}
-            aria-keyshortcuts={String(index + 1)}
-          >
-            <span className="answer-label" data-key={String(index + 1)}>
-              {lastResult && <PlayIcon />}
-              {numeralLabel(numeral)}
-            </span>
-          </button>
-        ))}
-      </div>
-      {/* Leave room for the second row of chords. On the first question
-          the listening tip uses that space. */}
-      <div className={twoRows ? undefined : "hint-slot"}>
-        {!lastResult && !answeredOne && (
-          <p className="hint">
-            Use the first chord as home.{" "}
-            {level === "borrowed"
-              ? "Listen for the root in the bass and for major or minor above it."
-              : "Listen to the bass: it's the chord's root."}
-            {entered.some(Boolean) &&
-              " Tap ⌫ (or press Backspace) to remove the last chord."}
-          </p>
-        )}
-
-        {lastResult && (
-          // Only for screen readers: the play icons show the same.
-          <p className="visually-hidden">
-            {allRight
-              ? "Tap a chord above to hear it again, or a numeral below to hear that chord."
-              : level === "borrowed"
-                ? "Compare plays your answer, then the progression. Replay plays the progression alone."
-                : "Replay plays the progression, Your answer what you named. Tap any chord above, or a numeral below, to hear it."}
-          </p>
-        )}
-      </div>
-
-      {status === "loading" && <p role="status">Loading piano…</p>}
-      {status === "error" && (
-        <p role="alert">
-          Couldn't load the piano sounds. Check your connection and try again.
-        </p>
-      )}
-
-      {/* The buttons in a bar that stays at the bottom of the screen while
-          the exercise is in view. Your answer and Next join it after an
-          answer, so nothing on the page moves to make room for them. */}
-      <ActionBar>
-        <QuestionActions
-          heard={canAnswer}
-          onPlay={playQuestion}
-          onCompare={twoRows ? hearAnswer : undefined}
-          compareLabel={level === "borrowed" ? "Compare" : "Your answer"}
-          onNext={lastResult ? next : undefined}
-        />
-      </ActionBar>
-
-      <h3>Your stats</h3>
-      <p data-testid="totals">
-        {total.answered} chords named in{" "}
-        {level === "borrowed" ? LEVEL_LABELS.borrowed : `${mode} keys`},{" "}
-        {total.correct} right ({accuracy(total.correct, total.answered)}%)
-      </p>
-      {total.answered > 0 && !confirmingReset && (
-        <button
-          type="button"
-          className="reset"
-          onClick={() => setConfirmingReset(true)}
-        >
-          Reset stats
-        </button>
-      )}
-      {confirmingReset && (
-        <div className="confirm" role="group" aria-label="Reset stats">
-          <p>
-            Reset your chord-progression stats on this device? This can't be
-            undone.
-          </p>
-          <button
-            type="button"
-            className="filled"
-            onClick={() => {
-              setQuiz(resetProgressionTally(quiz));
-              setConfirmingReset(false);
-            }}
-          >
-            Reset
-          </button>
-          <button type="button" onClick={() => setConfirmingReset(false)}>
-            Cancel
-          </button>
         </div>
-      )}
-      <div className="stats">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Chord</th>
-              <th scope="col">Right</th>
-            </tr>
-          </thead>
-          <tbody>
-            {LEVEL_NUMERALS[group].map((numeral) => (
-              <tr key={numeral}>
-                <th scope="row">{numeralLabel(numeral)}</th>
-                <td>{tallyText(tallyOf(tally, group, numeral))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="pg-hint">
+          {status === "error" ? (
+            <span role="alert">
+              Couldn't load the piano sounds. Check your connection and try
+              again.
+            </span>
+          ) : handVisible ? (
+            <>
+              {statusText}
+              {!graded && quiz.named.length > 0 && (
+                <button
+                  className="pg-link"
+                  onClick={(event) =>
+                    remove(quiz.named.at(-1), event.detail === 0)
+                  }
+                  aria-keyshortcuts="Backspace"
+                >
+                  <span aria-hidden="true">↶</span> Undo
+                </button>
+              )}
+            </>
+          ) : missed && level === "borrowed" ? (
+            <span className="pg-compare-hint">
+              Your picks play first, then the original.
+            </span>
+          ) : null}
+          <span role="status" className="now-playing visually-hidden">
+            {playingText}
+            {playingNumeral && ", " + NUMERAL_INFO[playingNumeral].spoken}
+          </span>
+          <span role="status" className="visually-hidden">
+            {status === "loading"
+              ? statusText
+              : !busy && canAnswer && !graded
+                ? prompt
+                : ""}
+          </span>
+        </div>
+        <ActionBar>
+          <button
+            className="filled pg-action"
+            aria-label={action}
+            aria-keyshortcuts={graded ? "Space Enter" : "A"}
+            onClick={graded ? next : playQuestion}
+          >
+            {!graded && <PlayIcon />}
+            {action}
+            {graded && <span aria-hidden="true">→</span>}
+          </button>
+        </ActionBar>
       </div>
+      <p className="sample-credit">
+        Salamander Grand Piano · Alexander Holm ·{" "}
+        <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+      </p>
+      {panel && (
+        <ProgressionPanel
+          panel={panel}
+          current={quiz}
+          apply={update}
+          busy={busy}
+          onClose={() => setPanel(null)}
+        />
+      )}
     </section>
   );
 }

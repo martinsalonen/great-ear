@@ -214,15 +214,10 @@ const places: [
 for (const [exercise, where, settings, progress, lines] of places) {
   test(`${exercise} says what's next at ${where}`, async ({ page }) => {
     await openAt(page, exercise, settings, progress);
-    if (exercise !== "degrees" && exercise !== "chords")
+    if (exercise === "intervals")
       await expect(find.stepLine(page)).toBeVisible();
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    )
-      await openCourse(page);
-    if (exercise === "degrees" || exercise === "chords")
+    await openCourse(page);
+    if (exercise !== "intervals")
       await expect(find.stepLine(page)).toBeVisible();
     await expect(find.courseNext(page)).toHaveText(lines);
   });
@@ -240,55 +235,30 @@ for (const [exercise, preference] of [
     const stored = (name: string) =>
       page.evaluate((key) => localStorage.getItem(key), `great-ear:${name}`);
     await page.goto(`/#/${exercise}`);
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    ) {
-      const dialog = settingsPanel(page);
-      await expect(
-        page.getByRole("button", { name: "Settings", exact: true }),
-      ).toBeVisible();
-      await expect(dialog).toBeHidden();
-      await expect.poll(() => stored(exercise)).not.toBeNull();
-      // Neither legacy flag should reopen a modal on the next visit.
-      await page.evaluate((name) => {
-        localStorage.setItem("great-ear:" + name + "-open", "true");
-        localStorage.setItem("great-ear:" + name + "-left-open", "true");
-      }, preference);
-      await page.reload();
-      await expect(
-        page.getByRole("button", { name: "Settings", exact: true }),
-      ).toBeVisible();
-      await expect(dialog).toBeHidden();
-      await openSettings(page);
-      await dialog.getByRole("radio", { name: "Free", exact: true }).check();
-      await page.reload();
-      await expect(
-        page.getByRole("button", { name: /^Your course,/ }),
-      ).toBeVisible();
-      await expect(dialog).toBeHidden();
-      return;
-    }
-    const settings = find.settingsPanel(page);
-    await expect(settings).not.toHaveAttribute("open");
-
-    // Nor do they open on the next visit, with a save and the "open" that
-    // earlier versions stored by themselves on a computer.
+    const dialog = settingsPanel(page);
+    await expect(
+      page.getByRole("button", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
     await expect.poll(() => stored(exercise)).not.toBeNull();
-    await page.evaluate(
-      (key) => localStorage.setItem(key, "true"),
-      `great-ear:${preference}-open`,
-    );
+    // Neither legacy flag should reopen a modal on the next visit.
+    await page.evaluate((name) => {
+      localStorage.setItem("great-ear:" + name + "-open", "true");
+      localStorage.setItem("great-ear:" + name + "-left-open", "true");
+    }, preference);
     await page.reload();
-    await expect(find.settingsSummary(page)).toBeVisible();
-    await expect(settings).not.toHaveAttribute("open");
-
-    // Opened by the learner, they stay open.
-    await find.settingsSummary(page).click();
-    await expect.poll(() => stored(`${preference}-left-open`)).toBe("true");
+    await expect(
+      page.getByRole("button", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await openSettings(page);
+    await dialog.getByRole("radio", { name: "Free", exact: true }).check();
     await page.reload();
-    await expect(settings).toHaveAttribute("open", "");
+    // Without Apply, the choice goes with the panel.
+    await expect(
+      page.getByRole("button", { name: /^Your course, (?!Free)/ }),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
   });
 }
 
@@ -299,7 +269,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await page.goto(`/#/${exercise}`);
     const step = find.stepLine(page);
-    if (exercise === "chords") {
+    if (exercise === "chords" || exercise === "progressions") {
       const course = await openCourse(page);
       await course.getByRole("button", { name: "Step up" }).click();
       const place = await step.innerText();
@@ -307,6 +277,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       await chooseFree(page);
       await openCourse(page);
       await expect(step).toHaveCount(0);
+      await expect(find.courseNext(page)).toHaveCount(0);
       await course
         .getByRole("button", { name: "Resume course" })
         .press("Enter");
@@ -335,54 +306,35 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
       ).toBeFocused();
       return;
     }
-    if (exercise === "intervals") {
-      const course = await openCourse(page);
-      await course.getByRole("button", { name: "Step up" }).click();
-      await course.getByRole("button", { name: "Practise step 1" }).click();
-      await expect(find.levelLine(page)).toContainText("Major descending");
-      const place = await step.innerText();
-      await chooseFree(page);
-      await expect(step).toHaveCount(0);
-      await expect(find.courseNext(page)).toHaveCount(0);
-      const resume = page.getByRole("button", { name: "Resume course" });
-      await expect(
-        page.getByRole("button", { name: "Settings", exact: true }),
-      ).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(
-        page.getByRole("button", { name: "Your stats", exact: true }),
-      ).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(resume).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(course).toBeVisible();
-      const saved = course.getByRole("button", { name: "Resume step 1" });
-      await saved.focus();
-      await page.keyboard.press("Enter");
-      await expect(step).toHaveText(place);
-      await expect(find.levelLine(page)).toContainText("Major descending");
-      await expect(resume).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: /^Your course,/ }),
-      ).toBeFocused();
-      return;
-    }
-    await page.getByRole("button", { name: "Step up" }).click();
+    const course = await openCourse(page);
+    await course.getByRole("button", { name: "Step up" }).click();
+    await course.getByRole("button", { name: "Practise step 1" }).click();
+    await expect(find.levelLine(page)).toContainText("Major descending");
     const place = await step.innerText();
-    await find.settingsSummary(page).click();
-    await page.getByText("Free", { exact: true }).click();
+    await chooseFree(page);
     await expect(step).toHaveCount(0);
     await expect(find.courseNext(page)).toHaveCount(0);
-
-    // The keyboard goes on from the course when the button is gone.
     const resume = page.getByRole("button", { name: "Resume course" });
-    await find.settingsSummary(page).click();
+    await expect(
+      page.getByRole("button", { name: "Settings", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Your stats", exact: true }),
+    ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(resume).toBeFocused();
     await page.keyboard.press("Enter");
+    await expect(course).toBeVisible();
+    const saved = course.getByRole("button", { name: "Resume step 1" });
+    await saved.focus();
+    await page.keyboard.press("Enter");
     await expect(step).toHaveText(place);
+    await expect(find.levelLine(page)).toContainText("Major descending");
     await expect(resume).toHaveCount(0);
-    await expect(page.getByRole("group", { name: "Course" })).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: /^Your course,/ }),
+    ).toBeFocused();
   });
 
   test(`${exercise} fits what's next on a 360 px screen with larger text`, async ({
@@ -391,29 +343,19 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    )
-      await openCourse(page);
+    await openCourse(page);
     await expect(find.courseNext(page)).toHaveCount(2);
     const overflow = () =>
       page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,
       );
     expect(await overflow()).toBeLessThanOrEqual(0);
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    ) {
-      const overflow = await coursePanel(page).evaluate(
-        (panel) => panel.scrollWidth - panel.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
-      await closePanel(page);
-    }
+    const crowded = await coursePanel(page).evaluate(
+      (panel) => panel.scrollWidth - panel.clientWidth,
+    );
+    expect(crowded).toBeLessThanOrEqual(0);
+    await closePanel(page);
+    expect(await overflow()).toBeLessThanOrEqual(0);
     await expect(
       page.getByRole("button", {
         name: exercise === "chords" ? "Start quiz" : /^Play/,
@@ -621,13 +563,45 @@ for (const [width, size] of [
   });
 }
 
-test("progressions introduces chords without moving the answers", async ({
+/** Starts a question: the first Play in the course is an example. */
+async function askProgression(page: Page) {
+  const example = page.getByRole("button", { name: "Play example" });
+  if (await example.isVisible()) await example.click();
+  await page.getByRole("button", { name: "Play progression" }).click();
+  // The cards can be heard at any time, but only placed from here on.
+  await expect(
+    page.getByRole("button", { name: "Replay", exact: true }),
+  ).toBeVisible();
+}
+
+test("progressions introduces chords, then keeps the hand still while picking", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto("/#/progressions");
   await expect(find.announcements(page)).toHaveText([/^New: I, IV and V: /]);
-  const introducing = await answersTop(page);
+  await askProgression(page);
+  await expect(find.announcements(page)).toHaveCount(0);
+
+  const hand = page.getByRole("group", { name: "Answers" }).getByRole("button");
+  const picks = page.getByRole("list", { name: "Your answer" });
+  const second = picks.getByRole("listitem").nth(1);
+  const undo = page.getByRole("button", { name: "Undo" });
+  const before = await answersTop(page);
+  await expect(undo).toHaveCount(0);
+  await hand.last().click();
+  await expect(
+    second.getByRole("button", { name: "Remove chord 2, V, major five" }),
+  ).toBeVisible();
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+  await undo.click();
+  await expect(
+    second.getByRole("img", { name: "Chord 2: not named yet" }),
+  ).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+
+  // Back in a step already begun, the chords aren't introduced again.
   await openAt(
     page,
     "progressions",
@@ -635,58 +609,84 @@ test("progressions introduces chords without moving the answers", async ({
     { major: { ...atChord(1), points: 3 } },
   );
   await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Play progression" }),
+  ).toBeVisible();
   await expect(find.announcements(page)).toHaveCount(0);
-  expect(await answersTop(page)).toBeCloseTo(introducing, 0);
 });
 
-for (const [exercise, text] of [
-  ["chords", /Hear an example/],
-  ["progressions", /^Listen to the progression and name/],
-] as const) {
-  test(`${exercise} shows what to do until a question is heard`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 360, height: 760 });
-    await page.goto(`/#/${exercise}`);
-    if (exercise === "chords") await chooseFree(page);
-    else {
-      await find.settingsSummary(page).click();
-      await page.getByText("Free", { exact: true }).click();
-      await find.settingsSummary(page).click();
-    }
-    const todo =
-      exercise === "chords"
-        ? page.getByRole("button", { name: text })
-        : page.getByText(text);
-    const answers = page
-      .getByRole("group", { name: "Answers" })
-      .getByRole("button");
-    await expect(todo).toBeVisible();
-    const before = await answersTop(page);
-    await page
-      .getByRole("button", {
-        name: exercise === "chords" ? "Start quiz" : "Play",
-        exact: true,
-      })
-      .click();
-    await expect(answers.first()).toBeEnabled();
-    await expect(todo).toHaveCount(0);
-    expect(await answersTop(page)).toBeCloseTo(before, 0);
+test("chords shows what to do until a question is heard", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/#/chords");
+  await chooseFree(page);
+  const todo = page.getByRole("button", { name: /Hear an example/ });
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  await expect(todo).toBeVisible();
+  const before = await answersTop(page);
+  await page.getByRole("button", { name: "Start quiz", exact: true }).click();
+  await expect(answers.first()).toBeEnabled();
+  await expect(todo).toHaveCount(0);
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
 
-    // How to listen stays through the first question.
-    const tip = page.getByText(/^Use the first chord as home/);
-    await expect(tip).toHaveCount(exercise === "progressions" ? 1 : 0);
+  // It doesn't return with the next question.
+  await answers.first().click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(find.result(page)).toHaveCount(0);
+  await expect(todo).toHaveCount(0);
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+});
 
-    // Neither returns with the next question.
-    await answers.first().click();
-    if (exercise === "progressions") await answers.first().click();
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(find.result(page)).toHaveCount(0);
-    await expect(todo).toHaveCount(0);
-    await expect(tip).toHaveCount(0);
-    expect(await answersTop(page)).toBeCloseTo(before, 0);
+test("progressions says what to do at each point of a question", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto("/#/progressions");
+  await chooseFree(page);
+  // The prompt comes first, then its copy for screen readers.
+  const says = (text: string | RegExp) => page.getByText(text).first();
+  const listen = says(/^Listen for the two chords after [A-G]/);
+  const answers = page
+    .getByRole("group", { name: "Answers" })
+    .getByRole("button");
+  const next = page.getByRole("button", {
+    name: "Next progression",
+    exact: true,
   });
-}
+  await expect(listen).toBeVisible();
+  await expect(says("Tap a card to hear it.")).toBeVisible();
+  const before = await answersTop(page);
+
+  // Until a question is heard, a card only plays.
+  await answers.first().click();
+  await expect(find.nowPlaying(page)).toHaveText("I");
+  await expect(
+    page.getByRole("img", { name: "Chord 2: not named yet" }),
+  ).toBeVisible();
+  await expect(listen).toBeVisible();
+
+  await askProgression(page);
+  await expect(listen).toHaveCount(0);
+  await expect(says("Choose chord 2 of 3.")).toBeVisible();
+  await expect(says("Tap to place a card.")).toBeVisible();
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+  await answers.first().click();
+  await expect(says("Choose chord 3 of 3.")).toBeVisible();
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+
+  // The last choice grades the answer, with nothing more to press.
+  await answers.first().click();
+  await expect(find.result(page)).toHaveCount(1);
+  await expect(says(/All correct!$|\d of 2 right$/)).toBeVisible();
+  await next.click();
+
+  // The next question starts by itself, ready for its first card.
+  await expect(find.result(page)).toHaveCount(0);
+  await expect(says("Choose chord 2 of 3.")).toBeVisible();
+  await expect(listen).toHaveCount(0);
+  expect(await answersTop(page)).toBeCloseTo(before, 0);
+});
 
 for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
   test(`${exercise} keeps what's next the same height in every round, with larger text`, async ({
@@ -695,12 +695,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await page.setViewportSize({ width: 360, height: 760 });
     await setTextSize(page, 24);
     await page.goto(`/#/${exercise}`);
-    if (
-      exercise === "intervals" ||
-      exercise === "degrees" ||
-      exercise === "chords"
-    )
-      await openCourse(page);
+    await openCourse(page);
     const up = page.getByRole("button", { name: "Step up" });
     await expect(find.courseNext(page)).toHaveCount(2);
     const height = () =>

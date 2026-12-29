@@ -77,11 +77,11 @@
 }
 /* Practice layout. The study space reserves room for the piano before any
    answer, so all of the listening controls stay still through a round. */
-body:has(:is(.page-intervals, .page-degrees, .page-chords)) {
+body:has(.refined) {
   padding-top: env(safe-area-inset-top);
   max-width: 70rem;
 }
-main:is(.page-intervals, .page-degrees, .page-chords) {
+main.refined {
   --head: 60px;
   --credit: 26px;
   --keyrow: 66px;
@@ -93,15 +93,15 @@ main:is(.page-intervals, .page-degrees, .page-chords) {
   max-width: 35rem;
   margin: auto;
 }
-:is(.page-intervals, .page-degrees, .page-chords) + footer {
+.refined + footer {
   max-width: 40rem;
   margin-inline: auto;
 }
-:is(.page-intervals, .page-degrees, .page-chords) + footer .site-nav {
+.refined + footer .site-nav {
   justify-content: center;
   gap: 1rem;
 }
-main:is(.page-intervals, .page-degrees, .page-chords) .app-title {
+main.refined .app-title {
   height: var(--head);
   margin: 0;
   border-image: linear-gradient(var(--outline-var) 0 0) 0 0 1 / 0 0 1px / 0
@@ -110,10 +110,10 @@ main:is(.page-intervals, .page-degrees, .page-chords) .app-title {
   gap: 0.45rem;
   flex-wrap: nowrap;
 }
-:is(.page-intervals, .page-degrees, .page-chords) .brand-back {
+.refined .brand-back {
   text-decoration: none;
 }
-main:is(.page-intervals, .page-degrees, .page-chords) h1 {
+main.refined h1 {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -122,14 +122,14 @@ main:is(.page-intervals, .page-degrees, .page-chords) h1 {
   letter-spacing: -0.05em;
   font-size: min(1.35rem, 6.6vw);
 }
-:is(.page-intervals, .page-degrees, .page-chords) h1 svg {
+.refined h1 svg {
   color: var(--chords-ink);
   width: 28px;
 }
-:is(.page-intervals, .page-degrees, .page-chords) .app-links {
+.refined .app-links {
   display: none;
 }
-:is(.page-intervals, .page-degrees, .page-chords) .quiz-page {
+.refined .quiz-page {
   position: relative;
 }
 .page-intervals .interval-stage {
@@ -725,7 +725,7 @@ main.page-intervals .step-caption h2 {
 .page-intervals .practice-choices .try-example::before {
   content: none;
 }
-:is(.page-intervals, .page-chords) .sample-credit {
+:is(.page-intervals, .page-chords, .page-progressions) .sample-credit {
   margin: 0;
   line-height: var(--credit);
   text-align: center;
@@ -733,7 +733,7 @@ main.page-intervals .step-caption h2 {
   font-size: 0.625rem;
   color: var(--on-var);
 }
-:is(.page-intervals, .page-chords) .sample-credit a {
+:is(.page-intervals, .page-chords, .page-progressions) .sample-credit a {
   color: inherit;
 }
 @media (max-height: 795px) {
@@ -948,7 +948,7 @@ main.page-intervals .step-caption h2 {
   }
 }
 
-:is(.page-intervals, .page-degrees, .page-chords) .practice-gear {
+.refined .practice-gear {
   position: absolute;
   top: calc(-1 * var(--head));
   right: -8px;
@@ -1001,6 +1001,7 @@ main.page-intervals .step-caption h2 {
   max-height: 232px;
 }
 .page-chords .sample-credit,
+.page-progressions .sample-credit,
 .page-intervals .quiz-page .sample-credit {
   font-size: 10px;
 }
@@ -1403,17 +1404,14 @@ main.page-intervals .step-caption h2 {
   color: #087347;
 }
 
-main:is(.page-intervals, .page-degrees, .page-chords)
-  .practice-gear.stats-icon {
+main.refined .practice-gear.stats-icon {
   right: 40px;
 }
-main:is(.page-intervals, .page-degrees, .page-chords)
-  .practice-gear.stats-icon
-  svg {
+main.refined .practice-gear.stats-icon svg {
   width: 21px;
   height: 21px;
 }
-main:is(.page-intervals, .page-degrees, .page-chords) .practice-gear:hover {
+main.refined .practice-gear:hover {
   background: #d5ede7;
   color: #074845;
 }
