@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./clock";
 import * as find from "./find";
 import { closePanel, openSettings, settingsPanel } from "./interval-panels";
 
@@ -94,8 +95,10 @@ async function answerWrongly(
   await expect(async () => {
     const next = page.getByRole("button", { name: /^Next/ });
     if (await next.isVisible()) await next.click();
+    await expect(answers.first()).toBeEnabled();
     await answers.first().click({ timeout: 1000 });
-    await expect(find.wrongResult(page)).toBeVisible({ timeout: 1000 });
+    await expect(find.result(page)).toBeVisible({ timeout: 1000 });
+    expect(await find.wrongResult(page).isVisible()).toBe(true);
   }).toPass({ intervals: [0] });
 }
 

@@ -1,11 +1,10 @@
 import {
   devices,
-  expect,
-  test,
   type Locator,
   type Page,
   type Response,
 } from "@playwright/test";
+import { expect, playFor, test } from "./clock";
 import * as find from "./find";
 import {
   applySettings,
@@ -2594,7 +2593,7 @@ test.describe("the keyboard (#22)", () => {
     await expect.poll(() => litNames(page)).toEqual(keyNames(notes));
     // A right answer's short reply, and the rest of the question, play
     // under both notes: never one key alone, and both stay.
-    await page.waitForTimeout(2_000);
+    await playFor(2_000);
     expect((await litLog(page)).filter((keys) => keys.length === 1)).toEqual(
       [],
     );
@@ -2738,7 +2737,7 @@ test.describe("the keyboard (#22)", () => {
     await expect.poll(() => litNames(page)).toEqual(keyNames(notes));
     const shown = (await litLog(page)).at(-1) ?? [];
     // Longer than the rest of the comparison would have taken.
-    await page.waitForTimeout(4_000);
+    await playFor(4_000);
     for (const keys of await litLog(page)) {
       if (keys.length > 0) expect(keys).toEqual(shown);
     }

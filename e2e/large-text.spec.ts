@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./clock";
 import * as find from "./find";
 import { chooseFree, openSettings, applySettings } from "./interval-panels";
 
@@ -35,6 +35,7 @@ for (const exercise of ["intervals", "degrees", "chords", "progressions"]) {
     await expect(async () => {
       const next = page.getByRole("button", { name: /^Next/ });
       if (await next.isVisible()) await next.click();
+      await expect(answer).toBeEnabled({ timeout: 12000 });
       await answer.click({ timeout: 1000 });
       if (exercise === "progressions") await answer.click({ timeout: 1000 });
       await expect(find.result(page)).toBeVisible({ timeout: 1000 });

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./clock";
 import * as find from "./find";
 import {
   applySettings,
@@ -445,7 +446,8 @@ for (const [exercise, settings, progress, text] of news) {
           .getByRole("button")
           .first()
           .click();
-      await expect(find.rightResult(page)).toBeVisible({ timeout: 300 });
+      await expect(find.result(page)).toBeVisible({ timeout: 300 });
+      expect(await find.rightResult(page).isVisible()).toBe(true);
     }).toPass({ intervals: [0] });
     // It's told in the result itself, which a screen reader reads out.
     await expect(find.announcements(find.rightResult(page))).toHaveText([text]);

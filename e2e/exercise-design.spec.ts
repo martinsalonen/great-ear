@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./clock";
 import * as find from "./find";
 import { applySettings, closePanel, openSettings } from "./interval-panels";
 
@@ -297,8 +298,9 @@ for (const [path, correct] of [
       const feedback = correct
         ? find.rightResult(page)
         : find.wrongResult(page);
-      await expect(feedback).toBeVisible();
-      await expect(bar.getByRole("button", { name: /^Next/ })).toBeVisible();
+      // Not expect, which may wind the clock on: this tap is a quick one.
+      await feedback.waitFor();
+      await bar.getByRole("button", { name: /^Next/ }).waitFor();
       await page.touchscreen.tap(old.x + old.width / 2, old.y + old.height / 2);
       await expect(feedback).toBeVisible();
       expect(await page.evaluate(() => scrollY)).toBe(y);
@@ -591,14 +593,15 @@ for (const path of ["intervals", "chords", "degrees"]) {
           box.x + box.width / 2,
           box.y + box.height / 2,
         );
-      await expect(
-        correct ? find.rightResult(page) : find.wrongResult(page),
-      ).toBeVisible();
+      // Not expect, which may wind the clock on: the next tap is a quick one.
+      await (
+        correct ? find.rightResult(page) : find.wrongResult(page)
+      ).waitFor();
       const next = bar.getByRole("button", { name: /^Next/ });
       if (path === "chords") {
         // Full-width Next intentionally replaces Replay. The answer itself
         // must never become Next on a second tap.
-        await expect(replay).toHaveCount(0);
+        await replay.waitFor({ state: "detached" });
         expect(await next.evaluate(coversCenter, box)).toBe(false);
         // The chord design uses the entire row for Next. A fast follow-up
         // tap aimed at Replay must not dismiss the feedback.

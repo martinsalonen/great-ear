@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { expect, playFor, test } from "./clock";
 import * as find from "./find";
 
 /**
@@ -52,7 +53,8 @@ async function answerWrongly(page: Page, exercise: Exercise): Promise<void> {
     const next = page.getByRole("button", { name: /^Next/ });
     if (await next.isVisible()) await next.click();
     await answers.first().click({ timeout: 1000 });
-    await expect(find.wrongResult(page)).toBeVisible({ timeout: 1000 });
+    await expect(find.result(page)).toBeVisible({ timeout: 1000 });
+    expect(await find.wrongResult(page).isVisible()).toBe(true);
   }).toPass({ intervals: [0] });
 }
 
@@ -222,7 +224,7 @@ test("intervals: a key played during Compare stops it, and Compare stops a key (
   await expect(find.nowPlaying(page)).toHaveText("");
   await expect(find.litKeyNames(page)).toHaveText(before);
   // Past where Compare would have played the one asked.
-  await page.waitForTimeout(2500);
+  await playFor(2500);
   await expect(find.nowPlaying(page)).toHaveText("");
   await expect(find.litKeyNames(page)).toHaveText(before);
 

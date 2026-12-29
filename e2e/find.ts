@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect } from "./clock";
 import type { Locator, Page } from "@playwright/test";
 
 /*

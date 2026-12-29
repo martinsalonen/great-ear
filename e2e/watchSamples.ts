@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect } from "./clock";
 
 // Count actual sample starts after the question, even if a second tap
 // interrupts playback before the first piano highlight is drawn.

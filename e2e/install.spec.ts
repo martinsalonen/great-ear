@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./clock";
 
 /** A PNG's width and height, from its header. */
 function pngSize(png: Buffer): [number, number] {

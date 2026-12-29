@@ -155,7 +155,7 @@ jobs:
   #
   # Each Playwright project runs on runners of its own, side by side, so the
   # job takes as long as the slowest one rather than all in turn (#34). Each
-  # is also split in shards, so no runner has more than about 25 s of tests
+  # is also split in shards, so that the whole run takes about a minute
   # (#41). GitHub-hosted runners cost nothing on a public repository.
   # Each shard is a required check on main, under its job name: adding,
   # removing or renaming a shard needs the ruleset changed with it. Never
@@ -170,11 +170,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { project: chromium, shard: 1, shards: 5 }
-          - { project: chromium, shard: 2, shards: 5 }
-          - { project: chromium, shard: 3, shards: 5 }
-          - { project: chromium, shard: 4, shards: 5 }
-          - { project: chromium, shard: 5, shards: 5 }
+          - { project: chromium, shard: 1, shards: 8 }
+          - { project: chromium, shard: 2, shards: 8 }
+          - { project: chromium, shard: 3, shards: 8 }
+          - { project: chromium, shard: 4, shards: 8 }
+          - { project: chromium, shard: 5, shards: 8 }
+          - { project: chromium, shard: 6, shards: 8 }
+          - { project: chromium, shard: 7, shards: 8 }
+          - { project: chromium, shard: 8, shards: 8 }
           - { project: offline, shard: 1, shards: 4 }
           - { project: offline, shard: 2, shards: 4 }
           - { project: offline, shard: 3, shards: 4 }
