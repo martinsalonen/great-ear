@@ -13,7 +13,8 @@ import {
  * performance.now(). Here the audio clock follows it too, as the app times
  * what it shows by all of them. They run at the usual speed until something
  * winds them on, and then every timer and frame on the way still runs, in
- * order: the page goes through the same steps, only sooner.
+ * order: the page goes through the same steps, only sooner. The sound itself
+ * still renders in real time, so these tests can't tell if it keeps up.
  */
 
 /** What the running test's pages do. Each worker runs one test at a time. */
@@ -31,6 +32,30 @@ export const test = standardTest.extend({
     context.on("requestfailed", (request) => requests.delete(request));
     await context.clock.install();
     await context.addInitScript(() => {
+      // Playwright's clock only logs what a timer or a frame throws. Report
+      // it as the browser would, for the tests that listen for page errors.
+      for (const name of [
+        "setTimeout",
+        "setInterval",
+        "requestAnimationFrame",
+      ] as const) {
+        const schedule = window[name] as (...args: unknown[]) => number;
+        const reporting = (run: unknown, ...others: unknown[]) =>
+          schedule(
+            typeof run === "function"
+              ? (...args: unknown[]) => {
+                  try {
+                    run(...args);
+                  } catch (error) {
+                    reportError(error);
+                  }
+                }
+              : run,
+            ...others,
+          );
+        Object.assign(window, { [name]: reporting });
+      }
+
       const proto = BaseAudioContext.prototype;
       const { get } = Object.getOwnPropertyDescriptor(proto, "currentTime")!;
       const clocks = new WeakMap<AudioContext, () => number>();
@@ -113,7 +138,7 @@ async function loading() {
  * that comes too late still fails. Time that passes by itself counts too.
  */
 async function windUntil<Checks>(
-  now: () => Promise<Checks>,
+  now: (left: number) => Promise<Checks>,
   check: (checks: Checks) => Promise<void>,
   mayPass: (error: unknown) => boolean,
   timeout: number,
@@ -122,23 +147,20 @@ async function windUntil<Checks>(
   let since = Date.now();
   for (;;) {
     // Outside the try: an error in a poll's own function ends it.
-    const checks = await now();
-    if (Date.now() - since > Math.max(left, STEP))
-      throw new Error(`The poll's function outlasted its ${timeout} ms`);
+    const checks = await now(left);
     try {
       return await check(checks);
     } catch (error) {
       if (left <= 0 || !mayPass(error)) throw error;
     }
-    if (await loading()) await sleep(20);
-    else {
+    const wait = await loading();
+    if (wait) await sleep(20);
+    left -= Date.now() - since;
+    if (!wait && left > 0) {
       const step = Math.min(left, STEP);
-      const start = Date.now();
       await context.clock.runFor(step);
-      since += Date.now() - start; // the page got the step instead
       left -= step;
     }
-    left -= Date.now() - since;
     since = Date.now();
   }
 }
@@ -156,7 +178,7 @@ type Matchers = Record<string, (...args: unknown[]) => Promise<void>>;
  * own, to check once, and `mayPass` tells which errors are worth another try.
  */
 function winding(
-  now: () => Promise<{ not: unknown }>,
+  now: (left: number) => Promise<{ not: unknown }>,
   mayPass: (error: unknown) => boolean,
   timeout = 5000,
   not = false,
@@ -205,6 +227,23 @@ const timedOut = (error: unknown) =>
   (error as { matcherResult?: { timeout?: number } }).matcherResult?.timeout !==
   undefined;
 
+/** What a poll's function gives, unless it takes longer than what's left. */
+async function lookWithin(look: () => unknown, left: number) {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    if (left === Infinity) return;
+    timer = setTimeout(
+      () => reject(new Error("The poll's function ran out of time")),
+      Math.max(left, 20), // for the last look, when the time is up
+    );
+  });
+  try {
+    return await Promise.race([look(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const isLocator = (value: unknown): value is Locator =>
   typeof (value as Locator | null)?.page === "function";
 
@@ -226,7 +265,7 @@ export const expect = new Proxy(standard, {
       options: { message?: string; timeout?: number } = {},
     ) =>
       winding(
-        async () => standard(await look(), options.message),
+        async (left) => standard(await lookWithin(look, left), options.message),
         () => true,
         options.timeout,
       );

@@ -299,8 +299,10 @@ for (const [path, correct] of [
         ? find.rightResult(page)
         : find.wrongResult(page);
       // Not expect, which may wind the clock on: this tap is a quick one.
-      await feedback.waitFor();
-      await bar.getByRole("button", { name: /^Next/ }).waitFor();
+      await feedback.waitFor({ timeout: 5000 });
+      await bar
+        .getByRole("button", { name: /^Next/ })
+        .waitFor({ timeout: 5000 });
       await page.touchscreen.tap(old.x + old.width / 2, old.y + old.height / 2);
       await expect(feedback).toBeVisible();
       expect(await page.evaluate(() => scrollY)).toBe(y);
@@ -594,14 +596,14 @@ for (const path of ["intervals", "chords", "degrees"]) {
           box.y + box.height / 2,
         );
       // Not expect, which may wind the clock on: the next tap is a quick one.
-      await (
-        correct ? find.rightResult(page) : find.wrongResult(page)
-      ).waitFor();
+      await (correct ? find.rightResult(page) : find.wrongResult(page)).waitFor(
+        { timeout: 5000 },
+      );
       const next = bar.getByRole("button", { name: /^Next/ });
       if (path === "chords") {
         // Full-width Next intentionally replaces Replay. The answer itself
         // must never become Next on a second tap.
-        await replay.waitFor({ state: "detached" });
+        await replay.waitFor({ state: "detached", timeout: 5000 });
         expect(await next.evaluate(coversCenter, box)).toBe(false);
         // The chord design uses the entire row for Next. A fast follow-up
         // tap aimed at Replay must not dismiss the feedback.
