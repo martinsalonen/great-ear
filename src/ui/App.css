@@ -807,9 +807,9 @@ button.tonal:not(:disabled):active {
   transform: translateY(1px);
 }
 
-/* The focus ring on the key's own shape: an outline round an SVG group
-   isn't drawn everywhere. */
-.keyboard [role="button"]:focus-visible {
+/* Mobile Chrome outlines the SVG group even after a tap. Draw keyboard
+   focus on the key itself instead. */
+.keyboard [role="button"]:focus {
   outline: none;
 }
 
