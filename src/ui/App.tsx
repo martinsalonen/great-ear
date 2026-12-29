@@ -97,7 +97,8 @@ export function App() {
     route === "degrees" ||
     route === "chords" ||
     route === "progressions" ||
-    route === "melodies";
+    route === "melodies" ||
+    route === "memory";
   const title = (
     <h1>
       {(route === "home" || refined) && (
