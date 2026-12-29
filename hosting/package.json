@@ -4,6 +4,6 @@
   "version": "0.0.0",
   "description": "The tool that uploads the built app to its host. Kept apart so the app's own install stays small.",
   "devDependencies": {
-    "wrangler": "4.171.0"
+    "wrangler": "4.173.1"
   }
 }
