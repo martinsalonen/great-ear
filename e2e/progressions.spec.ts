@@ -57,6 +57,62 @@ async function playQuestion(page: Page) {
   await expect(answers(page).first()).toBeEnabled();
 }
 
+test("holding Enter on a card places only one chord", async ({ page }) => {
+  await page.goto("/progressions");
+  await chooseFree(page);
+  await playQuestion(page);
+  await answers(page).first().focus();
+  await page.keyboard.press("Tab");
+  await expect(answers(page).nth(1)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expectNumerals(slots(page), ["I", "IV", ""]);
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expectNumerals(slots(page), ["I", "IV", ""]);
+  await page.keyboard.press("Enter");
+  await expect(action(page, "Original")).toBeFocused();
+});
+
+test("after dismissing Settings the focused button keeps Enter and Space", async ({
+  page,
+}) => {
+  await page.goto("/progressions");
+  await chooseFree(page);
+  await playQuestion(page);
+  await page.keyboard.press("1");
+  await page.keyboard.press("1");
+  await expect(find.wrongResult(page)).toBeVisible();
+  for (const key of ["Enter", "Space"]) {
+    const panel = await openSettings(page);
+    if (key === "Enter") await page.keyboard.press("Escape");
+    else await applySettings(page);
+    await expect(action(page, "Settings")).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(panel).toBeVisible();
+    await closePanel(page);
+    await expect(find.wrongResult(page)).toBeVisible();
+  }
+});
+
+test("reverting key changes keeps the unfinished progression", async ({
+  page,
+}) => {
+  await page.goto("/progressions");
+  await chooseFree(page);
+  await playQuestion(page);
+  await answers(page).nth(1).click();
+  await expectNumerals(slots(page), ["I", "IV", ""]);
+  const panel = await openSettings(page);
+  const rotation = panel.getByRole("combobox", { name: "Key changes" });
+  const initial = await rotation.inputValue();
+  await rotation.selectOption(initial === "manual" ? "5" : "manual");
+  await rotation.selectOption(initial);
+  await applySettings(page);
+  await expectNumerals(slots(page), ["I", "IV", ""]);
+  await answers(page).first().click();
+  await expect(find.result(page)).toBeVisible();
+});
+
 test("the start page links to Chord progressions", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /Chord progressions/ }).click();
@@ -1098,4 +1154,51 @@ test.describe("Borrowed chords on a narrow phone", () => {
     await expect(find.nowPlaying(page)).toHaveText("", { timeout: 8000 });
     expect(await saved()).toEqual(before);
   });
+});
+
+test("reverting the key mode keeps feedback when changing rotation", async ({
+  page,
+}) => {
+  await page.goto("/progressions");
+  await chooseFree(page);
+  await playQuestion(page);
+  await page.keyboard.press("1");
+  await page.keyboard.press("1");
+  await expect(find.wrongResult(page)).toBeVisible();
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Minor" }).check();
+  await panel.getByRole("radio", { name: "Major" }).check();
+  const rotation = panel.getByRole("combobox", { name: "Key changes" });
+  await rotation.selectOption("manual");
+  await applySettings(page);
+  await expect(find.wrongResult(page)).toBeVisible();
+  await openSettings(page);
+  await expect(rotation).toHaveValue("manual");
+});
+
+test("reverting to Progressive preserves a partial answer and saved Free choices", async ({
+  page,
+}) => {
+  await loadCourseSave(page, {
+    version: 3,
+    level: "major",
+    progressive: true,
+    settings: { mode: "minor", length: 4 },
+    progress: { major: { step: 1, drill: 0 } },
+  });
+  await playQuestion(page);
+  await answers(page).nth(1).click();
+  await expectNumerals(slots(page), ["I", "IV", ""]);
+  const panel = await openSettings(page);
+  const rotation = panel.getByRole("combobox", { name: "Key changes" });
+  const initial = await rotation.inputValue();
+  await rotation.selectOption("manual");
+  await rotation.selectOption(initial);
+  await panel.getByRole("radio", { name: "Progressive" }).check();
+  await applySettings(page);
+  await expectNumerals(slots(page), ["I", "IV", ""]);
+  await openSettings(page);
+  await panel.getByRole("radio", { name: "Free", exact: true }).check();
+  await expect(panel.getByRole("radio", { name: "Minor" })).toBeChecked();
+  await expect(panel.getByRole("radio", { name: "4 chords" })).toBeChecked();
 });

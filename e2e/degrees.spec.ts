@@ -35,6 +35,24 @@ async function listen(page: Page) {
   await find.awaitDegrees(page);
 }
 
+test("after dismissing Settings the focused button keeps Enter and Space", async ({
+  page,
+}) => {
+  await open(page);
+  await listen(page);
+  await press(page, "1");
+  for (const key of ["Enter", "Space"]) {
+    const panel = await openSettings(page);
+    if (key === "Enter") await page.keyboard.press("Escape");
+    else await applySettings(page);
+    await expect(button(page, "Settings")).toBeFocused();
+    await page.keyboard.press(key);
+    await expect(panel).toBeVisible();
+    await closePanel(page);
+    await expect(find.rightResult(page)).toBeVisible();
+  }
+});
+
 test("explore without scoring, then wait for the full question and its replay", async ({
   page,
 }) => {

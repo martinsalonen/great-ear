@@ -98,6 +98,19 @@ test("holding Enter on a focused answer advances once without answering again", 
   await expectTotals(page, /^1 answered, 0 correct/);
 });
 
+test("reverting Sound keeps the unanswered chord in Free practice", async ({
+  page,
+}) => {
+  await openChords(page, { sound: "broken" });
+  await start(page);
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: /^Together/ }).check();
+  await panel.getByRole("radio", { name: /^Broken/ }).check();
+  await applySettings(page);
+  await expect(main(page)).toHaveAccessibleName("Replay");
+  await grade(page, 0, true);
+});
+
 test("Replay and A can restart a chord before it finishes", async ({
   page,
 }) => {
@@ -1147,4 +1160,20 @@ test("at 360px with larger text, each guide label fits its own key without overl
       expect(apart).toBe(true);
     }
   }
+});
+
+test("reverting the chord group keeps feedback when changing Sound", async ({
+  page,
+}) => {
+  await openChords(page, { sound: "broken" });
+  await start(page);
+  await grade(page, 1, false);
+  const panel = await openSettings(page);
+  await panel.getByRole("radio", { name: "Sevenths" }).check();
+  await panel.getByRole("radio", { name: "Triads" }).check();
+  await panel.getByRole("radio", { name: /^Together/ }).check();
+  await applySettings(page);
+  await expect(find.wrongResult(page)).toBeVisible();
+  await main(page).click();
+  await expect(page.locator(".ch-meta")).toContainText(/together/i);
 });

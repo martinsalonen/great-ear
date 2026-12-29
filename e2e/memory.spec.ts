@@ -59,6 +59,25 @@ async function openAt(page: Page, drill: number, points = 0) {
   await page.goto(path);
 }
 
+test("holding Enter on a position stops at feedback until a new press", async ({
+  page,
+}) => {
+  await page.goto(path);
+  await button(page, "Play").click();
+  await ready(page);
+  await answers(page).first().focus();
+  await page.keyboard.press("Tab");
+  await expect(answers(page).nth(1)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(button(page, "Start practice")).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(button(page, "Start practice")).toBeFocused();
+  await expect(staff(page)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await ready(page);
+});
+
 test("unscored example hides pitches, lights the same positions and compares the change", async ({
   page,
 }) => {

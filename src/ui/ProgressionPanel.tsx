@@ -105,6 +105,29 @@ function nextUp(level: ProgressionLevel, progress: ProgressionStepProgress) {
   };
 }
 
+// Trying a different key in the draft clears the answer. Apply the final
+// choices once, keeping the course and saved Free choices on a round trip.
+function applyDraft(
+  current: ProgressionQuizState,
+  draft: ProgressionQuizState,
+) {
+  if (draft.progressive) return current.progressive ? current : draft;
+  const a = current.freeSettings,
+    b = draft.settings;
+  if (
+    a.mode === b.mode &&
+    a.length === b.length &&
+    a.keyRotation === b.keyRotation &&
+    a.chords.major.join() === b.chords.major.join() &&
+    a.chords.minor.join() === b.chords.minor.join()
+  )
+    return setProgressionProgressive(current, false);
+  // Only Borrowed must leave the course before Free settings can apply.
+  // Switching via an unrelated saved key would discard a graded answer.
+  if (currentProgressionLevel(current) === "borrowed") return draft;
+  return changeProgressionSettings(current, b);
+}
+
 export function ProgressionPanel({
   panel,
   current,
@@ -387,7 +410,10 @@ export function ProgressionPanel({
         <button
           className="primary"
           onClick={() => {
-            if (editing && draft !== current) apply(draft);
+            if (editing) {
+              const next = applyDraft(current, draft);
+              if (next !== current) apply(next);
+            }
             onClose();
           }}
         >

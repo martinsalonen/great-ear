@@ -44,6 +44,8 @@ for (const { route, newer } of exercises) {
           route === "chords" ? "Start quiz" : /^Play( question| progression)?$/,
       })
       .click();
+    // The full cadence and note take 4.3 seconds after the piano loads.
+    if (route === "degrees") await find.awaitDegrees(page);
     const answer = (
       route === "degrees"
         ? find.degreeKeys(page)

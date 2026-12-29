@@ -51,7 +51,11 @@ import type { Piano } from "../audio/piano";
 import { audioModule } from "./audioModule";
 import { ActionBar } from "./Exercise";
 import { PlayIcon } from "./PlayIcon";
-import { progressionShortcutFor } from "./shortcuts";
+import {
+  progressionShortcutFor,
+  preventRepeatedActivation,
+  keepButtonActivation,
+} from "./shortcuts";
 import { PROGRESSIONS_KEY, loadSaved, save } from "./storage";
 
 import { PracticeTools } from "./IntervalGuide";
@@ -326,12 +330,12 @@ export function ProgressionQuiz() {
     if (panel || event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest(".settings, input, select, textarea")) return;
+    if (preventRepeatedActivation(event)) return;
     const shortcut = progressionShortcutFor(event);
     if (!shortcut) return;
     if (
       shortcut.kind === "next" &&
-      tabbed.current &&
-      target?.closest("button, a")
+      keepButtonActivation(target, tabbed.current)
     ) {
       return;
     }

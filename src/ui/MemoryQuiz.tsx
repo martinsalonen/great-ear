@@ -31,7 +31,7 @@ import { MemoryDial } from "./MemoryDial";
 import { MemoryStaff } from "./MemoryStaff";
 import { PlayIcon } from "./PlayIcon";
 import "./Memory.css";
-import { progressionShortcutFor } from "./shortcuts";
+import { progressionShortcutFor, preventRepeatedActivation } from "./shortcuts";
 import {
   loadPreference,
   savePreference,
@@ -183,10 +183,12 @@ export function MemoryQuiz() {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (panel) return;
     if (event.key === "Tab") pointerAction.current = null;
-    const shortcut = progressionShortcutFor(event);
-    if (!shortcut || event.defaultPrevented || shortcut.kind === "back") return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest("input,textarea,select")) return;
+    if (event.defaultPrevented || target?.closest("input,textarea,select"))
+      return;
+    if (preventRepeatedActivation(event)) return;
+    const shortcut = progressionShortcutFor(event);
+    if (!shortcut || shortcut.kind === "back") return;
     // A pointer click leaves focus on Replay or Compare. Space still
     // means Next there, but activates a button reached with Tab.
     const control = target?.closest("button,summary,a");

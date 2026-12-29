@@ -45,7 +45,7 @@ import { RIGHT_POINTS, TO_MOVE_UP, WRONG_POINTS } from "../core/progress";
 import type { KeyNote } from "../core/schedule";
 
 import { Keyboard } from "./Keyboard";
-import { chordShortcutFor } from "./shortcuts";
+import { chordShortcutFor, preventRepeatedActivation } from "./shortcuts";
 import { CHORDS_KEY, loadPreference, loadSaved, save } from "./storage";
 
 import { keyEvent, majorScaleOf, spellKey } from "../core/keys";
@@ -412,12 +412,7 @@ export function ChordQuiz() {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "Tab") tabbed.current = true;
     if (panel || event.defaultPrevented) return;
-    // The previously clicked answer can keep focus when Next starts a new
-    // question. Block the browser's native repeat click as well as shortcuts.
-    if (event.repeat && (event.key === "Enter" || event.code === "Space")) {
-      event.preventDefault();
-      return;
-    }
+    if (preventRepeatedActivation(event)) return;
     if (
       (event.key === " " || event.key === "Enter") &&
       event.target instanceof Element &&
