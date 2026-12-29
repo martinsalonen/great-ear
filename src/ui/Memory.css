@@ -25,7 +25,8 @@ body:has(.page-memory) {
         env(safe-area-inset-bottom)
     )
   );
-  padding: var(--space) min(1.5vw, 6px) var(--space);
+  /* Ease in the side padding from 360px to 390px to keep the title beside the step. */
+  padding: var(--space) clamp(0px, 20vw - 72px, 6px);
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "top" "entry";
   grid-template-rows: auto 1fr;
@@ -383,9 +384,6 @@ main.page-memory .memory-stage h2 {
   }
 }
 @media (max-width: 350px) {
-  .memory-stage {
-    padding-inline: 0;
-  }
   .memory-dial {
     --pair: 92px;
     --size: 50px;
@@ -406,7 +404,7 @@ main.page-memory .memory-stage h2 {
     width: 47%;
   }
   main.page-memory .memory-stage .tune-top h2 {
-    font-size: clamp(18px, 3.4vw, 28px);
+    font-size: clamp(18px, 3.3vw, 28px);
   }
   .memory-stage .tune-top button {
     font-size: min(12px, 2vw);

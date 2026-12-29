@@ -115,6 +115,7 @@ test("Musical memory and its step fit one line with the wide CI font", async ({
     [351, 800],
     [390, 844],
     [568, 320],
+    [575, 375],
     [600, 375],
   ] as const) {
     await page.setViewportSize({ width, height });
