@@ -42,11 +42,14 @@ body:has(.page-memory) {
   touch-action: manipulation;
 }
 main.page-memory .memory-stage h2 {
-  font-size: min(8vw, 2rem);
+  font-size: min(7vw, 2rem);
   line-height: 1.04;
   color: var(--on);
   font-weight: 690;
   letter-spacing: -0.055em;
+}
+.memory-page .tune-title {
+  gap: 4px;
 }
 .memory-page .tune-top .tune-progress {
   margin-top: 0;
@@ -403,7 +406,7 @@ main.page-memory .memory-stage h2 {
     width: 47%;
   }
   main.page-memory .memory-stage .tune-top h2 {
-    font-size: clamp(18px, 3.6vw, 28px);
+    font-size: clamp(18px, 3.4vw, 28px);
   }
   .memory-stage .tune-top button {
     font-size: min(12px, 2vw);

@@ -83,6 +83,64 @@ async function openExercise(page: Page, path: string) {
   });
 }
 
+test("Musical memory and its step fit one line with the wide CI font", async ({
+  page,
+}) => {
+  // Practice includes a chevron that takes more room than the opening example.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "great-ear:musical-memory",
+      JSON.stringify({
+        version: 1,
+        progress: {
+          drill: 4,
+          points: 2,
+          example: false,
+          answered: 2,
+          correct: 2,
+        },
+      }),
+    );
+  });
+  await openExercise(page, "musical-memory");
+  const heading = page.getByRole("heading", {
+    name: "Musical memory",
+    exact: true,
+  });
+  const step = page.getByRole("button", { name: /^Your course, Step 3 of 3/ });
+  await expect(step).toContainText("›");
+  for (const [width, height] of [
+    [360, 800],
+    [320, 568],
+    [351, 800],
+    [390, 844],
+    [568, 320],
+    [600, 375],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const control of [heading, step]) {
+      const { lines, overflow } = await control.evaluate((el) => {
+        // Count distinct line tops. The font's glyph boxes overlap between lines.
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = Array.from(range.getClientRects(), (rect) =>
+          Math.round(rect.top),
+        );
+        return {
+          lines: new Set(tops).size,
+          overflow: el.scrollWidth - el.clientWidth,
+        };
+      });
+      const label = width + "px · " + (await control.innerText());
+      expect(lines, label).toBe(1);
+      expect(overflow, label).toBe(0);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+});
+
 // The browser's text setting also scales rem breakpoints in media queries.
 async function textSize(page: Page) {
   const cdp = await page.context().newCDPSession(page);
