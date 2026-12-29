@@ -93,6 +93,29 @@ test("answers on either Do, remembers the selected key, plays the question at it
   await expectTotals(page, "1 answered, 1 correct");
 });
 
+test.describe("piano focus on a phone", () => {
+  test.use({ isMobile: true, hasTouch: true, colorScheme: "dark" });
+
+  test("a tap leaves no extra outline and keyboard navigation shows focus", async ({
+    page,
+  }) => {
+    await open(page);
+    await listen(page);
+    const doKeys = keys(page, "1");
+    await doKeys.first().tap();
+    await expect(doKeys.first()).toHaveClass(/target/);
+    await expect(doKeys.first()).toBeFocused();
+    await expect(doKeys.first()).toHaveCSS("outline-style", "none");
+
+    await page.keyboard.press("End");
+    await expect(doKeys.last()).toBeFocused();
+    await expect(doKeys.last().locator("rect").first()).not.toHaveCSS(
+      "stroke-dasharray",
+      "none",
+    );
+  });
+});
+
 test("a wrong piano answer stays silent until Compare plays both paths", async ({
   page,
 }) => {
