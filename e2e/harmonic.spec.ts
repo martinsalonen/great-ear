@@ -97,6 +97,12 @@ test("the unscored opening plays one example at a time and waits for Start", asy
   );
   await expect(find.litKeyNames(page)).toHaveText(["C", "G"]);
   await expect(find.rightResult(page)).toContainText("Perfect 5th (C3 + G3)");
+  await expect(page.getByText("Tap any key", { exact: true })).toBeVisible();
+  await expect(
+    find
+      .keyboard(page)
+      .locator('.key-guide.target[data-degree="5"] .degree-paper'),
+  ).toBeVisible();
   await expect(marked).toHaveAttribute("data-midi", "48");
   await page.keyboard.press("8");
   await expect(find.nowPlaying(page)).toContainText("Octave (C3 + C4)");
