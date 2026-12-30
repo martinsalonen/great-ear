@@ -103,9 +103,8 @@ main .degree-name h2 .exercise-icon {
 .degree-message {
   grid-area: message;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  column-gap: 6px;
   padding: 10px 0;
   align-content: center;
   min-height: 74px;
@@ -131,6 +130,9 @@ main .degree-name h2 .exercise-icon {
 }
 .degree-message[data-result="wrong"] h3:before {
   content: "×";
+  font-family: Arial, sans-serif;
+  line-height: 1;
+  letter-spacing: 0;
   background: #ad321f;
 }
 .degree-stage p {
@@ -184,13 +186,18 @@ main .degree-name h2 .exercise-icon {
   min-height: 149px;
   box-sizing: border-box;
 }
-.degree-compare button {
-  background: var(--primary-container);
-  color: var(--on-primary-container);
+/* Keep the old centre of Replay inside Replay even as Compare appears. */
+.degree-actions:has(.compare) {
+  grid-template-columns: minmax(76px, 27%) minmax(92px, 32%) minmax(0, 1fr);
+  container: degree-controls / inline-size;
 }
-.degree-compare button::before {
-  content: "▶ ";
-  font-size: 0.72em;
+.degree-actions:has(.compare) button:first-child {
+  border-color: color-mix(in srgb, var(--primary) 46%, var(--surface));
+}
+@media (width < 366px) {
+  .degree-actions:has(.compare) {
+    gap: 6px;
+  }
 }
 /* Replay keeps its place when Next replaces Note only. */
 .degree-actions {
@@ -342,6 +349,20 @@ main .degree-name h2 .exercise-icon {
   font-size: min(0.9rem, 3.8vw);
   padding-inline: 4px;
 }
+.degree-stage .degree-actions:has(.compare) button {
+  white-space: nowrap;
+  padding-inline: 3px;
+  font-size: min(1rem, 4.3cqw);
+}
+@container degree-controls (width < 335px) or (width < 20rem) {
+  .degree-stage .degree-actions:has(.compare) button {
+    font-size: min(1rem, 5cqw);
+  }
+  .degree-actions button span,
+  .degree-actions button .play-icon {
+    display: none;
+  }
+}
 @media (width<900px) and (height<590px) {
   .degree-stage:not([data-many="true"]) {
     grid-template-rows: auto minmax(0, 1fr) auto 31svh minmax(123px, auto) auto;
@@ -420,12 +441,6 @@ main .degree-name h2 .exercise-icon {
 }
 
 /* Intervals-style answers share the grading and listening state with the keys. */
-.degree-stage .degree-compare button {
-  min-height: 42px;
-  font-size: min(0.875rem, 3.8vw);
-  white-space: nowrap;
-  min-width: min(28vw, 106px);
-}
 .degree-stage .degree-feedback {
   padding-top: 16px;
   padding-bottom: 12px;
@@ -524,10 +539,6 @@ main .degree-name h2 .exercise-icon {
 @media (height<735px) and (width<900px) {
   .degree-page .degree-stage .degree-feedback {
     padding-block: 16px 9px;
-  }
-  .degree-stage .degree-compare button {
-    min-height: 38px;
-    padding-inline: 8px;
   }
   .degree-stage .answer-block .practice-choices .ear-grid button.answer {
     height: 44px;

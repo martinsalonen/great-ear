@@ -58,6 +58,7 @@ import { readLabelMode } from "./intervalLabels";
 import type { Panel } from "./IntervalDialog";
 import { useDegreePlayback } from "./useDegreePlayback";
 import { DegreePanels } from "./DegreePanels";
+import { CompareButton } from "./Exercise";
 import "./Degrees.css";
 
 export function DegreeQuiz() {
@@ -375,18 +376,6 @@ export function DegreeQuiz() {
             </h3>
             {error ? <p role="alert">{error}</p> : <p>{hint || detail}</p>}
           </div>
-          {lastResult && !lastResult.correct && (
-            <div className="degree-compare">
-              <button
-                type="button"
-                aria-label="Compare"
-                aria-keyshortcuts="C"
-                onClick={() => compare(lastResult.chosen)}
-              >
-                Compare
-              </button>
-            </div>
-          )}
           <p className="visually-hidden" role="status">
             {status || (intro ? title : "")}
             {update && <span className="announcement"> {update}</span>}
@@ -465,6 +454,9 @@ export function DegreeQuiz() {
                 ? "Replay"
                 : "Play question"}
           </button>
+          {lastResult && !lastResult.correct && (
+            <CompareButton onClick={() => compare(lastResult.chosen)} />
+          )}
           <button
             type="button"
             className={graded ? "filled" : ""}

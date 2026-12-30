@@ -843,9 +843,29 @@ async function positions(page: Page) {
       const { x, y, width, height } = element.getBoundingClientRect();
       return [x, y + window.scrollY, width, height].map(Math.round);
     };
+    // When Compare appears, both buttons together occupy Replay’s place.
+    const main = document.querySelector(".ch-main")!.getBoundingClientRect();
+    const compare = document
+      .querySelector(".ch-controls .compare")
+      ?.getBoundingClientRect();
+    if (
+      compare &&
+      (compare.right >= main.left ||
+        compare.top !== main.top ||
+        compare.bottom !== main.bottom)
+    )
+      throw new Error(
+        "Compare must sit to the left of Next and match its height",
+      );
+    const left = compare?.left ?? main.left;
     return {
       answers: [...document.querySelectorAll(".ch-option")].map(rect),
-      main: rect(document.querySelector(".ch-main")!),
+      controls: [
+        left,
+        main.top + window.scrollY,
+        main.right - left,
+        main.height,
+      ].map(Math.round),
     };
   });
 }
@@ -1001,7 +1021,7 @@ async function expectReadable(page: Page) {
   expect(clear).toBe(true);
 }
 
-test("keeps all five answers and the full-width primary action in place on a short phone (#174)", async ({
+test("keeps all five answers and the full-width control row in place on a short phone (#174)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 520 });
@@ -1020,7 +1040,7 @@ test("keeps all five answers and the full-width primary action in place on a sho
   const width = await page
     .getByRole("group", { name: "Answers" })
     .evaluate((el) => el.getBoundingClientRect().width);
-  expect(before.main[2]).toBeCloseTo(Math.round(width), 0);
+  expect(before.controls[2]).toBeCloseTo(Math.round(width), 0);
 });
 
 test("desktop settings keep Apply in view and return to Start quiz (#174)", async ({

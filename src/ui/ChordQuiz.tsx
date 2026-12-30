@@ -65,6 +65,8 @@ import {
   explain,
   qualityName,
 } from "./chordLabels";
+import { CompareButton } from "./Exercise";
+import { followUpTap } from "./followUpTap";
 import "./ChordStudy.css";
 
 const DRILL_NEWS = [
@@ -705,18 +707,6 @@ export function ChordQuiz() {
                   ? "Try an example or start the quiz."
                   : "Play a key or replay a chord."}
               </p>
-              {wrong && (
-                <button
-                  className="ch-outline ch-compare"
-                  data-sound={audio === "compare"}
-                  aria-keyshortcuts="C"
-                  title="Compare (C)"
-                  onClick={compare}
-                >
-                  <SoundIcon />
-                  Compare
-                </button>
-              )}
             </div>
           )}
           <div className="ch-choices" role="group" aria-label="Answers">
@@ -788,20 +778,16 @@ export function ChordQuiz() {
             })}
           </div>
           <div className="ch-controls">
+            {wrong && (
+              <CompareButton onClick={compare} sounding={audio === "compare"} />
+            )}
             {graded ? (
               <button
                 className="ch-main"
                 title="Next (Space or Enter)"
                 aria-keyshortcuts="Space Enter"
                 onClick={(event) => {
-                  if (
-                    event.detail > 0 &&
-                    lastTap.current &&
-                    "pointerType" in event.nativeEvent &&
-                    event.nativeEvent.pointerType === "touch" &&
-                    performance.now() - lastTap.current.time < 350
-                  )
-                    return;
+                  if (followUpTap(event, lastTap.current?.time)) return;
                   next();
                 }}
               >

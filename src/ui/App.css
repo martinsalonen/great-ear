@@ -3087,3 +3087,43 @@ main .progression-page h2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The same secondary action beside Next in Intervals, Degrees and Chords. */
+.refined {
+  --compare-width: clamp(92px, 29.3vw, max(114px, 7.125rem));
+}
+@media (width >= 900px) {
+  .refined {
+    --compare-width: min(42%, clamp(132px, 8.25rem, 196px));
+  }
+}
+.refined :is(.action-row, .degree-actions, .ch-controls) button.compare {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 3px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--primary) 52%, var(--surface));
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  color: var(--primary);
+  font-size: min(0.95rem, 4vw, 6.6cqw);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.refined button.compare .play-icon {
+  width: 11px;
+  height: 13px;
+  opacity: 1;
+}
+.refined button.compare:is(:hover, :active, [data-sound="true"]) {
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface));
+}
+@media (width < 366px) {
+  .refined button.compare .play-icon {
+    display: none;
+  }
+}

@@ -1,11 +1,35 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./clock";
 import * as find from "./find";
 import { applySettings, closePanel, openSettings } from "./interval-panels";
 
 test.use({ hasTouch: true });
 
-test("the opening pair fills the row and Compare replaces Replay above Next", async ({
+async function checkCompareRow(bar: Locator) {
+  const compare = bar.getByRole("button", { name: "Compare", exact: true });
+  const next = bar.getByRole("button", { name: /^Next/ });
+  const left = (await compare.boundingBox())!;
+  const right = (await next.boundingBox())!;
+  expect(left.y).toBeCloseTo(right.y, 0);
+  expect(left.height).toBeCloseTo(right.height, 0);
+  expect(left.x + left.width).toBeLessThan(right.x);
+  expect(right.width).toBeGreaterThan(left.width);
+  const row = (await bar.boundingBox())!;
+  expect(right.x + right.width).toBeCloseTo(row.x + row.width, 0);
+  for (const control of await bar.getByRole("button").all()) {
+    const box = (await control.boundingBox())!;
+    expect(
+      await control.evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBeLessThanOrEqual(1);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(
+      await control.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+}
+
+test("the opening pair fills the row and Compare sits beside Next", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -39,10 +63,11 @@ test("the opening pair fills the row and Compare replaces Replay above Next", as
   const next = bar.getByRole("button", { name: "Next" });
   await expect(next).toBeVisible();
   await expect(replay).toHaveCount(0);
-  const compare = bar.getByRole("button", { name: "Compare" });
-  expect((await compare.boundingBox())?.y).toBe(before?.y);
-  expect((await next.boundingBox())?.width).toBe(
-    (await bar.boundingBox())?.width,
+  await checkCompareRow(bar);
+  const split = bar.getByRole("button", { name: "Split" });
+  expect((await split.locator("..").boundingBox())!.y).toBeCloseTo(
+    before!.y,
+    0,
   );
   expect((await next.boundingBox())!.y).toBeGreaterThan(
     before!.y + before!.height,
@@ -55,6 +80,7 @@ test("the opening pair fills the row and Compare replaces Replay above Next", as
   const last = (await octave.boundingBox())!;
   expect(last.x + last.width).toBeCloseTo(row.x + row.width, 0);
   expect(last.y).toBe((await fifth.boundingBox())?.y);
+  await checkCompareRow(bar);
 });
 
 const exercises = [
@@ -264,10 +290,11 @@ function coversCenter(
 // when elementFromPoint finds neither button. Try the tap for real.
 for (const [path, correct] of [
   ["intervals", true],
+  ["intervals", false],
   ["degrees", false],
 ] as const) {
   for (const size of [16, 24]) {
-    test(`${path} keeps feedback when tapping Replay's old centre with ${size}px text`, async ({
+    test(`${path} keeps ${correct ? "correct" : "incorrect"} feedback when tapping Replay's old centre with ${size}px text`, async ({
       page,
     }) => {
       await page.addInitScript(() => {
@@ -309,6 +336,20 @@ for (const [path, correct] of [
       if (path === "intervals") {
         await expect(replay).toHaveCount(0);
         const next = bar.getByRole("button", { name: "Next" });
+        if (!correct) {
+          // A legacy touch click can arrive as a MouseEvent without pointerType.
+          await next.evaluate((el) =>
+            el.dispatchEvent(
+              new MouseEvent("click", { bubbles: true, detail: 1 }),
+            ),
+          );
+          await expect(feedback).toBeVisible();
+          await checkCompareRow(bar);
+          await page.clock.runFor(400);
+          await next.tap();
+          await expect(feedback).toHaveCount(0);
+          return;
+        }
         expect(await next.evaluate(coversCenter, old)).toBe(false);
         // Wait for the landing note to finish so its caption can't be
         // mistaken for playback from tapping the answer.
@@ -353,6 +394,7 @@ for (const path of exercises) {
       [390, 844, 24],
       [360, 800, 32],
       [1280, 960, 16],
+      [768, 1024, 16],
       [412, 835, 16],
       [480, 752, 16],
       [360, 800, 16],
@@ -372,8 +414,7 @@ for (const path of exercises) {
           ? page.locator(".practice-display")
           : find.resultSlot(page);
       const start = size === 32 && !sequence ? answers : prompt;
-      // Chords keeps all controls in view even with large text. Compare
-      // sits above the answers, so keep the full viewport for this check.
+      // Chords keeps all controls in view even with large text.
       const y =
         size === 16 || path === "chords"
           ? 0
@@ -388,7 +429,10 @@ for (const path of exercises) {
         size,
         y,
         button: (await replay.boundingBox())!,
-        card: path === "progressions" ? (await last.boundingBox())! : null,
+        card:
+          path === "progressions" || path === "intervals"
+            ? (await last.boundingBox())!
+            : null,
       });
     }
 
@@ -462,6 +506,7 @@ for (const path of exercises) {
           expect((await next.boundingBox())!.y).toBeCloseTo(button.y, 0);
           return;
         }
+        await checkCompareRow(bar);
         if (path === "chords") {
           await expect(replay).toHaveCount(0);
           await expect(
@@ -475,14 +520,17 @@ for (const path of exercises) {
           ).toBe(0);
           return;
         }
-        expect(await next.evaluate(coversCenter, button)).toBe(false);
+        if (path === "degrees") {
+          expect(await next.evaluate(coversCenter, button)).toBe(false);
+          expect(await replay.evaluate(coversCenter, button)).toBe(true);
+        }
         const listening =
           path === "intervals"
             ? bar.getByRole("button", { name: "Compare" })
             : replay;
         if (path === "intervals") {
           await expect(replay).toHaveCount(0);
-          expect(await listening.evaluate(coversCenter, button)).toBe(true);
+          expect(await next.evaluate(coversCenter, card!)).toBe(false);
         }
         expect((await listening.boundingBox())!.y).toBeCloseTo(button.y, 0);
         expect(
@@ -601,12 +649,11 @@ for (const path of ["intervals", "chords", "degrees"]) {
       );
       const next = bar.getByRole("button", { name: /^Next/ });
       if (path === "chords") {
-        // Full-width Next intentionally replaces Replay. The answer itself
+        // Next takes some or all of the space occupied by Replay. The answer itself
         // must never become Next on a second tap.
         await replay.waitFor({ state: "detached", timeout: 5000 });
         expect(await next.evaluate(coversCenter, box)).toBe(false);
-        // The chord design uses the entire row for Next. A fast follow-up
-        // tap aimed at Replay must not dismiss the feedback.
+        // A fast tap aimed at Replay must not dismiss the feedback.
         await page.touchscreen.tap(
           old.x + old.width / 2,
           old.y + old.height / 2,
@@ -616,14 +663,22 @@ for (const path of ["intervals", "chords", "degrees"]) {
         expect(await page.evaluate(() => scrollY)).toBe(y);
         return;
       }
-      expect(await next.evaluate(coversCenter, old)).toBe(false);
+      if (path === "intervals" && !correct) {
+        await page.touchscreen.tap(
+          old.x + old.width / 2,
+          old.y + old.height / 2,
+        );
+        await expect(find.wrongResult(page)).toBeVisible();
+      } else {
+        expect(await next.evaluate(coversCenter, old)).toBe(false);
+      }
       expect(await page.evaluate(() => scrollY)).toBe(y);
       if (path === "intervals") {
         await expect(replay).toHaveCount(0);
         if (!correct) {
           const compare = bar.getByRole("button", { name: "Compare" });
           expect((await compare.boundingBox())!.y).toBeCloseTo(old.y, 0);
-          expect(await compare.evaluate(coversCenter, old)).toBe(true);
+          await checkCompareRow(bar);
         }
         const after = (await answer.boundingBox())!;
         expect(after.y).toBeCloseTo(box.y, 0);
@@ -848,8 +903,11 @@ for (const size of [16, 24, 32]) {
       const next = bar.getByRole("button", { name: "Next" });
       expect(await next.evaluate(coversCenter, before)).toBe(false);
       if (!correct) {
-        const compare = bar.getByRole("button", { name: "Compare" });
-        expect((await compare.boundingBox())!.y).toBeCloseTo(before.y, 0);
+        await checkCompareRow(bar);
+      } else {
+        expect((await next.boundingBox())!.width).toBe(
+          (await bar.boundingBox())!.width,
+        );
       }
       await checkHarmonicLabels(page);
       await expect(bar.getByRole("button", { name: "Compare" })).toHaveCount(
@@ -882,7 +940,7 @@ for (const size of [16, 24, 32]) {
   }
 }
 
-// The harmonic replay selector sits beside Compare after a mistake.
+// Split and Together fill the row above Compare and Next after a mistake.
 // Check the actual touch positions at the browser's enlarged text sizes.
 for (const [width, height, size] of [
   [320, 568, 16],
@@ -935,11 +993,13 @@ for (const [width, height, size] of [
     const split = bar.getByRole("button", { name: "Split" });
     const together = bar.getByRole("button", { name: "Together" });
     await expect(replay).toHaveCount(0);
-    const compare = bar.getByRole("button", { name: "Compare" });
-    expect((await compare.boundingBox())!.y).toBeCloseTo(before.y, 0);
+    await checkCompareRow(bar);
+    const selector = (await split.locator("..").boundingBox())!;
+    expect(selector.y).toBeCloseTo(before.y, 0);
+    expect(selector.width).toBeCloseTo((await bar.boundingBox())!.width, 0);
     expect(await next.evaluate(coversCenter, before)).toBe(false);
     let edge = 0;
-    for (const control of [split, together, compare]) {
+    for (const control of [split, together]) {
       const box = (await control.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBeGreaterThanOrEqual(44);
@@ -949,9 +1009,7 @@ for (const [width, height, size] of [
       );
       edge = box.x + box.width;
     }
-    expect((await next.boundingBox())!.width).toBe(
-      (await bar.boundingBox())!.width,
-    );
+
     if (size < 32) await expect(next).toBeInViewport({ ratio: 1 });
     await together.tap();
     await expect(find.nowPlaying(page)).toContainText("the one asked");
@@ -962,3 +1020,42 @@ for (const [width, height, size] of [
     await expect(wrong).toBeEnabled();
   });
 }
+
+test.describe("Compare with desktop shortcuts and enlarged text", () => {
+  test.use({ hasTouch: false });
+  for (const path of ["degrees", "intervals", "harmonic", "chords"]) {
+    test(path, async ({ page }) => {
+      await page.addInitScript(() => {
+        Math.random = () => 0.001;
+      });
+      if (path === "harmonic") {
+        await openHarmonic(page);
+        const bar = find.actionBar(page);
+        await bar.getByRole("button", { name: "Play", exact: true }).click();
+        await bar.getByRole("button", { name: "Start questions" }).click();
+      } else {
+        await openExercise(page, path);
+        await find
+          .actionBar(page)
+          .getByRole("button", { name: /^(Play|Start quiz)/ })
+          .click();
+        if (path === "degrees") await find.awaitDegrees(page);
+      }
+      const choices = page
+        .getByRole("group", { name: "Answers" })
+        .getByRole("button");
+      await choices.last().click();
+      await expect(find.wrongResult(page)).toBeVisible();
+      const setSize = await textSize(page);
+      for (const width of [768, 900, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const size of [16, 20, 24, 32]) {
+          await test.step(width + "px at " + size + "px text", async () => {
+            await setSize(size);
+            await checkCompareRow(find.actionBar(page));
+          });
+        }
+      }
+    });
+  }
+});

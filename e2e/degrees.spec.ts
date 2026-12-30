@@ -278,7 +278,12 @@ test("chromatic resolution buttons and piano stay put on a small phone", async (
   expect(await boxes()).toEqual(initial);
   const wrong = paths(page).last();
   await expect(button(page, "Note only")).toHaveCount(0);
-  await expect(find.actionBar(page).getByRole("button")).toHaveCount(2);
+  const controls = find.actionBar(page).getByRole("button");
+  await expect(controls).toHaveCount(3);
+  for (const [i, name] of ["Replay", "Compare", "Next"].entries()) {
+    await expect(controls.nth(i)).toHaveAccessibleName(name);
+    await expect(controls.nth(i)).toBeInViewport({ ratio: 1 });
+  }
   await keys(page, "1").first().click();
   await expect(find.nowPlaying(page)).toContainText("Playing:");
   const fill = () =>
@@ -655,9 +660,22 @@ test("keyboard focus follows Note only to Next and back", async ({ page }) => {
   await press(page, "5");
   await expect(next).toBeFocused();
   await expect(next).not.toHaveAttribute("aria-keyshortcuts", "N");
-  expect(await replay.boundingBox()).toEqual(before);
+  const after = (await replay.boundingBox())!;
+  expect(after.width).toBeLessThan(before!.width);
+  expect(after).toMatchObject({
+    x: before!.x,
+    y: before!.y,
+    height: before!.height,
+  });
+  const compare = button(page, "Compare");
+  expect(after.x + after.width).toBeLessThan((await compare.boundingBox())!.x);
+  await page.keyboard.press("Shift+Tab");
+  await expect(compare).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(next).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(note).toBeFocused();
+  expect(await replay.boundingBox()).toEqual(before);
   await expect(note).toBeDisabled();
   await expect(note).toHaveAttribute("aria-keyshortcuts", "N");
   await find.awaitDegrees(page);

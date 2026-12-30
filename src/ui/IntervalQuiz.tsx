@@ -78,6 +78,7 @@ import {
   ListeningWave,
   Verdict,
 } from "./IntervalGuide";
+import { followUpTap } from "./followUpTap";
 import "./Intervals.css";
 import "./IntervalChoices.css";
 import { keyLabel, shortcutFor } from "./shortcuts";
@@ -266,6 +267,7 @@ export function IntervalQuiz() {
   // Counts playbacks, so one that waited for the piano can tell whether a
   // newer one started meanwhile (#31).
   const playbacks = useRef(0);
+  const answeredAt = useRef<number | undefined>(undefined);
   // When the "Playing" line changes: to the next interval of a comparison,
   // and to nothing at the end.
   const playingTimers = useRef<number[]>([]);
@@ -483,9 +485,10 @@ export function IntervalQuiz() {
 
   /** Always resolve a harmonic answer with the interval that was asked,
    * even when the learner chose a different one. */
-  function answer(interval: IntervalName) {
+  function answer(interval: IntervalName, time?: number) {
     const state = answerQuestion(quiz, interval);
     if (!state.lastResult) return;
+    answeredAt.current = time;
     // Compare with the capped score before promotion resets the counter.
     const delta =
       scored(progress.points, state.lastResult.correct) - progress.points;
@@ -496,7 +499,14 @@ export function IntervalQuiz() {
     else if (state.lastResult.correct) play([question], "landing", true);
   }
 
-  function next() {
+  function next(event?: MouseEvent<HTMLButtonElement>) {
+    if (
+      event &&
+      !harmonic &&
+      !lastResult?.correct &&
+      followUpTap(event, answeredAt.current)
+    )
+      return;
     const state = nextQuestion(quiz);
     setQuiz(state);
     setHeard(false);
@@ -1138,7 +1148,11 @@ export function IntervalQuiz() {
                   }
                   disabled={!heard && !introduction}
                   onPick={
-                    introduction ? tryExample : lastResult ? hear : answer
+                    introduction
+                      ? tryExample
+                      : lastResult
+                        ? hear
+                        : (name) => answer(name, performance.now())
                   }
                 >
                   {label}

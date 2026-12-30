@@ -128,6 +128,29 @@ export function ActionBar({
   );
 }
 
+export function CompareButton({
+  onClick,
+  sounding,
+}: {
+  onClick: () => void;
+  sounding?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="compare"
+      data-key="C"
+      data-sound={sounding}
+      aria-keyshortcuts="C"
+      title="Compare (C)"
+      onClick={onClick}
+    >
+      <PlayIcon />
+      Compare
+    </button>
+  );
+}
+
 /** Keep the same button focused from Play to Replay, and to Next when it
  * replaces Replay. Exercises that show both need distinct keys. */
 export function QuestionActions({
@@ -139,7 +162,6 @@ export function QuestionActions({
   onNext,
   playLabel = "Play",
   replayLabel = "Replay",
-  compareLabel = "Compare",
   nextLabel = "Next",
 }: {
   children?: ReactNode;
@@ -147,10 +169,9 @@ export function QuestionActions({
   disabled?: boolean;
   onPlay?: MouseEventHandler<HTMLButtonElement>;
   onCompare?: () => void;
-  onNext?: () => void;
+  onNext?: MouseEventHandler<HTMLButtonElement>;
   playLabel?: string;
   replayLabel?: string;
-  compareLabel?: string;
   nextLabel?: string;
 }) {
   return (
@@ -169,17 +190,7 @@ export function QuestionActions({
         </button>
       )}
       {children}
-      {onCompare && (
-        <button
-          type="button"
-          className="tonal"
-          onClick={onCompare}
-          data-key="C"
-          aria-keyshortcuts="C"
-        >
-          {compareLabel}
-        </button>
-      )}
+      {onCompare && <CompareButton onClick={onCompare} />}
       {onNext && (
         <button
           key={onPlay ? "next" : "play"}
