@@ -536,11 +536,6 @@ main.page-intervals .step-caption h2 {
   font-size: 7.5px;
   fill: var(--ink, #405f80);
 }
-.guided-keys .key-guide .syllable {
-  font:
-    700 9px Georgia,
-    serif;
-}
 .guided-keys .key-guide.on-black text {
   font-size: 6.5px;
 }

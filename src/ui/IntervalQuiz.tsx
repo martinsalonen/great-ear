@@ -773,21 +773,25 @@ export function IntervalQuiz() {
           ? shown.some((note) => note.midi === midi)
           : shown.at(-1)?.midi === midi)
       );
-    if (
-      midi < rootKey ||
-      (!role &&
-        !(openingPair && [7, 12].includes(midi - rootKey)) &&
-        midi !== targetKey &&
-        !litKeys.some((key) => key.midi === midi))
-    )
+    const distance = midi - rootKey;
+    // The first note stays lit as the second sounds. Keep both labels readable.
+    const printed =
+      role ||
+      midi === targetKey ||
+      (openingPair && distance === 7) ||
+      litKeys.some((key) => key.midi === midi);
+    // The spare upper Do is a quiet landmark.
+    if (distance < 0 || (!printed && !(openingPair && distance === 12)))
       return undefined;
+    const note = intervalNote(
+      distance,
+      labels,
+      displayed.root,
+      keyNoteName(midi),
+    );
     return {
-      ...intervalNote(
-        midi - rootKey,
-        labels,
-        displayed.root,
-        keyNoteName(midi),
-      ),
+      ...note,
+      degree: printed ? note.degree : undefined,
       role,
       sounding,
     };
@@ -1024,13 +1028,15 @@ export function IntervalQuiz() {
                   labels={labels}
                   lit={shown?.map((note) => note.midi) ?? []}
                 />
-                <div className="interval-piano">
+                <div className="interval-piano printed-keys">
                   <div className="piano-rail">
                     {tapped
                       ? displayNote(tapped.note)
                       : preview
                         ? "Listen to the notes"
-                        : "Tap one note"}
+                        : lastResult
+                          ? "Tap any key"
+                          : "Tap one note"}
                   </div>
                   <Keyboard
                     guide={guide}

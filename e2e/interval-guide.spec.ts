@@ -129,6 +129,11 @@ test("a mistake stays marked while comparing and changing labels, then the prefe
     await applySettings(page);
     await expect(settingsButton(page)).toBeFocused();
     await expect(mistake).toHaveAccessibleDescription(description);
+    const label = piano.locator(".key-guide.mistake");
+    await expect(label.locator(".degree-paper")).toBeVisible();
+    await expect(label.locator("text:not(.outcome)")).toHaveText(
+      mode === "Numbers" ? "8" : "Do",
+    );
     expect(await piano.boundingBox()).toEqual(position);
     expect(await saved(page)).toBe(before);
   }
@@ -489,6 +494,16 @@ for (const [width, height] of [
     await expect(learn(page)).toBeInViewport({ ratio: 1 });
     await expect(keyboard).toBeInViewport({ ratio: 1 });
     await expect(play).toBeInViewport({ ratio: 1 });
+    await expect(
+      keyboard.locator(".key-guide.reference .degree-paper"),
+    ).toBeVisible();
+    await expect(keyboard.locator(".key-guide.idle-octave text")).toHaveText([
+      "Do",
+      "8",
+    ]);
+    await expect(
+      keyboard.locator(".key-guide.idle-octave .degree-paper"),
+    ).toHaveCount(0);
     const pianoPosition = await keyboard.boundingBox();
     const cardPosition = await cards.boundingBox();
     await keyboard.getByRole("button", { name: "C4", exact: true }).click();
@@ -503,12 +518,57 @@ for (const [width, height] of [
       page.getByText("It was a fifth.", { exact: false }),
     ).toBeInViewport();
     await expect(keyboard).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText("Tap any key", { exact: true })).toBeVisible();
+    await expect(
+      keyboard.locator('.key-guide.target[data-degree="5"] .degree-paper'),
+    ).toBeVisible();
+    await expect(
+      keyboard.locator('.key-guide.mistake[data-degree="1"] .degree-paper'),
+    ).toBeVisible();
     expect(await keyboard.boundingBox()).toEqual(pianoPosition);
     expect(await cards.boundingBox()).toEqual(cardPosition);
   });
 }
 
-test("an unselected black key uses light labels until it sounds", async ({
+test("a descending replay keeps the upper black key labelled as the lower note sounds", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.99;
+    localStorage.setItem(
+      "great-ear:intervals",
+      JSON.stringify({
+        version: 2,
+        settings: {
+          progressive: false,
+          key: { root: "C", octave: 4 },
+          mode: "descending",
+          intervals: ["9m", "9M"],
+        },
+      }),
+    );
+  });
+  await page.goto("/intervals");
+  await find
+    .actionBar(page)
+    .getByRole("button", { name: "Play", exact: true })
+    .click();
+  await answers(page).getByRole("button", { name: "Major 9th" }).click();
+  await expect(find.rightResult(page)).toBeVisible();
+  const piano = find.keyboard(page);
+  await expect(
+    piano.locator(".key-guide.target text:not(.outcome)"),
+  ).toHaveText(["Re", "9"]);
+  await answers(page).getByRole("button", { name: "Minor 9th" }).click();
+  await expect(piano.locator('[data-midi="73"].ringing')).toBeVisible();
+  await expect(piano.locator('[data-midi="60"].ringing')).toBeVisible();
+  await expect(piano.locator('[data-midi="73"].lit')).toBeVisible();
+  const upper = piano.locator(".key-guide.on-black");
+  await expect(upper.locator("text")).toHaveText(["Ra", "♭9"]);
+  await expect(upper.locator(".degree-paper")).toBeVisible();
+});
+
+test("the printed label on a black key stays legible throughout playback", async ({
   page,
 }) => {
   // B3 to B4 leaves the other option (F♯4) on a dark key.
@@ -525,12 +585,11 @@ test("an unselected black key uses light labels until it sounds", async ({
 
   const piano = find.keyboard(page);
   const fifth = piano.getByRole("button", { name: "F♯4", exact: true });
-  const guide = piano.locator(".key-guide.on-black text");
-  await expect(guide).toHaveText(["So", "5"]);
-  // Check both labels against the actual key surface, including the
-  // lightest part of the gradient. Keep the palette free to change.
+  const guide = piano.locator(".key-guide.on-black");
+  await expect(guide.locator("text")).toHaveText(["So", "5"]);
+  await expect(guide.locator(".degree-paper")).toBeVisible();
   const contrast = () =>
-    fifth.evaluate((key) => {
+    guide.evaluate((label) => {
       function luminance(color: string) {
         const [r, g, b] = color.match(/\d+/g)!.map((channel) => {
           const c = Number(channel) / 255;
@@ -538,27 +597,33 @@ test("an unselected black key uses light labels until it sounds", async ({
         });
         return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
       }
-      const svg = key.closest("svg")!;
-      const surface = getComputedStyle(key.querySelector("rect")!).fill;
-      const backgrounds = surface.startsWith("url(")
-        ? Array.from(svg.querySelectorAll("#ebony stop"), (stop) =>
-            luminance(getComputedStyle(stop).stopColor),
-          )
-        : [luminance(surface)];
-      const ratios = Array.from(
-        svg.querySelectorAll(".key-guide.on-black text"),
-        (text) => {
-          const ink = luminance(getComputedStyle(text).fill);
-          return Math.min(
-            ...backgrounds.map(
-              (bg) => (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05),
+      // The paper covers the ebony key. Include the shading at each gradient stop.
+      const paper = label.querySelector(".degree-paper")!;
+      const surface = paper.querySelector('rect[fill="var(--paper)"]')!;
+      const base = getComputedStyle(surface).fill;
+      const backgrounds = [luminance(base)];
+      for (const stop of paper.querySelectorAll("stop")) {
+        const { stopColor, stopOpacity } = getComputedStyle(stop);
+        const tint = stopColor.match(/\d+/g)!;
+        const shaded = base
+          .match(/\d+/g)!
+          .map((channel, i) =>
+            Math.round(
+              Number(channel) * (1 - Number(stopOpacity)) +
+                Number(tint[i]) * Number(stopOpacity),
             ),
           );
-        },
-      );
-      return ratios.length === 2 && backgrounds.length
-        ? Math.min(...ratios)
-        : 0;
+        backgrounds.push(luminance(shaded.join(" ")));
+      }
+      const ratios = Array.from(label.querySelectorAll("text"), (text) => {
+        const ink = luminance(getComputedStyle(text).fill);
+        return Math.min(
+          ...backgrounds.map(
+            (bg) => (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05),
+          ),
+        );
+      });
+      return ratios.length === 2 ? Math.min(...ratios) : 0;
     });
   expect(await contrast()).toBeGreaterThanOrEqual(4.5);
   await fifth.click();

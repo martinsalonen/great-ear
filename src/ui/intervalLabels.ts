@@ -1,5 +1,6 @@
-import { DEGREE_INFO, type Degree } from "../core/degrees";
+import type { Degree } from "../core/degrees";
 import { Interval } from "tonal";
+import { degreeText } from "./degreeText";
 
 export type LabelMode = "both" | "numbers" | "solfege";
 
@@ -18,13 +19,14 @@ export function intervalNote(
   // sound alike but have different syllables.
   const flatFive = offset === 6 && Interval.distance(root, pitch) === "5d";
   const degree = flatFive ? "b5" : NOTES[offset]!;
-  const { syllable, number } = DEGREE_INFO[degree];
-  const name = syllable[0]!.toUpperCase() + syllable.slice(1);
-  const label =
-    distance < 12 ? number : number.replace(/\d/, (n) => String(Number(n) + 7));
+  const { name, number } = degreeText(degree, mode);
   return {
-    name: mode === "numbers" ? "" : name,
-    number: mode === "solfege" ? "" : label,
+    degree: String(degree),
+    name,
+    number:
+      distance < 12
+        ? number
+        : number.replace(/\d/, (n) => String(Number(n) + 7)),
   };
 }
 
